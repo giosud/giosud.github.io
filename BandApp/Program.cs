@@ -14,5 +14,5 @@ builder.Services.AddOidcAuthentication(options =>
     // For more information, see https://aka.ms/blazor-standalone-auth
     builder.Configuration.Bind("Local", options.ProviderOptions);
 });
-//primo comit
+
 await builder.Build().RunAsync();
