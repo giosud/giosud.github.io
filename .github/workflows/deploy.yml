@@ -22,7 +22,7 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Publish
-        run: dotnet publish BandaApp/BandaApp.csproj -c Release -o out
+        run: dotnet publish BandApp/BandApp.csproj -c Release -o out
 
       - name: Fix per GitHub Pages
         run: |
