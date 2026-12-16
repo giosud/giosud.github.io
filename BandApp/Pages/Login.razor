@@ -1,6 +1,7 @@
 @page "/accesso"
 @inject Supabase.Client Db
 @inject NavigationManager Nav
+@inject PendingInvite Pending
 
 <PageTitle>Accesso - BandApp</PageTitle>
 
@@ -52,6 +53,7 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "ritorno")] public string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "registrati")] public int? Register { get; set; }
 
     private bool register;
     private bool busy;
@@ -60,6 +62,7 @@
 
     protected override void OnInitialized()
     {
+        register = Register == 1;
         if (Db.Auth.CurrentSession is not null) GoBack();
     }
 
@@ -105,6 +108,12 @@
         }
     }
 
-    private void GoBack() =>
-        Nav.NavigateTo(string.IsNullOrEmpty(ReturnUrl) || ReturnUrl.Contains("://") ? "" : ReturnUrl, replace: true);
+    private void GoBack()
+    {
+        // Arrivato da un invito: torna alla pagina dell'invito per entrare nella banda
+        if (Pending.Code is { } code)
+            Nav.NavigateTo($"invito/{Uri.EscapeDataString(code)}", replace: true);
+        else
+            Nav.NavigateTo(string.IsNullOrEmpty(ReturnUrl) || ReturnUrl.Contains("://") ? "" : ReturnUrl, replace: true);
+    }
 }

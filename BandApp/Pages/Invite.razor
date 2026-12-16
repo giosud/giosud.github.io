@@ -1,0 +1,81 @@
+@page "/invito/{Code}"
+@inject BandService Bands
+@inject PendingInvite Pending
+@inject Supabase.Client Db
+@inject NavigationManager Nav
+
+<PageTitle>Invito - BandApp</PageTitle>
+
+<div class="mx-auto text-center" style="max-width: 460px">
+    <StatusMessages Error="@error" />
+
+    @if (loading)
+    {
+        <p class="text-muted">Caricamento...</p>
+    }
+    else if (info is null)
+    {
+        <h1 class="h4">Invito non valido</h1>
+        <p>Il codice <code>@Code</code> non corrisponde a nessuna banda. Forse è stato rigenerato: chiedi un nuovo invito.</p>
+    }
+    else
+    {
+        <InstrumentIcon Icon="tromba" Size="72" />
+        <h1 class="h4 mt-2">Sei stato invitato in <strong>@info.BandName</strong></h1>
+        <p class="text-muted">Entrerai come @Roles.Label(info.Role).ToLowerInvariant().</p>
+
+        @if (Db.Auth.CurrentSession is not null)
+        {
+            <button class="btn btn-primary btn-lg" @onclick="Join" disabled="@busy">Entra nella banda</button>
+            <div><button class="btn btn-link mt-2" @onclick="Decline">No, grazie</button></div>
+        }
+        else
+        {
+            <p>Per entrare crea il tuo account, oppure accedi se ne hai già uno.</p>
+            <div class="d-grid gap-2">
+                <a class="btn btn-primary btn-lg" href="accesso?registrati=1">Crea il mio account</a>
+                <a class="btn btn-outline-primary" href="accesso">Ho già un account</a>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public string Code { get; set; } = "";
+
+    private InviteInfo? info;
+    private bool loading = true, busy;
+    private string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        loading = true;
+        try
+        {
+            info = await Bands.GetInviteInfoAsync(Code);
+            Pending.Code = info is null ? null : Code;
+        }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+        loading = false;
+    }
+
+    private void Decline()
+    {
+        Pending.Code = null;
+        Nav.NavigateTo("");
+    }
+
+    private async Task Join()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            var bandId = await Bands.JoinBandAsync(Code);
+            Pending.Code = null;
+            Nav.NavigateTo($"bande/{bandId}/benvenuto");
+        }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+        busy = false;
+    }
+}

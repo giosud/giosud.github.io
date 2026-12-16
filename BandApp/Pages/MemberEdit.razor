@@ -36,32 +36,24 @@ else
                     <h3 class="h5">Strumenti</h3>
                     @if (CanEditInstruments)
                     {
-                        <p class="small text-muted">Spunta gli strumenti suonati e scegli quello principale.</p>
-                        <table class="table table-sm align-middle mb-2">
-                            <thead><tr><th>Strumento</th><th class="text-center">Suona</th><th class="text-center">Principale</th></tr></thead>
-                            <tbody>
-                                @foreach (var i in instruments)
-                                {
-                                    <tr>
-                                        <td>@i.Name</td>
-                                        <td class="text-center">
-                                            <input class="form-check-input" type="checkbox" checked="@selected.Contains(i.Id)"
-                                                   @onchange="e => Toggle(i.Id, (bool)e.Value!)" aria-label="Suona @i.Name" />
-                                        </td>
-                                        <td class="text-center">
-                                            <input class="form-check-input" type="radio" name="primary" checked="@(primary == i.Id)"
-                                                   disabled="@(!selected.Contains(i.Id))" @onchange="() => primary = i.Id" aria-label="@i.Name principale" />
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+                        <p class="small text-muted">Spunta gli strumenti suonati, indica la parte (1, 2, 3...) e scegli quello principale.</p>
+                        <InstrumentPicker Instruments="instruments" Selected="selected" @bind-Primary="primary" />
                         <button class="btn btn-primary btn-sm" @onclick="SaveInstruments">Salva strumenti</button>
                     }
                     else
                     {
-                        <p>@(member.Instruments ?? "Nessuno strumento")</p>
-                        @if (!string.IsNullOrEmpty(member.PrimaryInstrument)) { <p class="small">Principale: <strong>@member.PrimaryInstrument</strong></p> }
+                        @if (Band.LockMemberInstruments && IsSelf)
+                        {
+                            <p class="small text-muted">In questa banda gli strumenti li imposta l'amministratore.</p>
+                        }
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            @if (!string.IsNullOrEmpty(member.PrimaryInstrument))
+                            {
+                                <InstrumentIcon Icon="@member.PrimaryIcon" Size="40" />
+                                <span>Principale: <strong>@member.PrimaryInstrument</strong></span>
+                            }
+                        </div>
+                        <p class="mb-0">@(member.Instruments ?? "Nessuno strumento")</p>
                     }
                 </div>
             </div>
@@ -162,7 +154,7 @@ else
 
     private MemberDetail? member;
     private List<Instrument> instruments = new();
-    private HashSet<Guid> selected = new();
+    private Dictionary<Guid, int?> selected = new();
     private Guid? primary;
     private string role = Roles.Member;
     private string? section;
@@ -172,7 +164,7 @@ else
     private Dictionary<string, int> effective = new();
 
     private bool IsSelf => member?.UserId == Bands.CurrentUserId;
-    private bool CanEditInstruments => IsSelf || CanManage(Features.Members);
+    private bool CanEditInstruments => IsAdmin || (!Band!.LockMemberInstruments && (IsSelf || CanManage(Features.Members)));
     private bool CanEditPermissions => IsAdmin && member?.Role != Roles.Admin;
     private PermissionProfile? DefaultProfile => profiles.FirstOrDefault(p => p.DefaultForRole == member?.Role);
 
@@ -185,7 +177,7 @@ else
 
         instruments = await Bands.GetInstrumentsAsync(BandId);
         var mine = await Bands.GetMemberInstrumentsAsync(MemberId);
-        selected = mine.Select(x => x.InstrumentId).ToHashSet();
+        selected = mine.ToDictionary(x => x.InstrumentId, x => x.Part);
         primary = mine.FirstOrDefault(x => x.IsPrimary)?.InstrumentId;
 
         await LoadPermissions();
@@ -202,25 +194,11 @@ else
         }
     }
 
-    private void Toggle(Guid id, bool on)
-    {
-        if (on)
-        {
-            selected.Add(id);
-            primary ??= id;
-        }
-        else
-        {
-            selected.Remove(id);
-            if (primary == id) primary = selected.Count > 0 ? selected.First() : null;
-        }
-    }
-
     private async Task SaveInstruments()
     {
         await Run(async () =>
         {
-            await Bands.SetMemberInstrumentsAsync(MemberId, selected, primary);
+            await Bands.SetMemberInstrumentsAsync(MemberId, InstrumentPicker.ToChoices(selected), primary);
             member = await Bands.GetMemberAsync(MemberId);
         }, "Strumenti salvati.");
     }

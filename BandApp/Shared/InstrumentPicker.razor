@@ -1,0 +1,67 @@
+@* Scelta degli strumenti di un membro: quali suona, quale parte e qual è il principale *@
+<div class="list-group mb-2">
+    @foreach (var i in Instruments)
+    {
+        var on = Selected.ContainsKey(i.Id);
+        <div class="list-group-item d-flex align-items-center gap-2 @(on ? "list-group-item-primary" : "")">
+            <input class="form-check-input mt-0" type="checkbox" id="ins-@i.Id" checked="@on"
+                   @onchange="e => Toggle(i.Id, (bool)e.Value!)" />
+            <label class="d-flex align-items-center gap-2 flex-grow-1 mb-0" for="ins-@i.Id">
+                <InstrumentIcon Icon="@i.Icon" Size="32" />
+                <span>@i.Name</span>
+            </label>
+            @if (on && i.Parts > 1)
+            {
+                <select class="form-select form-select-sm" style="width: auto" aria-label="Parte di @i.Name"
+                        value="@(Selected[i.Id]?.ToString() ?? "")" @onchange="e => SetPart(i.Id, e.Value?.ToString())">
+                    <option value="">Parte?</option>
+                    @for (var p = 1; p <= i.Parts; p++)
+                    {
+                        <option value="@p">@p</option>
+                    }
+                </select>
+            }
+            @if (on)
+            {
+                <div class="form-check mb-0 ms-1" title="Strumento principale">
+                    <input class="form-check-input" type="radio" name="primary" id="pri-@i.Id" checked="@(Primary == i.Id)"
+                           @onchange="() => SetPrimary(i.Id)" />
+                    <label class="form-check-label small" for="pri-@i.Id">Principale</label>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<Instrument> Instruments { get; set; } = new();
+    /// <summary>Strumento scelto → parte (null = non indicata).</summary>
+    [Parameter, EditorRequired] public Dictionary<Guid, int?> Selected { get; set; } = new();
+    [Parameter] public Guid? Primary { get; set; }
+    [Parameter] public EventCallback<Guid?> PrimaryChanged { get; set; }
+
+    private async Task Toggle(Guid id, bool on)
+    {
+        if (on)
+        {
+            Selected[id] = null;
+            if (Primary is null) await SetPrimary(id);
+        }
+        else
+        {
+            Selected.Remove(id);
+            if (Primary == id) await SetPrimary(Selected.Count > 0 ? Selected.Keys.First() : null);
+        }
+    }
+
+    private void SetPart(Guid id, string? value) => Selected[id] = int.TryParse(value, out var p) ? p : null;
+
+    private async Task SetPrimary(Guid? id)
+    {
+        Primary = id;
+        await PrimaryChanged.InvokeAsync(id);
+    }
+
+    public static List<InstrumentChoice> ToChoices(Dictionary<Guid, int?> selected) =>
+        selected.Select(x => new InstrumentChoice { InstrumentId = x.Key, Part = x.Value }).ToList();
+}

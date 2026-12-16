@@ -56,6 +56,14 @@ public class BandService
         return JsonSerializer.Deserialize<Guid>(r.Content!);
     }
 
+    public async Task<InviteInfo?> GetInviteInfoAsync(string code)
+    {
+        var r = await _db.Rpc("invite_info", new Dictionary<string, object?> { ["p_code"] = code });
+        return string.IsNullOrEmpty(r.Content)
+            ? null
+            : JsonSerializer.Deserialize<List<InviteInfo>>(r.Content)?.FirstOrDefault();
+    }
+
     public async Task<BandCodes?> GetBandCodesAsync(Guid bandId)
     {
         var r = await _db.From<BandCodes>().Filter("band_id", Operator.Equals, bandId.ToString()).Get();
@@ -136,11 +144,11 @@ public class BandService
         return r.Models;
     }
 
-    public Task SetMemberInstrumentsAsync(Guid memberId, IEnumerable<Guid> instrumentIds, Guid? primaryId) =>
+    public Task SetMemberInstrumentsAsync(Guid memberId, IEnumerable<InstrumentChoice> choices, Guid? primaryId) =>
         _db.Rpc("set_member_instruments", new Dictionary<string, object?>
         {
             ["p_member_id"] = memberId,
-            ["p_instrument_ids"] = instrumentIds.ToList(),
+            ["p_items"] = choices.ToList(),
             ["p_primary_id"] = primaryId,
         });
 

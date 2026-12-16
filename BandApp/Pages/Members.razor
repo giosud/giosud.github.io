@@ -1,6 +1,7 @@
 @page "/bande/{BandId:guid}/membri"
 @attribute [Authorize]
 @inherits BandPageBase
+@inject IJSRuntime JS
 
 <PageTitle>Membri - BandApp</PageTitle>
 
@@ -24,6 +25,34 @@ else
     }
     else
     {
+        @if (codes is not null)
+        {
+            <div class="card mb-3" style="max-width: 720px">
+                <div class="card-body">
+                    <h2 class="h5">Invita nella banda</h2>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-sm-4">
+                            <label class="form-label" for="irole">Come</label>
+                            <select id="irole" class="form-select" @bind="inviteRole">
+                                <option value="@Roles.Member">Membro</option>
+                                <option value="@Roles.Reinforcement">Rinforzo</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-8">
+                            <label class="form-label" for="imail">Email (facoltativa)</label>
+                            <input id="imail" type="email" class="form-control" placeholder="nome@esempio.it" @bind="inviteEmail" />
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 mt-3">
+                        <a class="btn btn-primary" href="@MailtoUrl">Invia per email</a>
+                        <a class="btn btn-success" href="@WhatsAppUrl" target="_blank" rel="noopener">Invia su WhatsApp</a>
+                        <button class="btn btn-outline-secondary" @onclick="CopyLink">@(copied ? "Link copiato" : "Copia link")</button>
+                    </div>
+                    <p class="small text-muted mt-2 mb-0">Chi apre il link si registra (o accede) ed entra subito nella banda come @Roles.Label(inviteRole).ToLowerInvariant().</p>
+                </div>
+            </div>
+        }
+
         <div class="d-flex flex-wrap gap-2 mb-3">
             <input class="form-control" style="max-width: 280px" placeholder="Cerca per nome o strumento" @bind="filter" @bind:event="oninput" />
             <select class="form-select" style="max-width: 200px" @bind="roleFilter">
@@ -39,10 +68,13 @@ else
             {
                 <a class="list-group-item list-group-item-action" href="bande/@BandId/membri/@m.Id">
                     <div class="d-flex justify-content-between align-items-center">
-                        <span class="fw-semibold">@(string.IsNullOrEmpty(m.FullName) ? "(senza nome)" : m.FullName)</span>
+                        <span class="d-flex align-items-center gap-2">
+                            <InstrumentIcon Icon="@(m.PrimaryIcon ?? "generico")" Size="36" />
+                            <span class="fw-semibold">@(string.IsNullOrEmpty(m.FullName) ? "(senza nome)" : m.FullName)</span>
+                        </span>
                         <span class="badge @Pages.Home.RoleBadge(m.Role)">@Roles.Label(m.Role)</span>
                     </div>
-                    <div class="small text-muted">
+                    <div class="small text-muted" style="margin-left: 44px">
                         @if (!string.IsNullOrEmpty(m.PrimaryInstrument))
                         {
                             <strong>@m.PrimaryInstrument</strong>
@@ -56,17 +88,41 @@ else
                 </a>
             }
         </div>
-        <p class="small text-muted mt-2">@Filtered.Count() di @members.Count persone. Per aggiungere membri condividi i codici invito della scheda banda.</p>
+        <p class="small text-muted mt-2">@Filtered.Count() di @members.Count persone.</p>
     }
 }
 
 @code {
     private List<MemberDetail> members = new();
     private string filter = "", roleFilter = "";
+    private BandCodes? codes;
+    private string inviteRole = Roles.Member;
+    private string? inviteEmail;
+    private bool copied;
 
     protected override async Task LoadAsync()
     {
         if (CanRead(Features.Members)) members = await Bands.GetMembersAsync(BandId);
+        codes = CanManage(Features.Members) ? await Bands.GetBandCodesAsync(BandId) : null;
+    }
+
+    private string InviteLink => Nav.BaseUri + "invito/" +
+        (inviteRole == Roles.Reinforcement ? codes!.ReinforcementCode : codes!.MemberCode);
+
+    private string InviteText =>
+        $"Ciao! Ti invito a unirti a {Band!.Name} su BandApp" +
+        (inviteRole == Roles.Reinforcement ? " come rinforzo" : "") +
+        $". Apri questo link per entrare: {InviteLink}";
+
+    private string MailtoUrl =>
+        $"mailto:{Uri.EscapeDataString(inviteEmail?.Trim() ?? "")}?subject={Uri.EscapeDataString($"Invito in {Band!.Name}")}&body={Uri.EscapeDataString(InviteText)}";
+
+    private string WhatsAppUrl => "https://wa.me/?text=" + Uri.EscapeDataString(InviteText);
+
+    private async Task CopyLink()
+    {
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", InviteLink);
+        copied = true;
     }
 
     private IEnumerable<MemberDetail> Filtered => members

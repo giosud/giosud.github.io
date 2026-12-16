@@ -1,0 +1,57 @@
+@page "/bande/{BandId:guid}/benvenuto"
+@attribute [Authorize]
+@inherits BandPageBase
+
+<PageTitle>Benvenuto - BandApp</PageTitle>
+
+<StatusMessages Error="@Error" />
+
+@if (!Loaded)
+{
+    <p class="text-muted">Caricamento...</p>
+}
+else if (Band is null)
+{
+    <p>Banda non trovata.</p>
+}
+else
+{
+    <div style="max-width: 560px">
+        <h1 class="h3">Benvenuto in @Band.Name!</h1>
+
+        @if (Band.LockMemberInstruments && !IsAdmin)
+        {
+            <p>In questa banda gli strumenti dei membri li imposta l'amministratore.</p>
+            <a class="btn btn-primary" href="bande/@BandId">Vai alla banda</a>
+        }
+        else
+        {
+            <p class="text-muted">Scegli gli strumenti che suoni e, se c'è, la parte (1, 2, 3...). Potrai cambiarli quando vuoi dalla tua scheda.</p>
+            <InstrumentPicker Instruments="instruments" Selected="selected" @bind-Primary="primary" />
+            <button class="btn btn-primary" @onclick="Save" disabled="@(selected.Count == 0)">Salva e continua</button>
+            <a class="btn btn-link" href="bande/@BandId">Lo farò dopo</a>
+        }
+    </div>
+}
+
+@code {
+    private List<Instrument> instruments = new();
+    private Dictionary<Guid, int?> selected = new();
+    private Guid? primary;
+    private Guid memberId;
+
+    protected override async Task LoadAsync()
+    {
+        instruments = await Bands.GetInstrumentsAsync(BandId);
+        memberId = (await Bands.GetMyBandsAsync()).First(b => b.Id == BandId).MemberId;
+        var mine = await Bands.GetMemberInstrumentsAsync(memberId);
+        selected = mine.ToDictionary(x => x.InstrumentId, x => x.Part);
+        primary = mine.FirstOrDefault(x => x.IsPrimary)?.InstrumentId;
+    }
+
+    private async Task Save()
+    {
+        await Run(() => Bands.SetMemberInstrumentsAsync(memberId, InstrumentPicker.ToChoices(selected), primary));
+        if (Error is null) Nav.NavigateTo($"bande/{BandId}");
+    }
+}

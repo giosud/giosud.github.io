@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inject BandService Bands
 @inject NavigationManager Nav
+@inject PendingInvite Pending
 
 <PageTitle>Le mie bande - BandApp</PageTitle>
 
@@ -64,6 +65,12 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        // Dopo la conferma dell'email si torna qui: se c'era un invito in sospeso, riprendilo
+        if (Pending.Code is { } pending)
+        {
+            Nav.NavigateTo($"invito/{Uri.EscapeDataString(pending)}", replace: true);
+            return;
+        }
         try { bands = await Bands.GetMyBandsAsync(); }
         catch (Exception ex) { error = BandService.ErrorText(ex); bands = new(); }
     }
@@ -75,7 +82,7 @@ else
         try
         {
             var id = await Bands.JoinBandAsync(code);
-            Nav.NavigateTo($"bande/{id}");
+            Nav.NavigateTo($"bande/{id}/benvenuto");
         }
         catch (Exception ex) { error = BandService.ErrorText(ex); }
         finally { busy = false; }

@@ -20,6 +20,16 @@
     </div>
 </div>
 
+@if (ShowAdminOptions)
+{
+    <h2 class="h6 mt-4">Strumenti dei membri</h2>
+    <div class="form-check form-switch mb-3">
+        <input class="form-check-input" type="checkbox" role="switch" id="lock" @bind="Band.LockMemberInstruments" />
+        <label class="form-check-label" for="lock">Solo l'amministratore può impostare gli strumenti dei membri</label>
+        <div class="form-text">Se disattivato, ogni membro sceglie da sé i propri strumenti e la parte.</div>
+    </div>
+}
+
 <h2 class="h6 mt-4">Web e social</h2>
 <div class="row g-3 mb-3">
     <div class="col-sm-6">
@@ -42,4 +52,5 @@
 
 @code {
     [Parameter, EditorRequired] public Band Band { get; set; } = default!;
+    [Parameter] public bool ShowAdminOptions { get; set; }
 }

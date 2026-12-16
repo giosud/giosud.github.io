@@ -27,6 +27,7 @@ public class Band : BaseModel
     [Column("rehearsal_address")] public string? RehearsalAddress { get; set; }
     [Column("email")] public string? Email { get; set; }
     [Column("phone")] public string? Phone { get; set; }
+    [Column("lock_member_instruments")] public bool LockMemberInstruments { get; set; }
 }
 
 [Table("band_codes")]
@@ -55,6 +56,8 @@ public class Instrument : BaseModel
     [Column("name")] public string Name { get; set; } = "";
     [Column("aliases")] public List<string> Aliases { get; set; } = new();
     [Column("sort_order")] public int SortOrder { get; set; }
+    [Column("icon")] public string? Icon { get; set; }
+    [Column("parts")] public int Parts { get; set; } = 1;
 }
 
 [Table("band_members")]
@@ -79,6 +82,7 @@ public class MemberDetail : BaseModel
     [Column("phone")] public string? Phone { get; set; }
     [Column("primary_instrument")] public string? PrimaryInstrument { get; set; }
     [Column("instruments")] public string? Instruments { get; set; }
+    [Column("primary_icon")] public string? PrimaryIcon { get; set; }
 }
 
 [Table("member_instruments")]
@@ -87,6 +91,7 @@ public class MemberInstrument : BaseModel
     [PrimaryKey("member_id", true)] public Guid MemberId { get; set; }
     [PrimaryKey("instrument_id", true)] public Guid InstrumentId { get; set; }
     [Column("is_primary")] public bool IsPrimary { get; set; }
+    [Column("part")] public int? Part { get; set; }
 }
 
 [Table("permission_profiles")]
@@ -120,6 +125,35 @@ public class MemberPermission : BaseModel
     [PrimaryKey("member_id", true)] public Guid MemberId { get; set; }
     [PrimaryKey("feature", true)] public string Feature { get; set; } = "";
     [Column("level")] public int Level { get; set; }
+}
+
+/// <summary>Risposta di invite_info.</summary>
+public class InviteInfo
+{
+    [JsonPropertyName("band_name")] public string BandName { get; set; } = "";
+    [JsonPropertyName("role")] public string Role { get; set; } = "";
+}
+
+/// <summary>Strumento scelto da un membro, con la parte (1, 2, 3...) se lo strumento ne ha più di una.</summary>
+public class InstrumentChoice
+{
+    [JsonPropertyName("instrument_id")] public Guid InstrumentId { get; set; }
+    [JsonPropertyName("part")] public int? Part { get; set; }
+}
+
+public static class InstrumentIcons
+{
+    public static readonly (string Key, string Label)[] All =
+    {
+        ("flauto", "Flauto"), ("ottavino", "Ottavino"), ("oboe", "Oboe"), ("clarinetto", "Clarinetto"),
+        ("clarinetto-basso", "Clarinetto basso"), ("fagotto", "Fagotto"), ("sax", "Sax"), ("sax-soprano", "Sax soprano"),
+        ("tromba", "Tromba"), ("flicorno", "Flicorno"), ("corno", "Corno"), ("trombone", "Trombone"),
+        ("euphonium", "Euphonium"), ("tuba", "Tuba"), ("contrabbasso", "Contrabbasso"), ("timpani", "Timpani"),
+        ("tamburo", "Tamburo"), ("glockenspiel", "Glockenspiel"), ("generico", "Generico"),
+    };
+
+    public static string Url(string? key) =>
+        $"img/strumenti/{(All.Any(x => x.Key == key) ? key : "generico")}.svg";
 }
 
 /// <summary>Riga restituita da my_permissions e member_effective_permissions.</summary>

@@ -18,7 +18,7 @@ else
 {
     <h1 class="h3 mb-3">Modifica @Band.Name</h1>
     <form @onsubmit="Save" @onsubmit:preventDefault style="max-width: 720px">
-        <BandFields Band="Band" />
+        <BandFields Band="Band" ShowAdminOptions="@IsAdmin" />
         <button class="btn btn-primary" type="submit">Salva</button>
         <a class="btn btn-link" href="bande/@BandId">Annulla</a>
     </form>

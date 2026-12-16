@@ -9,18 +9,9 @@
 
 @if (!Loaded)
 {
-    <p class="text-muted">Caricamento...</p>
-}
-else if (Band is null)
-{
-    <p>Banda non trovata.</p>
-}
-else
-{
-    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" />
-
     <p class="text-muted">
-        Gli strumenti presenti nella banda. I membri scelgono i propri da questo elenco; i nomi alternativi
+        Gli strumenti presenti nella banda, nell'ordine della partitura. I membri scelgono i propri da questo elenco.
+        Le <strong>parti</strong> sono le voci dello strumento (es. Clarinetto 1, 2, 3); i <strong>nomi alternativi</strong>
         (abbreviazioni, altre lingue) serviranno a riconoscere le parti negli spartiti.
     </p>
 
@@ -44,22 +35,39 @@ else
     <div class="table-responsive">
         <table class="table align-middle">
             <thead>
-                <tr><th>Strumento</th><th>Nomi alternativi</th>@if (CanManage(Features.Band)) { <th style="width: 90px">Ordine</th><th></th> }</tr>
+                <tr>
+                    <th style="width: 56px"></th>
+                    <th>Strumento</th>
+                    <th style="width: 90px">Parti</th>
+                    <th>Nomi alternativi</th>
+                    @if (CanManage(Features.Band)) { <th style="width: 170px">Icona</th><th></th> }
+                </tr>
             </thead>
             <tbody>
                 @foreach (var i in instruments)
                 {
                     <tr>
+                        <td><InstrumentIcon Icon="@i.Icon" Size="40" /></td>
                         @if (CanManage(Features.Band))
                         {
                             <td><input class="form-control form-control-sm" value="@i.Name" @onchange="e => Rename(i, e.Value?.ToString())" aria-label="Nome" /></td>
+                            <td>
+                                <select class="form-select form-select-sm" value="@i.Parts" @onchange="e => SetParts(i, e.Value?.ToString())" aria-label="Numero di parti">
+                                    @for (var n = 1; n <= 9; n++) { <option value="@n">@n</option> }
+                                </select>
+                            </td>
                             <td><input class="form-control form-control-sm" value="@string.Join(", ", i.Aliases)" @onchange="e => SetAliases(i, e.Value?.ToString())" aria-label="Nomi alternativi" /></td>
-                            <td><input class="form-control form-control-sm" type="number" value="@i.SortOrder" @onchange="e => SetOrder(i, e.Value?.ToString())" aria-label="Ordine" /></td>
+                            <td>
+                                <select class="form-select form-select-sm" value="@(i.Icon ?? "generico")" @onchange="e => SetIcon(i, e.Value?.ToString())" aria-label="Icona">
+                                    @foreach (var (key, label) in InstrumentIcons.All) { <option value="@key">@label</option> }
+                                </select>
+                            </td>
                             <td class="text-end"><button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(i)">Elimina</button></td>
                         }
                         else
                         {
                             <td>@i.Name</td>
+                            <td>@i.Parts</td>
                             <td class="small text-muted">@string.Join(", ", i.Aliases)</td>
                         }
                     </tr>
@@ -107,12 +115,17 @@ else
         return Run(() => Bands.UpdateInstrumentAsync(i), "Salvato.");
     }
 
-    private async Task SetOrder(Instrument i, string? value)
+    private Task SetParts(Instrument i, string? value)
     {
-        if (!int.TryParse(value, out var order)) return;
-        i.SortOrder = order;
-        await Run(() => Bands.UpdateInstrumentAsync(i), "Salvato.");
-        instruments = instruments.OrderBy(x => x.SortOrder).ThenBy(x => x.Name).ToList();
+        if (!int.TryParse(value, out var n)) return Task.CompletedTask;
+        i.Parts = n;
+        return Run(() => Bands.UpdateInstrumentAsync(i), "Salvato.");
+    }
+
+    private Task SetIcon(Instrument i, string? value)
+    {
+        i.Icon = value;
+        return Run(() => Bands.UpdateInstrumentAsync(i), "Salvato.");
     }
 
     private async Task Delete(Instrument i)

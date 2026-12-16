@@ -1,0 +1,250 @@
+"""Genera le icone cartoon degli strumenti (SVG 64x64) per BandApp."""
+import os, sys
+
+OUT = sys.argv[1]
+os.makedirs(OUT, exist_ok=True)
+
+INK = "#2d2a32"
+BRASS = "#f5b82e"
+BRASS_HI = "#ffe08a"
+SILVER = "#dfe3ea"
+BLACKWOOD = "#3d3d52"
+WOOD = "#c0743f"
+WOOD_HI = "#e39a5f"
+RED = "#e4572e"
+SKIN = "#fff3d6"
+
+BG = {"wood": "#dff0ff", "brass": "#fff1cc", "perc": "#ffe1dc", "string": "#ece3ff", "gen": "#e2f5e6"}
+
+
+def svg(bg, body):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+            f'<circle cx="32" cy="32" r="31" fill="{BG[bg]}"/>'
+            f'<g stroke="{INK}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">{body}</g></svg>')
+
+
+def tube(d, w=8, color=BRASS):
+    """Tubo in stile cartoon: contorno scuro + riempimento + riflesso."""
+    return (f'<path d="{d}" fill="none" stroke="{INK}" stroke-width="{w + 4.4}"/>'
+            f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{w}"/>'
+            f'<path d="{d}" fill="none" stroke="{BRASS_HI if color == BRASS else "#ffffff"}" stroke-width="{max(w / 4, 1.2)}" opacity=".7" transform="translate(-1 -1)"/>')
+
+
+def keys(points, r=1.8):
+    return "".join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{SILVER}" stroke-width="1.4"/>' for x, y in points)
+
+
+icons = {}
+
+# --- Legni ---------------------------------------------------------------
+icons["flauto"] = svg("wood", f'''
+<g transform="rotate(-35 32 32)">
+  <rect x="5" y="28.5" width="54" height="7" rx="3.5" fill="{SILVER}"/>
+  <rect x="9" y="26" width="7" height="12" rx="2.5" fill="#c9ced8"/>
+  <path d="M8 31 H56" stroke="#ffffff" stroke-width="1.4" opacity=".8"/>
+  {keys([(24,32),(30,32),(36,32),(42,32),(48,32)], 2.2)}
+</g>''')
+
+icons["ottavino"] = svg("wood", f'''
+<g transform="rotate(-35 32 32)">
+  <rect x="13" y="28.5" width="38" height="7" rx="3.5" fill="{BLACKWOOD}"/>
+  <rect x="16" y="27" width="6" height="10" rx="2.5" fill="{SILVER}"/>
+  <rect x="44" y="28" width="7" height="8" rx="2" fill="{SILVER}"/>
+  {keys([(28,32),(33,32),(38,32)], 2)}
+</g>''')
+
+
+def reed_body(bell_r, color, length=40, keys_on=True, mouth="reed"):
+    top = 32 - length / 2
+    bottom = 32 + length / 2
+    body = (f'<path d="M29 {top + 4} L35 {top + 4} L{35 + 1} {bottom - 2} L{29 - 1} {bottom - 2} Z" fill="{color}"/>'
+            f'<path d="M{29 - 1} {bottom - 3} Q32 {bottom - 6} {35 + 1} {bottom - 3} L{32 + bell_r} {bottom + 4} Q32 {bottom + 7} {32 - bell_r} {bottom + 4} Z" fill="{color}"/>')
+    if mouth == "reed":
+        body += f'<path d="M30.5 {top - 2} L33.5 {top - 2} L34 {top + 4} L30 {top + 4} Z" fill="#e8c27a"/>'
+    else:  # bocchino di clarinetto con legatura
+        body += (f'<path d="M30 {top - 4} Q32 {top - 6} 34 {top - 4} L35 {top + 4} L29 {top + 4} Z" fill="{BLACKWOOD}"/>'
+                 f'<rect x="28.6" y="{top}" width="6.8" height="3" rx="1" fill="{SILVER}"/>')
+    if keys_on:
+        ys = [top + 10 + i * 5.5 for i in range(5)]
+        body += keys([(32, y) for y in ys], 1.9)
+        body += f'<path d="M35.5 {top + 9} V{top + 28}" stroke="{SILVER}" stroke-width="1.6"/>'
+    return body
+
+
+icons["oboe"] = svg("wood", f'<g transform="rotate(30 32 32)">{reed_body(4, BLACKWOOD, 42)}</g>')
+icons["clarinetto"] = svg("wood", f'<g transform="rotate(30 32 32)">{reed_body(6.5, BLACKWOOD, 40, mouth="clar")}</g>')
+
+icons["clarinetto-basso"] = svg("wood", f'''
+<g transform="rotate(12 32 32)">
+  {tube("M30 12 Q30 6 36 6 L40 7", 3.5, SILVER)}
+  <rect x="27" y="11" width="8" height="34" rx="2" fill="{BLACKWOOD}"/>
+  {keys([(31,18),(31,24),(31,30),(31,36)], 2)}
+  <path d="M27 43 Q27 54 36 55 Q44 55 45 47 L40 46 Q39 50 36 50 Q33 50 33 45 Z" fill="{SILVER}"/>
+  <ellipse cx="42.5" cy="46.5" rx="3.2" ry="1.6" fill="#b9bfca" transform="rotate(10 42.5 46.5)"/>
+</g>''')
+
+icons["fagotto"] = svg("wood", f'''
+<g transform="rotate(18 32 32)">
+  <rect x="24" y="9" width="8" height="46" rx="3" fill="{WOOD}"/>
+  <rect x="32" y="16" width="7" height="39" rx="3" fill="{WOOD_HI}"/>
+  <rect x="23" y="7" width="10" height="5" rx="2" fill="{SILVER}"/>
+  <rect x="23" y="50" width="17" height="7" rx="3" fill="{SILVER}"/>
+  {tube("M35 18 Q36 10 44 9 L48 11", 2.4, SILVER)}
+  <path d="M47 9 L52 8 L52.5 11.5 L48 12.5 Z" fill="#e8c27a"/>
+  {keys([(28,22),(28,30),(35.5,28),(35.5,36)], 2)}
+</g>''')
+
+# --- Sax -------------------------------------------------------------------
+icons["sax"] = svg("brass", f'''
+  {tube("M26 12 L28 40 Q30 52 39 51 Q46 50 46 42 L45 36", 9)}
+  <path d="M38.5 33 Q45 29 51.5 33 L50 39 Q45 36.5 40 39 Z" fill="{BRASS}"/>
+  <ellipse cx="45" cy="34" rx="6.2" ry="2.3" fill="#c98d16" transform="rotate(-8 45 34)"/>
+  {tube("M26 12 Q25 6 19 7", 3.2)}
+  <path d="M19.5 5 L14 6.5 L14.5 9.5 L20 8.6 Z" fill="{BLACKWOOD}"/>
+  {keys([(27.5,20),(28,27),(28.6,34),(31.5,43)], 2.3)}
+''')
+
+icons["sax-soprano"] = svg("brass", f'''
+<g transform="rotate(32 32 32)">
+  <path d="M30.2 9 L33.8 9 L37 47 L27 47 Z" fill="{BRASS}"/>
+  <path d="M27 46 Q32 44 37 46 L41 54 Q32 57 23 54 Z" fill="{BRASS}"/>
+  <ellipse cx="32" cy="54" rx="9" ry="2.6" fill="#c98d16"/>
+  <path d="M30.5 4 L33.5 4 L33.8 9.5 L30.2 9.5 Z" fill="{BLACKWOOD}"/>
+  <path d="M31 12 L31.6 44" stroke="{BRASS_HI}" stroke-width="1.4"/>
+  {keys([(32,18),(32.4,25),(32.8,32),(33.2,39)], 2.2)}
+</g>''')
+
+# --- Ottoni ------------------------------------------------------------------
+icons["tromba"] = svg("brass", f'''
+  {tube("M10 30 L40 30", 4)}
+  {tube("M22 30 L22 40 Q22 44 26 44 L38 44 Q42 44 42 40 L42 34", 4)}
+  <path d="M39 26.5 Q46 27 50 21 L54 21 L54 39 L50 39 Q46 33 39 33.5 Z" fill="{BRASS}"/>
+  <ellipse cx="54" cy="30" rx="2.8" ry="9" fill="#c98d16"/>
+  <rect x="25" y="22" width="4" height="15" rx="1.5" fill="{BRASS}"/>
+  <rect x="30.5" y="22" width="4" height="15" rx="1.5" fill="{BRASS}"/>
+  <rect x="36" y="22" width="4" height="15" rx="1.5" fill="{BRASS}"/>
+  <rect x="24.2" y="18.5" width="5.6" height="3.5" rx="1.5" fill="{SILVER}"/>
+  <rect x="29.7" y="18.5" width="5.6" height="3.5" rx="1.5" fill="{SILVER}"/>
+  <rect x="35.2" y="18.5" width="5.6" height="3.5" rx="1.5" fill="{SILVER}"/>
+  <path d="M7 27.5 L11 28.5 L11 31.5 L7 32.5 Z" fill="{SILVER}"/>
+''')
+
+icons["flicorno"] = svg("brass", f'''
+  {tube("M10 34 L22 34", 4)}
+  {tube("M22 34 L22 44 Q22 48 27 48 L36 48 Q40 48 40 44 L40 38", 5)}
+  <path d="M33 32 Q37 30 41 20 L50 14 Q56 22 54 28 L45 34 Q40 37 35 37 Z" fill="{BRASS}"/>
+  <ellipse cx="50.5" cy="20.5" rx="4.5" ry="8.5" fill="#c98d16" transform="rotate(-38 50.5 20.5)"/>
+  <rect x="23" y="26" width="4.2" height="14" rx="1.5" fill="{BRASS}"/>
+  <rect x="28.5" y="26" width="4.2" height="14" rx="1.5" fill="{BRASS}"/>
+  <rect x="22.3" y="22.5" width="5.6" height="3.5" rx="1.5" fill="{SILVER}"/>
+  <rect x="27.8" y="22.5" width="5.6" height="3.5" rx="1.5" fill="{SILVER}"/>
+  <path d="M7 31.5 L11 32.5 L11 35.5 L7 36.5 Z" fill="{SILVER}"/>
+''')
+
+icons["corno"] = svg("brass", f'''
+  {tube("M32 14 A16 16 0 1 0 47 37", 5.5)}
+  {tube("M32 22 A8.5 8.5 0 1 1 25 34", 3.5)}
+  <path d="M43 34 Q50 40 51 50 L59 47 Q58 37 47 30 Z" fill="{BRASS}"/>
+  <ellipse cx="55" cy="48.5" rx="4.4" ry="2.4" fill="#c98d16" transform="rotate(-20 55 48.5)"/>
+  <rect x="29" y="27" width="10" height="4" rx="1.5" fill="{SILVER}"/>
+  {tube("M32 14 L22 12", 2.6)}
+  <path d="M22 10.2 L17.5 11 L17.5 14 L22 13.8 Z" fill="{SILVER}"/>
+''')
+
+icons["trombone"] = svg("brass", f'''
+  {tube("M8 40 L46 40 Q52 40 52 34 Q52 28 46 28 L22 28", 3.2)}
+  {tube("M22 28 L22 22", 3.2)}
+  {tube("M14 34 L36 34", 3.2)}
+  <path d="M20 23 Q20 18 17 12 L10 6 L4 14 L12 18 Q16 21 16 24 Z" fill="{BRASS}"/>
+  <ellipse cx="7" cy="10" rx="2.8" ry="6.5" fill="#c98d16" transform="rotate(42 7 10)"/>
+  <rect x="44" y="37" width="4" height="6" rx="1.2" fill="{SILVER}"/>
+  <path d="M5 37.5 L9 38.5 L9 41.5 L5 42.5 Z" fill="{SILVER}"/>
+''')
+
+icons["euphonium"] = svg("brass", f'''
+  {tube("M26 50 Q18 50 18 40 L18 28 Q18 22 24 22", 6)}
+  <path d="M30 46 L34 14 Q34 9 30 6 L50 6 Q44 10 42 14 L40 46 Q40 54 30 54 Q24 54 24 48 Z" fill="{BRASS}"/>
+  <ellipse cx="40" cy="6.5" rx="10" ry="2.8" fill="#c98d16"/>
+  <path d="M36 18 L33.5 44" stroke="{BRASS_HI}" stroke-width="1.6"/>
+  <rect x="21" y="30" width="4" height="12" rx="1.5" fill="{BRASS}"/>
+  <rect x="26" y="30" width="4" height="12" rx="1.5" fill="{BRASS}"/>
+  <rect x="20.2" y="26.5" width="5.6" height="3.5" rx="1.5" fill="{SILVER}"/>
+  <rect x="25.2" y="26.5" width="5.6" height="3.5" rx="1.5" fill="{SILVER}"/>
+  {tube("M24 22 L14 18", 2.6)}
+  <path d="M14.4 16 L10 15.6 L9.6 18.6 L13.8 19.6 Z" fill="{SILVER}"/>
+''')
+
+icons["tuba"] = svg("brass", f'''
+  {tube("M22 54 Q12 54 12 43 L12 30 Q12 24 18 24", 7)}
+  <path d="M26 50 L30 16 Q30 10 24 5 L54 5 Q44 10 42 16 L40 50 Q40 58 28 58 Q21 58 21 51 Z" fill="{BRASS}"/>
+  <ellipse cx="39" cy="5.5" rx="15" ry="3.4" fill="#c98d16"/>
+  <path d="M34 20 L31 48" stroke="{BRASS_HI}" stroke-width="1.8"/>
+  <rect x="15" y="32" width="4.2" height="13" rx="1.5" fill="{BRASS}"/>
+  <rect x="20.2" y="32" width="4.2" height="13" rx="1.5" fill="{BRASS}"/>
+  <rect x="14.3" y="28.5" width="5.6" height="3.5" rx="1.5" fill="{SILVER}"/>
+  <rect x="19.5" y="28.5" width="5.6" height="3.5" rx="1.5" fill="{SILVER}"/>
+  {tube("M18 24 L10 19", 2.6)}
+  <path d="M10.6 17 L6.4 16.2 L5.8 19.2 L9.8 20.4 Z" fill="{SILVER}"/>
+''')
+
+# --- Archi -----------------------------------------------------------------
+icons["contrabbasso"] = svg("string", f'''
+<g transform="rotate(-18 32 32)">
+  <path d="M32 26 Q22 26 22 33 Q22 37 25 39 Q18 42 19 50 Q21 59 32 59 Q43 59 45 50 Q46 42 39 39 Q42 37 42 33 Q42 26 32 26 Z" fill="{WOOD}"/>
+  <path d="M27 44 Q29 46 27 49 M37 44 Q35 46 37 49" fill="none" stroke-width="1.8"/>
+  <rect x="30" y="6" width="4" height="30" rx="1.5" fill="{BLACKWOOD}"/>
+  <path d="M30 6 Q28 2 32 1.5 Q36 2 34 6 Z" fill="{WOOD}"/>
+  <rect x="28" y="51" width="8" height="2.6" rx="1" fill="{BLACKWOOD}"/>
+  <path d="M31 8 V52 M33 8 V52" stroke="#f4e9c8" stroke-width=".9"/>
+</g>''')
+
+# --- Percussioni -----------------------------------------------------------
+icons["timpani"] = svg("perc", f'''
+  <path d="M12 26 L52 26 Q52 48 32 49 Q12 48 12 26 Z" fill="#d9844a"/>
+  <path d="M16 31 Q30 36 47 31" fill="none" stroke="#f2b07e" stroke-width="2"/>
+  <ellipse cx="32" cy="26" rx="20" ry="6" fill="{SKIN}"/>
+  <path d="M22 48 L17 58 M42 48 L47 58 M32 49 V58" stroke-width="2.6"/>
+  <path d="M40 18 L52 6" stroke-width="2.4"/><circle cx="39" cy="19" r="3.4" fill="#ffffff"/>
+''')
+
+icons["tamburo"] = svg("perc", f'''
+  <path d="M13 28 L13 44 Q13 51 32 51 Q51 51 51 44 L51 28 Z" fill="{RED}"/>
+  <path d="M13 34 L20 46 L27 34 L34 46 L41 34 L48 46" fill="none" stroke="#ffd166" stroke-width="2"/>
+  <ellipse cx="32" cy="28" rx="19" ry="6.5" fill="{SKIN}"/>
+  <path d="M13 44 Q13 51 32 51 Q51 51 51 44" fill="none" stroke-width="2.2"/>
+  <path d="M20 23 L46 6" stroke="#c0743f" stroke-width="3.4"/>
+  <path d="M44 23 L18 6" stroke="#c0743f" stroke-width="3.4"/>
+  <circle cx="46.5" cy="5.6" r="2.4" fill="#e39a5f"/><circle cx="17.5" cy="5.6" r="2.4" fill="#e39a5f"/>
+''')
+
+bars = ["#ff6b6b", "#ffa94d", "#ffd43b", "#69db7c", "#4dabf7", "#9775fa"]
+bar_svg = ""
+for i, c in enumerate(bars):
+    x = 10 + i * 7.5
+    h = 30 - i * 2.6
+    bar_svg += f'<rect x="{x}" y="{24 + (30 - h) / 2}" width="6" height="{h}" rx="2" fill="{c}"/>'
+icons["glockenspiel"] = svg("perc", f'''
+  <path d="M7 26 L56 32 M7 52 L56 46" stroke-width="2.4"/>
+  {bar_svg}
+  <path d="M36 18 L50 4" stroke-width="2.4"/><circle cx="35" cy="19" r="3.4" fill="#ffffff"/>
+''')
+
+# --- Generico --------------------------------------------------------------
+icons["generico"] = svg("gen", f'''
+  <path d="M26 44 L26 14 L48 9 L48 39" fill="none" stroke-width="3"/>
+  <path d="M26 14 L48 9 L48 16 L26 21 Z" fill="{INK}"/>
+  <ellipse cx="20.5" cy="45" rx="7" ry="5.5" fill="#43c463" transform="rotate(-18 20.5 45)"/>
+  <ellipse cx="42.5" cy="40" rx="7" ry="5.5" fill="#43c463" transform="rotate(-18 42.5 40)"/>
+''')
+
+for name, content in icons.items():
+    with open(os.path.join(OUT, f"{name}.svg"), "w", encoding="utf-8") as f:
+        f.write(" ".join(content.split()) + "\n")
+
+# Foglio di anteprima
+with open(os.path.join(OUT, "..", "_anteprima_icone.html"), "w", encoding="utf-8") as f:
+    f.write("<html><body style='font-family:sans-serif;display:flex;flex-wrap:wrap;gap:16px;padding:16px'>")
+    for name in icons:
+        f.write(f"<div style='text-align:center;width:120px'><img src='strumenti/{name}.svg' width='96'><br>{name}</div>")
+    f.write("</body></html>")
+print(len(icons), "icone")
