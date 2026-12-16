@@ -113,3 +113,21 @@ code {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
     text-align: start;
 }
+/* ---------- Pagina Strumenti ---------- */
+.strumenti { max-width: 640px; }
+.strumenti .btn-add { border: 1.5px dashed #c9ccd3; color: #333; background: #fff; padding: .6rem; }
+.strumenti .btn-add:hover { background: #f6f7f9; }
+.strumenti .elenco { max-height: 70vh; overflow-y: auto; background: #fff; }
+.strumenti .riga { border-bottom: 1px solid #eef0f3; background: #fff; }
+.strumenti .riga:last-child { border-bottom: 0; }
+.strumenti .riga.aperta { background: #f8f9fb; }
+.strumenti .riga.dragging { opacity: .85; box-shadow: 0 4px 14px rgba(0,0,0,.15); position: relative; z-index: 2; }
+.strumenti .maniglia { cursor: grab; color: #b3b7bf; font-size: 1.15rem; line-height: 1; padding: .35rem .2rem; touch-action: none; user-select: none; }
+.strumenti .riga.dragging .maniglia { cursor: grabbing; }
+.strumenti .nome { font-weight: 600; color: #222; text-decoration: none; }
+.strumenti .cestino { color: #555; }
+.strumenti .cestino:hover { color: #dc3545; }
+
+/* Logo della banda */
+.band-logo { object-fit: cover; border-radius: 12px; background: #fff; border: 1px solid #e3e5e9; flex-shrink: 0; }
+.band-logo-vuoto { display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; background: #e9eefb; color: #3456a8; font-weight: 700; flex-shrink: 0; }

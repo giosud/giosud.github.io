@@ -26,7 +26,7 @@ else
             @foreach (var b in bands)
             {
                 <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="bande/@b.Id">
-                    <span class="fw-semibold">@b.Name</span>
+                    <span class="d-flex align-items-center gap-2"><BandLogo Url="@b.LogoUrl" Name="@b.Name" Size="36" /><span class="fw-semibold">@b.Name</span></span>
                     <span class="badge @RoleBadge(b.Role)">@Roles.Label(b.Role)</span>
                 </a>
             }

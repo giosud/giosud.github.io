@@ -36,7 +36,7 @@ else
                     <h3 class="h5">Strumenti</h3>
                     @if (CanEditInstruments)
                     {
-                        <p class="small text-muted">Spunta gli strumenti suonati, indica la parte (1, 2, 3...) e scegli quello principale.</p>
+                        <p class="small text-muted">Spunta gli strumenti suonati e scegli quello principale.</p>
                         <InstrumentPicker Instruments="instruments" Selected="selected" @bind-Primary="primary" />
                         <button class="btn btn-primary btn-sm" @onclick="SaveInstruments">Salva strumenti</button>
                     }

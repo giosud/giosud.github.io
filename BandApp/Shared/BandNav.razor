@@ -1,5 +1,6 @@
 @* Intestazione e schede di navigazione di una banda *@
 <div class="d-flex align-items-center gap-2 mb-2">
+    <BandLogo Url="@Band.LogoUrl" Name="@Band.Name" Size="44" />
     <h1 class="h3 mb-0">@Band.Name</h1>
     @if (Role is not null)
     {

@@ -26,7 +26,7 @@ else
         }
         else
         {
-            <p class="text-muted">Scegli gli strumenti che suoni e, se c'è, la parte (1, 2, 3...). Potrai cambiarli quando vuoi dalla tua scheda.</p>
+            <p class="text-muted">Scegli gli strumenti che suoni (es. Clarinetto 2) e quello principale. Potrai cambiarli quando vuoi dalla tua scheda.</p>
             <InstrumentPicker Instruments="instruments" Selected="selected" @bind-Primary="primary" />
             <button class="btn btn-primary" @onclick="Save" disabled="@(selected.Count == 0)">Salva e continua</button>
             <a class="btn btn-link" href="bande/@BandId">Lo farò dopo</a>

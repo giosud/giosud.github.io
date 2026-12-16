@@ -1,0 +1,20 @@
+@* Logo della banda, o le iniziali se non c'è *@
+@if (!string.IsNullOrEmpty(Url))
+{
+    <img class="band-logo" src="@Url" alt="Logo di @Name" width="@Size" height="@Size" />
+}
+else
+{
+    <span class="band-logo-vuoto" style="width:@(Size)px;height:@(Size)px;font-size:@(Size * 0.4)px" aria-hidden="true">@Initials</span>
+}
+
+@code {
+    [Parameter] public string? Url { get; set; }
+    [Parameter] public string Name { get; set; } = "";
+    [Parameter] public int Size { get; set; } = 40;
+
+    private string Initials =>
+        string.Concat(Name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                          .Where(w => w.Length > 2 || Name.Split(' ').Length == 1).Take(2).Select(w => char.ToUpper(w[0])))
+        is { Length: > 0 } s ? s : "B";
+}

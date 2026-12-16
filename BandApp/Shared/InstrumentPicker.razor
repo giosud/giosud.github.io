@@ -1,9 +1,11 @@
-@* Scelta degli strumenti di un membro: quali suona, quale parte e qual è il principale *@
-@foreach (var group in Instruments.GroupBy(i => i.Family).OrderBy(g => Families.Order(g.Key)))
+@* Scelta degli strumenti di un membro: quali suona e qual è il principale (nell'ordine della banda) *@
+@if (Instruments.Count > 12)
 {
-<h3 class="h6 text-uppercase text-muted small mt-3 mb-1">@Families.Label(group.Key)</h3>
-<div class="list-group mb-2">
-    @foreach (var i in group.OrderBy(x => x.SortOrder).ThenBy(x => x.Name))
+    <input class="form-control form-control-sm mb-2" placeholder="Cerca strumento..." @bind="filter" @bind:event="oninput" aria-label="Cerca strumento" />
+}
+<div class="list-group mb-2" style="max-height: 420px; overflow-y: auto">
+    @foreach (var i in Instruments.OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
+                                  .Where(x => Selected.ContainsKey(x.Id) || string.IsNullOrWhiteSpace(filter) || x.Name.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase)))
     {
         var on = Selected.ContainsKey(i.Id);
         <div class="list-group-item d-flex align-items-center gap-2 @(on ? "list-group-item-primary" : "")">
@@ -13,17 +15,6 @@
                 <InstrumentIcon Icon="@i.Icon" Size="32" />
                 <span>@i.Name</span>
             </label>
-            @if (on && i.Parts > 1)
-            {
-                <select class="form-select form-select-sm" style="width: auto" aria-label="Parte di @i.Name"
-                        value="@(Selected[i.Id]?.ToString() ?? "")" @onchange="e => SetPart(i.Id, e.Value?.ToString())">
-                    <option value="">Parte?</option>
-                    @for (var p = 1; p <= i.Parts; p++)
-                    {
-                        <option value="@p">@p</option>
-                    }
-                </select>
-            }
             @if (on)
             {
                 <div class="form-check mb-0 ms-1" title="Strumento principale">
@@ -35,7 +26,6 @@
         </div>
     }
 </div>
-}
 
 @code {
     [Parameter, EditorRequired] public List<Instrument> Instruments { get; set; } = new();
@@ -58,7 +48,7 @@
         }
     }
 
-    private void SetPart(Guid id, string? value) => Selected[id] = int.TryParse(value, out var p) ? p : null;
+    private string filter = "";
 
     private async Task SetPrimary(Guid? id)
     {

@@ -184,7 +184,7 @@ public static class InstrumentIcons
         ("tromba", "Tromba"), ("flicorno", "Flicorno"), ("corno", "Corno"), ("trombone", "Trombone"),
         ("euphonium", "Euphonium"), ("tuba", "Tuba"), ("contrabbasso", "Contrabbasso"), ("timpani", "Timpani"),
         ("tamburo", "Tamburo"), ("grancassa", "Grancassa"), ("piatti", "Piatti"), ("glockenspiel", "Glockenspiel"),
-        ("arpa", "Arpa"), ("pianoforte", "Pianoforte"), ("chitarra", "Chitarra"), ("voce", "Voce"), ("generico", "Generico"),
+        ("arpa", "Arpa"), ("pianoforte", "Pianoforte"), ("chitarra", "Chitarra"), ("voce", "Voce"), ("bacchetta", "Bacchetta (direttore)"), ("generico", "Generico"),
     };
 
     public static string Url(string? key) =>

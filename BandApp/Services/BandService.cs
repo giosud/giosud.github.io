@@ -47,6 +47,43 @@ public class BandService
 
     public Task UpdateBandAsync(Band band) => _db.From<Band>().Update(band);
 
+    private const string LogoBucket = "band-logos";
+
+    /// <summary>Carica il logo (immagine già ridimensionata) e lo collega alla banda.</summary>
+    public async Task<string> UploadLogoAsync(Band band, byte[] bytes, string contentType)
+    {
+        var ext = contentType switch { "image/jpeg" => "jpg", "image/webp" => "webp", _ => "png" };
+        var path = $"{band.Id}/logo-{DateTime.UtcNow:yyyyMMddHHmmss}.{ext}";
+        var bucket = _db.Storage.From(LogoBucket);
+        await bucket.Upload(bytes, path, new Supabase.Storage.FileOptions { ContentType = contentType, Upsert = false });
+        var oldPath = LogoPath(band.LogoUrl);
+        band.LogoUrl = bucket.GetPublicUrl(path).TrimEnd('?');
+        await UpdateBandAsync(band);
+        if (oldPath is not null) await TryRemove(oldPath);
+        return band.LogoUrl;
+    }
+
+    public async Task RemoveLogoAsync(Band band)
+    {
+        var oldPath = LogoPath(band.LogoUrl);
+        band.LogoUrl = null;
+        await UpdateBandAsync(band);
+        if (oldPath is not null) await TryRemove(oldPath);
+    }
+
+    private async Task TryRemove(string path)
+    {
+        try { await _db.Storage.From(LogoBucket).RemoveAsync(new List<string> { path }, CancellationToken.None); }
+        catch { /* il vecchio file resta: non blocca l'utente */ }
+    }
+
+    private static string? LogoPath(string? url)
+    {
+        const string marker = "/" + LogoBucket + "/";
+        var i = url?.IndexOf(marker, StringComparison.Ordinal) ?? -1;
+        return i < 0 ? null : url![(i + marker.Length)..].Split('?')[0];
+    }
+
     public Task DeleteBandAsync(Guid id) =>
         _db.From<Band>().Filter("id", Operator.Equals, id.ToString()).Delete();
 
@@ -140,6 +177,13 @@ public class BandService
     public Task AddInstrumentAsync(Instrument i) => _db.From<Instrument>().Insert(i);
 
     public Task UpdateInstrumentAsync(Instrument i) => _db.From<Instrument>().Update(i);
+
+    public Task ReorderInstrumentsAsync(Guid bandId, IEnumerable<Guid> ids) =>
+        _db.Rpc("reorder_instruments", new Dictionary<string, object>
+        {
+            ["p_band_id"] = bandId,
+            ["p_ids"] = ids.ToArray(),
+        });
 
     public Task DeleteInstrumentAsync(Guid id) =>
         _db.From<Instrument>().Filter("id", Operator.Equals, id.ToString()).Delete();
@@ -263,6 +307,9 @@ public class BandService
         var m when m.Contains("User already registered") => "Esiste già un account con questa email.",
         var m when m.Contains("Password should be") => "La password deve avere almeno 6 caratteri.",
         var m when m.Contains("duplicate key") => "Esiste già un elemento con questo nome.",
+        var m when m.Contains("Bucket not found") => "Manca lo spazio per i loghi: esegui lo script SQL 5 in Supabase.",
+        var m when m.Contains("reorder_instruments") => "Manca una funzione nel database: esegui lo script SQL 5 in Supabase.",
+        var m when m.Contains("exceeded the maximum allowed size") || m.Contains("Payload too large") => "L'immagine è troppo grande (massimo 1 MB).",
         var m when m.Contains("row-level security") => "Non hai il permesso per questa operazione.",
         _ => msg
     };

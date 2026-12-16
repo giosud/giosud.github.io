@@ -279,6 +279,14 @@ icons["voce"] = svg("gen", f'''
   <path d="M50 14 Q54 18 50 22 M54 10 Q61 18 54 26" fill="none" stroke="#43c463" stroke-width="2.4"/>
 ''')
 
+icons["bacchetta"] = svg("gen", f'''
+  <path d="M14 50 Q12 44 18 40 L48 12" fill="none" stroke="{INK}" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M18 40 L48 12" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M10 54 L20 38 Q22 35 25 37 L27 39 Q29 42 26 44 L14 56 Q11 58 10 54 Z" fill="{WOOD}"/>
+  <path d="M38 50 Q44 46 50 50 M42 56 Q47 53 52 56" fill="none" stroke="#43c463" stroke-width="2.4"/>
+  <path d="M52 20 l2 -5 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 Z" fill="{BRASS}" stroke-width="1.4"/>
+''')
+
 # --- Generico --------------------------------------------------------------
 icons["generico"] = svg("gen", f'''
   <path d="M26 44 L26 14 L48 9 L48 39" fill="none" stroke-width="3"/>
