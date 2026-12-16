@@ -1,6 +1,9 @@
 @* Scelta degli strumenti di un membro: quali suona, quale parte e qual è il principale *@
+@foreach (var group in Instruments.GroupBy(i => i.Family).OrderBy(g => Families.Order(g.Key)))
+{
+<h3 class="h6 text-uppercase text-muted small mt-3 mb-1">@Families.Label(group.Key)</h3>
 <div class="list-group mb-2">
-    @foreach (var i in Instruments)
+    @foreach (var i in group.OrderBy(x => x.SortOrder).ThenBy(x => x.Name))
     {
         var on = Selected.ContainsKey(i.Id);
         <div class="list-group-item d-flex align-items-center gap-2 @(on ? "list-group-item-primary" : "")">
@@ -32,6 +35,7 @@
         </div>
     }
 </div>
+}
 
 @code {
     [Parameter, EditorRequired] public List<Instrument> Instruments { get; set; } = new();

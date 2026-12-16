@@ -58,6 +58,40 @@ public class Instrument : BaseModel
     [Column("sort_order")] public int SortOrder { get; set; }
     [Column("icon")] public string? Icon { get; set; }
     [Column("parts")] public int Parts { get; set; } = 1;
+    [Column("family")] public string Family { get; set; } = Families.Other;
+}
+
+[Table("instrument_catalog")]
+public class CatalogInstrument : BaseModel
+{
+    [PrimaryKey("name", true)] public string Name { get; set; } = "";
+    [Column("family")] public string Family { get; set; } = "";
+    [Column("aliases")] public List<string> Aliases { get; set; } = new();
+    [Column("icon")] public string Icon { get; set; } = "generico";
+    [Column("parts")] public int Parts { get; set; } = 1;
+    [Column("sort_order")] public int SortOrder { get; set; }
+}
+
+public static class Families
+{
+    public const string Woodwinds = "legni";
+    public const string Brass = "ottoni";
+    public const string Percussion = "percussioni";
+    public const string Strings = "archi";
+    public const string Other = "altro";
+
+    public static readonly (string Key, string Label)[] All =
+    {
+        (Woodwinds, "Legni"),
+        (Brass, "Ottoni"),
+        (Percussion, "Percussioni"),
+        (Strings, "Archi"),
+        (Other, "Tastiere e altri"),
+    };
+
+    public static string Label(string key) => All.FirstOrDefault(x => x.Key == key).Label ?? key;
+
+    public static int Order(string key) => Array.FindIndex(All, x => x.Key == key) is var i and >= 0 ? i : All.Length;
 }
 
 [Table("band_members")]
@@ -149,7 +183,8 @@ public static class InstrumentIcons
         ("clarinetto-basso", "Clarinetto basso"), ("fagotto", "Fagotto"), ("sax", "Sax"), ("sax-soprano", "Sax soprano"),
         ("tromba", "Tromba"), ("flicorno", "Flicorno"), ("corno", "Corno"), ("trombone", "Trombone"),
         ("euphonium", "Euphonium"), ("tuba", "Tuba"), ("contrabbasso", "Contrabbasso"), ("timpani", "Timpani"),
-        ("tamburo", "Tamburo"), ("glockenspiel", "Glockenspiel"), ("generico", "Generico"),
+        ("tamburo", "Tamburo"), ("grancassa", "Grancassa"), ("piatti", "Piatti"), ("glockenspiel", "Glockenspiel"),
+        ("arpa", "Arpa"), ("pianoforte", "Pianoforte"), ("chitarra", "Chitarra"), ("voce", "Voce"), ("generico", "Generico"),
     };
 
     public static string Url(string? key) =>

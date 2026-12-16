@@ -9,84 +9,161 @@
 
 @if (!Loaded)
 {
+    <p class="text-muted">Caricamento...</p>
+}
+else if (Band is null)
+{
+    <p>Banda non trovata.</p>
+}
+else
+{
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" />
+
     <p class="text-muted">
-        Gli strumenti presenti nella banda, nell'ordine della partitura. I membri scelgono i propri da questo elenco.
+        Gli strumenti presenti nella banda, divisi per famiglia. I membri scelgono i propri da questo elenco.
         Le <strong>parti</strong> sono le voci dello strumento (es. Clarinetto 1, 2, 3); i <strong>nomi alternativi</strong>
         (abbreviazioni, altre lingue) serviranno a riconoscere le parti negli spartiti.
     </p>
 
     @if (CanManage(Features.Band))
     {
-        <form class="row g-2 align-items-end mb-3" @onsubmit="Add" @onsubmit:preventDefault style="max-width: 760px">
-            <div class="col-sm-4">
-                <label class="form-label" for="nname">Nuovo strumento</label>
-                <input id="nname" class="form-control" @bind="newName" required />
+        <div class="card mb-4" style="max-width: 900px">
+            <div class="card-body">
+                <h2 class="h6">Aggiungi strumenti</h2>
+                <form class="row g-2 align-items-end mb-3" @onsubmit="AddFromCatalog" @onsubmit:preventDefault>
+                    <div class="col-sm-9">
+                        <label class="form-label small" for="cat">Dal catalogo</label>
+                        <select id="cat" class="form-select" @bind="catalogChoice">
+                            <option value="">Scegli uno strumento...</option>
+                            @foreach (var (key, label) in Families.All)
+                            {
+                                var items = Missing.Where(c => c.Family == key).ToList();
+                                if (items.Count == 0) continue;
+                                <optgroup label="@label">
+                                    @foreach (var c in items)
+                                    {
+                                        <option value="@c.Name">@c.Name</option>
+                                    }
+                                </optgroup>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-sm-3">
+                        <button class="btn btn-primary w-100" type="submit" disabled="@string.IsNullOrEmpty(catalogChoice)">Aggiungi</button>
+                    </div>
+                </form>
+                <form class="row g-2 align-items-end" @onsubmit="AddCustom" @onsubmit:preventDefault>
+                    <div class="col-sm-4">
+                        <label class="form-label small" for="nname">Oppure uno strumento non in elenco</label>
+                        <input id="nname" class="form-control" placeholder="Nome" @bind="newName" required />
+                    </div>
+                    <div class="col-sm-3">
+                        <label class="form-label small" for="nfam">Famiglia</label>
+                        <select id="nfam" class="form-select" @bind="newFamily">
+                            @foreach (var (key, label) in Families.All) { <option value="@key">@label</option> }
+                        </select>
+                    </div>
+                    <div class="col-sm-3">
+                        <label class="form-label small" for="nalias">Nomi alternativi</label>
+                        <input id="nalias" class="form-control" placeholder="Es. Fl., Flute" @bind="newAliases" />
+                    </div>
+                    <div class="col-sm-2">
+                        <button class="btn btn-outline-primary w-100" type="submit">Aggiungi</button>
+                    </div>
+                </form>
             </div>
-            <div class="col-sm-6">
-                <label class="form-label" for="nalias">Nomi alternativi (separati da virgola)</label>
-                <input id="nalias" class="form-control" placeholder="Es. Fl., Flute" @bind="newAliases" />
-            </div>
-            <div class="col-sm-2">
-                <button class="btn btn-primary w-100" type="submit">Aggiungi</button>
-            </div>
-        </form>
+        </div>
     }
 
-    <div class="table-responsive">
-        <table class="table align-middle">
-            <thead>
-                <tr>
-                    <th style="width: 56px"></th>
-                    <th>Strumento</th>
-                    <th style="width: 90px">Parti</th>
-                    <th>Nomi alternativi</th>
-                    @if (CanManage(Features.Band)) { <th style="width: 170px">Icona</th><th></th> }
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var i in instruments)
-                {
+    @foreach (var group in instruments.GroupBy(i => i.Family).OrderBy(g => Families.Order(g.Key)))
+    {
+        <h2 class="h5 mt-3">@Families.Label(group.Key) <span class="badge text-bg-light border">@group.Count()</span></h2>
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
                     <tr>
-                        <td><InstrumentIcon Icon="@i.Icon" Size="40" /></td>
-                        @if (CanManage(Features.Band))
-                        {
-                            <td><input class="form-control form-control-sm" value="@i.Name" @onchange="e => Rename(i, e.Value?.ToString())" aria-label="Nome" /></td>
-                            <td>
-                                <select class="form-select form-select-sm" value="@i.Parts" @onchange="e => SetParts(i, e.Value?.ToString())" aria-label="Numero di parti">
-                                    @for (var n = 1; n <= 9; n++) { <option value="@n">@n</option> }
-                                </select>
-                            </td>
-                            <td><input class="form-control form-control-sm" value="@string.Join(", ", i.Aliases)" @onchange="e => SetAliases(i, e.Value?.ToString())" aria-label="Nomi alternativi" /></td>
-                            <td>
-                                <select class="form-select form-select-sm" value="@(i.Icon ?? "generico")" @onchange="e => SetIcon(i, e.Value?.ToString())" aria-label="Icona">
-                                    @foreach (var (key, label) in InstrumentIcons.All) { <option value="@key">@label</option> }
-                                </select>
-                            </td>
-                            <td class="text-end"><button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(i)">Elimina</button></td>
-                        }
-                        else
-                        {
-                            <td>@i.Name</td>
-                            <td>@i.Parts</td>
-                            <td class="small text-muted">@string.Join(", ", i.Aliases)</td>
-                        }
+                        <th style="width: 56px"></th>
+                        <th>Strumento</th>
+                        <th style="width: 90px">Parti</th>
+                        <th>Nomi alternativi</th>
+                        @if (CanManage(Features.Band)) { <th style="width: 150px">Famiglia</th><th style="width: 160px">Icona</th><th></th> }
                     </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+                </thead>
+                <tbody>
+                    @foreach (var i in group.OrderBy(x => x.SortOrder).ThenBy(x => x.Name))
+                    {
+                        <tr @key="i.Id">
+                            <td><InstrumentIcon Icon="@i.Icon" Size="40" /></td>
+                            @if (CanManage(Features.Band))
+                            {
+                                <td style="min-width: 150px"><input class="form-control form-control-sm" value="@i.Name" @onchange="e => Rename(i, e.Value?.ToString())" aria-label="Nome" /></td>
+                                <td>
+                                    <select class="form-select form-select-sm" value="@i.Parts" @onchange="e => SetParts(i, e.Value?.ToString())" aria-label="Numero di parti">
+                                        @for (var n = 1; n <= 9; n++) { <option value="@n">@n</option> }
+                                    </select>
+                                </td>
+                                <td><input class="form-control form-control-sm" value="@string.Join(", ", i.Aliases)" @onchange="e => SetAliases(i, e.Value?.ToString())" aria-label="Nomi alternativi" /></td>
+                                <td>
+                                    <select class="form-select form-select-sm" value="@i.Family" @onchange="e => SetFamily(i, e.Value?.ToString())" aria-label="Famiglia">
+                                        @foreach (var (key, label) in Families.All) { <option value="@key">@label</option> }
+                                    </select>
+                                </td>
+                                <td>
+                                    <select class="form-select form-select-sm" value="@(i.Icon ?? "generico")" @onchange="e => SetIcon(i, e.Value?.ToString())" aria-label="Icona">
+                                        @foreach (var (key, label) in InstrumentIcons.All) { <option value="@key">@label</option> }
+                                    </select>
+                                </td>
+                                <td class="text-end"><button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(i)">Elimina</button></td>
+                            }
+                            else
+                            {
+                                <td>@i.Name</td>
+                                <td>@i.Parts</td>
+                                <td class="small text-muted">@string.Join(", ", i.Aliases)</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
 }
 
 @code {
     private List<Instrument> instruments = new();
-    private string newName = "", newAliases = "";
+    private List<CatalogInstrument> catalog = new();
+    private string catalogChoice = "";
+    private string newName = "", newAliases = "", newFamily = Families.Other;
 
-    protected override async Task LoadAsync() => instruments = await Bands.GetInstrumentsAsync(BandId);
+    private IEnumerable<CatalogInstrument> Missing =>
+        catalog.Where(c => !instruments.Any(i => string.Equals(i.Name, c.Name, StringComparison.OrdinalIgnoreCase)));
+
+    protected override async Task LoadAsync()
+    {
+        instruments = await Bands.GetInstrumentsAsync(BandId);
+        if (CanManage(Features.Band)) catalog = await Bands.GetCatalogAsync();
+    }
 
     private static List<string> ParseAliases(string? s) =>
         (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
 
-    private async Task Add()
+    private async Task AddFromCatalog()
+    {
+        var c = catalog.FirstOrDefault(x => x.Name == catalogChoice);
+        if (c is null) return;
+        await Run(async () =>
+        {
+            await Bands.AddInstrumentAsync(new Instrument
+            {
+                BandId = BandId, Name = c.Name, Family = c.Family, Aliases = c.Aliases,
+                Icon = c.Icon, Parts = c.Parts, SortOrder = c.SortOrder,
+            });
+            catalogChoice = "";
+            instruments = await Bands.GetInstrumentsAsync(BandId);
+        }, $"{c.Name} aggiunto.");
+    }
+
+    private async Task AddCustom()
     {
         await Run(async () =>
         {
@@ -94,8 +171,9 @@
             {
                 BandId = BandId,
                 Name = newName.Trim(),
+                Family = newFamily,
                 Aliases = ParseAliases(newAliases),
-                SortOrder = instruments.Count == 0 ? 10 : instruments.Max(x => x.SortOrder) + 10,
+                SortOrder = instruments.Count == 0 ? 900 : instruments.Max(x => x.SortOrder) + 1,
             });
             newName = newAliases = "";
             instruments = await Bands.GetInstrumentsAsync(BandId);
@@ -119,6 +197,13 @@
     {
         if (!int.TryParse(value, out var n)) return Task.CompletedTask;
         i.Parts = n;
+        return Run(() => Bands.UpdateInstrumentAsync(i), "Salvato.");
+    }
+
+    private Task SetFamily(Instrument i, string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return Task.CompletedTask;
+        i.Family = value;
         return Run(() => Bands.UpdateInstrumentAsync(i), "Salvato.");
     }
 

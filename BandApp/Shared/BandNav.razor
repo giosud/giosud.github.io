@@ -6,7 +6,7 @@
         <span class="badge @Pages.Home.RoleBadge(Role)">@Roles.Label(Role)</span>
     }
 </div>
-<ul class="nav nav-tabs mb-3 flex-nowrap overflow-auto">
+<ul class="nav nav-tabs mb-3 flex-nowrap" style="overflow-x: auto; overflow-y: hidden">
     <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}")" Match="NavLinkMatch.All">Scheda</NavLink></li>
     @if (CanReadMembers)
     {

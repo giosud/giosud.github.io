@@ -131,6 +131,12 @@ public class BandService
         return r.Models;
     }
 
+    public async Task<List<CatalogInstrument>> GetCatalogAsync()
+    {
+        var r = await _db.From<CatalogInstrument>().Order("sort_order", Ordering.Ascending).Get();
+        return r.Models;
+    }
+
     public Task AddInstrumentAsync(Instrument i) => _db.From<Instrument>().Insert(i);
 
     public Task UpdateInstrumentAsync(Instrument i) => _db.From<Instrument>().Update(i);

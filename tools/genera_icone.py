@@ -229,6 +229,56 @@ icons["glockenspiel"] = svg("perc", f'''
   <path d="M36 18 L50 4" stroke-width="2.4"/><circle cx="35" cy="19" r="3.4" fill="#ffffff"/>
 ''')
 
+icons["grancassa"] = svg("perc", f'''
+  <ellipse cx="32" cy="34" rx="20" ry="20" fill="{RED}"/>
+  <ellipse cx="32" cy="34" rx="15" ry="15" fill="{SKIN}"/>
+  <path d="M32 19 V49 M17 34 H47" stroke="#ffd166" stroke-width="1.6" opacity=".9"/>
+  <path d="M22 56 L26 50 M42 56 L38 50" stroke-width="2.6"/>
+  <path d="M50 10 L40 22" stroke="#c0743f" stroke-width="3.4"/><circle cx="39" cy="23.5" r="4" fill="#ffffff"/>
+''')
+
+icons["piatti"] = svg("perc", f'''
+  <ellipse cx="22" cy="30" rx="15" ry="5.5" fill="{BRASS}" transform="rotate(-25 22 30)"/>
+  <ellipse cx="42" cy="30" rx="15" ry="5.5" fill="{BRASS}" transform="rotate(25 42 30)"/>
+  <circle cx="22" cy="30" r="2.4" fill="#c98d16"/><circle cx="42" cy="30" r="2.4" fill="#c98d16"/>
+  <path d="M14 20 L18 16 M50 20 L46 16 M10 30 L5 30 M54 30 L59 30" stroke-width="2"/>
+  <path d="M32 36 V54 M26 54 H38" stroke-width="2.6"/>
+''')
+
+icons["arpa"] = svg("string", f'''
+  <path d="M16 56 L16 12 Q22 6 30 12 Q42 22 50 24 L52 30 Z" fill="none" stroke="{INK}" stroke-width="7"/>
+  <path d="M16 56 L16 12 Q22 6 30 12 Q42 22 50 24 L52 30" fill="none" stroke="{WOOD}" stroke-width="4"/>
+  <path d="M16 56 L52 30" stroke="{INK}" stroke-width="7"/><path d="M16 56 L52 30" stroke="{WOOD_HI}" stroke-width="4"/>
+  <path d="M22 13 V51 M28 15 V47 M34 18 V43 M40 21 V39 M46 23.5 V34.5" stroke="#f4e9c8" stroke-width="1.2"/>
+  <rect x="11" y="54" width="12" height="5" rx="2" fill="{WOOD}"/>
+''')
+
+white = "".join(f'<rect x="{10 + i * 6.3}" y="30" width="6.3" height="20" rx="1" fill="#ffffff" stroke-width="1.6"/>' for i in range(7))
+black = "".join(f'<rect x="{14.2 + i * 6.3}" y="30" width="3.6" height="11" rx="1" fill="{INK}" stroke-width="1"/>' for i in (0, 1, 3, 4, 5))
+icons["pianoforte"] = svg("gen", f'''
+  <path d="M8 22 Q8 14 16 14 L48 14 Q56 14 56 22 L56 30 L8 30 Z" fill="{BLACKWOOD}"/>
+  <rect x="8" y="28" width="48" height="24" rx="3" fill="{BLACKWOOD}"/>
+  {white}{black}
+''')
+
+icons["chitarra"] = svg("string", f'''
+<g transform="rotate(35 32 32)">
+  <path d="M32 30 Q24 30 24 36 Q24 39 26.5 41 Q21 44 22 50 Q24 58 32 58 Q40 58 42 50 Q43 44 37.5 41 Q40 39 40 36 Q40 30 32 30 Z" fill="#e8a33d"/>
+  <circle cx="32" cy="44" r="3.6" fill="{INK}"/>
+  <rect x="30.2" y="6" width="3.6" height="32" rx="1.2" fill="{WOOD}"/>
+  <rect x="28.5" y="2" width="7" height="7" rx="2" fill="{BLACKWOOD}"/>
+  <rect x="28.5" y="51" width="7" height="2.4" rx="1" fill="{BLACKWOOD}"/>
+  <path d="M31.2 8 V52 M32.8 8 V52" stroke="#ffffff" stroke-width=".7"/>
+</g>''')
+
+icons["voce"] = svg("gen", f'''
+  <rect x="24" y="8" width="16" height="26" rx="8" fill="{SILVER}"/>
+  <path d="M24 18 H40 M24 24 H40" stroke-width="1.4" opacity=".6"/>
+  <path d="M18 28 Q18 42 32 42 Q46 42 46 28" fill="none" stroke-width="2.6"/>
+  <path d="M32 42 V52 M23 54 H41" stroke-width="2.8"/>
+  <path d="M50 14 Q54 18 50 22 M54 10 Q61 18 54 26" fill="none" stroke="#43c463" stroke-width="2.4"/>
+''')
+
 # --- Generico --------------------------------------------------------------
 icons["generico"] = svg("gen", f'''
   <path d="M26 44 L26 14 L48 9 L48 39" fill="none" stroke-width="3"/>
