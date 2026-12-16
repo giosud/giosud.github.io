@@ -1,0 +1,151 @@
+@page "/bande/{BandId:guid}/permessi"
+@attribute [Authorize]
+@inherits BandPageBase
+@inject IJSRuntime JS
+
+<PageTitle>Permessi - BandApp</PageTitle>
+
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded)
+{
+    <p class="text-muted">Caricamento...</p>
+}
+else if (Band is null)
+{
+    <p>Banda non trovata.</p>
+}
+else if (!IsAdmin)
+{
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" />
+    <p>Solo l'amministratore può gestire i permessi.</p>
+}
+else
+{
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" />
+
+    <p class="text-muted">
+        Ogni funzionalità ha due livelli: <strong>Lettura</strong> e <strong>Gestione</strong> (crea, modifica, elimina).
+        I profili «Membro» e «Rinforzo» valgono in automatico per il ruolo; gli altri profili li assegni ai singoli membri dalla loro scheda.
+    </p>
+
+    <div class="row g-3">
+        @foreach (var p in profiles)
+        {
+            <div class="col-lg-6">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div>
+                                <h2 class="h5 mb-0">@p.Name</h2>
+                                @if (p.DefaultForRole is not null)
+                                {
+                                    <span class="small text-muted">Predefinito per il ruolo @Roles.Label(p.DefaultForRole)</span>
+                                }
+                                else if (!string.IsNullOrEmpty(p.Description))
+                                {
+                                    <span class="small text-muted">@p.Description</span>
+                                }
+                            </div>
+                            @if (p.DefaultForRole is null)
+                            {
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(p)">Elimina</button>
+                            }
+                        </div>
+                        <table class="table table-sm align-middle mb-0">
+                            <tbody>
+                                @foreach (var (key, label) in Features.All)
+                                {
+                                    <tr>
+                                        <td>@label</td>
+                                        <td style="width: 160px">
+                                            <select class="form-select form-select-sm" value="@Level(p.Id, key)" @onchange="e => SetLevel(p.Id, key, e.Value?.ToString())" aria-label="@label">
+                                                <option value="0">Nessuno</option>
+                                                <option value="1">Lettura</option>
+                                                <option value="2">Gestione</option>
+                                            </select>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <div class="col-lg-6">
+            <div class="card h-100 border-dashed">
+                <div class="card-body">
+                    <h2 class="h5">Nuovo profilo</h2>
+                    <form @onsubmit="Create" @onsubmit:preventDefault>
+                        <div class="mb-2">
+                            <input class="form-control" placeholder="Nome, es. Segretario" @bind="newName" required />
+                        </div>
+                        <div class="mb-2">
+                            <input class="form-control" placeholder="Descrizione (facoltativa)" @bind="newDescription" />
+                        </div>
+                        <button class="btn btn-primary btn-sm" type="submit">Crea profilo</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<PermissionProfile> profiles = new();
+    private Dictionary<(Guid, string), int> levels = new();
+    private string newName = "", newDescription = "";
+
+    protected override async Task LoadAsync()
+    {
+        if (!IsAdmin) return;
+        await Reload();
+    }
+
+    private async Task Reload()
+    {
+        profiles = (await Bands.GetPermissionProfilesAsync(BandId))
+            .OrderBy(p => p.DefaultForRole is null)
+            .ThenBy(p => p.DefaultForRole == Roles.Reinforcement)
+            .ThenBy(p => p.Name)
+            .ToList();
+        levels = (await Bands.GetProfilePermissionsAsync(profiles.Select(p => p.Id)))
+            .ToDictionary(x => (x.ProfileId, x.Feature), x => x.Level);
+    }
+
+    private string Level(Guid profileId, string feature) =>
+        levels.GetValueOrDefault((profileId, feature)).ToString();
+
+    private async Task SetLevel(Guid profileId, string feature, string? value)
+    {
+        var level = int.TryParse(value, out var l) ? l : 0;
+        await Run(async () =>
+        {
+            await Bands.SetProfilePermissionAsync(profileId, feature, level);
+            levels[(profileId, feature)] = level;
+        }, "Permesso aggiornato.");
+    }
+
+    private async Task Create()
+    {
+        await Run(async () =>
+        {
+            await Bands.CreatePermissionProfileAsync(BandId, newName,
+                string.IsNullOrWhiteSpace(newDescription) ? null : newDescription.Trim());
+            newName = newDescription = "";
+            await Reload();
+        }, "Profilo creato.");
+    }
+
+    private async Task Delete(PermissionProfile p)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Eliminare il profilo {p.Name}? Verrà tolto ai membri a cui è assegnato.")) return;
+        await Run(async () =>
+        {
+            await Bands.DeletePermissionProfileAsync(p.Id);
+            await Reload();
+        }, "Profilo eliminato.");
+    }
+}

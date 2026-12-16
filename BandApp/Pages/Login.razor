@@ -1,0 +1,110 @@
+@page "/accesso"
+@inject Supabase.Client Db
+@inject NavigationManager Nav
+
+<PageTitle>Accesso - BandApp</PageTitle>
+
+<div class="mx-auto" style="max-width: 420px">
+    <h1 class="h3 mb-3">@(register ? "Crea un account" : "Accedi")</h1>
+
+    @if (!string.IsNullOrEmpty(info))
+    {
+        <div class="alert alert-success">@info</div>
+    }
+    @if (!string.IsNullOrEmpty(error))
+    {
+        <div class="alert alert-danger">@error</div>
+    }
+
+    <form @onsubmit="Submit" @onsubmit:preventDefault>
+        @if (register)
+        {
+            <div class="mb-3">
+                <label class="form-label" for="name">Nome e cognome</label>
+                <input id="name" class="form-control" @bind="fullName" autocomplete="name" required />
+            </div>
+        }
+        <div class="mb-3">
+            <label class="form-label" for="email">Email</label>
+            <input id="email" type="email" class="form-control" @bind="email" autocomplete="email" required />
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="pwd">Password</label>
+            <input id="pwd" type="password" class="form-control" @bind="password"
+                   autocomplete="@(register ? "new-password" : "current-password")" minlength="6" required />
+        </div>
+        <button class="btn btn-primary w-100" type="submit" disabled="@busy">
+            @(register ? "Registrati" : "Accedi")
+        </button>
+    </form>
+
+    <p class="mt-3 text-center">
+        @if (register)
+        {
+            <span>Hai già un account? </span><button class="btn btn-link p-0" @onclick="() => Switch(false)">Accedi</button>
+        }
+        else
+        {
+            <span>Non hai un account? </span><button class="btn btn-link p-0" @onclick="() => Switch(true)">Registrati</button>
+        }
+    </p>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "ritorno")] public string? ReturnUrl { get; set; }
+
+    private bool register;
+    private bool busy;
+    private string fullName = "", email = "", password = "";
+    private string? error, info;
+
+    protected override void OnInitialized()
+    {
+        if (Db.Auth.CurrentSession is not null) GoBack();
+    }
+
+    private void Switch(bool toRegister)
+    {
+        register = toRegister;
+        error = info = null;
+    }
+
+    private async Task Submit()
+    {
+        error = info = null;
+        busy = true;
+        try
+        {
+            if (register)
+            {
+                var state = await Db.Auth.SignUpAsync(Supabase.Gotrue.Constants.SignUpType.Email, email.Trim(), password, new Supabase.Gotrue.SignUpOptions
+                {
+                    Data = new Dictionary<string, object> { ["full_name"] = fullName.Trim() },
+                    RedirectTo = Nav.BaseUri,
+                });
+                if (state.Session?.AccessToken is null)
+                {
+                    info = "Ti abbiamo inviato un'email: apri il link per confermare l'account, poi accedi.";
+                    register = false;
+                }
+                else GoBack();
+            }
+            else
+            {
+                await Db.Auth.SignIn(email.Trim(), password);
+                GoBack();
+            }
+        }
+        catch (Exception ex)
+        {
+            error = BandService.ErrorText(ex);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void GoBack() =>
+        Nav.NavigateTo(string.IsNullOrEmpty(ReturnUrl) || ReturnUrl.Contains("://") ? "" : ReturnUrl, replace: true);
+}

@@ -1,0 +1,26 @@
+@* Intestazione e schede di navigazione di una banda *@
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="h3 mb-0">@Band.Name</h1>
+    @if (Role is not null)
+    {
+        <span class="badge @Pages.Home.RoleBadge(Role)">@Roles.Label(Role)</span>
+    }
+</div>
+<ul class="nav nav-tabs mb-3 flex-nowrap overflow-auto">
+    <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}")" Match="NavLinkMatch.All">Scheda</NavLink></li>
+    @if (CanReadMembers)
+    {
+        <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}/membri")">Membri</NavLink></li>
+    }
+    <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}/strumenti")">Strumenti</NavLink></li>
+    @if (Role == Roles.Admin)
+    {
+        <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}/permessi")">Permessi</NavLink></li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public Band Band { get; set; } = default!;
+    [Parameter] public string? Role { get; set; }
+    [Parameter] public bool CanReadMembers { get; set; }
+}

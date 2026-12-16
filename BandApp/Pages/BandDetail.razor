@@ -1,0 +1,147 @@
+@page "/bande/{BandId:guid}"
+@attribute [Authorize]
+@inherits BandPageBase
+@inject IJSRuntime JS
+
+<PageTitle>@(Band?.Name ?? "Banda") - BandApp</PageTitle>
+
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded)
+{
+    <p class="text-muted">Caricamento...</p>
+}
+else if (Band is null)
+{
+    <p>Banda non trovata o non ne fai parte. <a href="">Torna alle tue bande</a>.</p>
+}
+else
+{
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" />
+
+    <div class="row g-3">
+        <div class="col-lg-7">
+            <div class="card">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <h2 class="h5">Sala prove e recapiti</h2>
+                        @if (CanManage(Features.Band))
+                        {
+                            <a class="btn btn-sm btn-outline-primary" href="bande/@BandId/modifica">Modifica</a>
+                        }
+                    </div>
+                    <dl class="row mb-0">
+                        <dt class="col-sm-4">Sala prove</dt>
+                        <dd class="col-sm-8">
+                            @if (string.IsNullOrEmpty(Band.RehearsalAddress)) { <span class="text-muted">-</span> }
+                            else
+                            {
+                                <span style="white-space: pre-line">@Band.RehearsalAddress</span>
+                                <br /><a href="@MapsUrl(Band.RehearsalAddress)" target="_blank" rel="noopener">Apri nella mappa</a>
+                            }
+                        </dd>
+                        <dt class="col-sm-4">Email</dt>
+                        <dd class="col-sm-8">@if (string.IsNullOrEmpty(Band.Email)) { <span class="text-muted">-</span> } else { <a href="mailto:@Band.Email">@Band.Email</a> }</dd>
+                        <dt class="col-sm-4">Telefono</dt>
+                        <dd class="col-sm-8">@if (string.IsNullOrEmpty(Band.Phone)) { <span class="text-muted">-</span> } else { <a href="tel:@Band.Phone">@Band.Phone</a> }</dd>
+                    </dl>
+
+                    @if (Links.Any())
+                    {
+                        <h2 class="h6 mt-3">Web e social</h2>
+                        <div class="d-flex flex-wrap gap-2">
+                            @foreach (var (label, url) in Links)
+                            {
+                                <a class="btn btn-sm btn-outline-secondary" href="@url" target="_blank" rel="noopener">@label</a>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            @if (codes is not null)
+            {
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <h2 class="h5">Codici invito</h2>
+                        <p class="small text-muted">Chi si registra all'app entra nella banda con uno di questi codici.</p>
+                        <dl class="row mb-2">
+                            <dt class="col-6">Membri</dt>
+                            <dd class="col-6"><code class="fs-5">@codes.MemberCode</code></dd>
+                            <dt class="col-6">Rinforzi</dt>
+                            <dd class="col-6"><code class="fs-5">@codes.ReinforcementCode</code></dd>
+                        </dl>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="Regenerate">Genera nuovi codici</button>
+                    </div>
+                </div>
+            }
+
+            <div class="card">
+                <div class="card-body">
+                    @if (IsAdmin)
+                    {
+                        <h2 class="h6">Elimina banda</h2>
+                        <p class="small text-muted">Cancella la banda con tutti i membri e i dati. Non si può annullare.</p>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="DeleteBand">Elimina banda</button>
+                    }
+                    else
+                    {
+                        <h2 class="h6">Esci dalla banda</h2>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="Leave">Esci dalla banda</button>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private BandCodes? codes;
+
+    private IEnumerable<(string, string)> Links
+    {
+        get
+        {
+            if (!string.IsNullOrEmpty(Band?.WebsiteUrl)) yield return ("Sito web", Band.WebsiteUrl);
+            if (!string.IsNullOrEmpty(Band?.YoutubeUrl)) yield return ("YouTube", Band.YoutubeUrl);
+            if (!string.IsNullOrEmpty(Band?.InstagramUrl)) yield return ("Instagram", Band.InstagramUrl);
+            if (!string.IsNullOrEmpty(Band?.FacebookUrl)) yield return ("Facebook", Band.FacebookUrl);
+        }
+    }
+
+    private static string MapsUrl(string address) =>
+        "https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(address);
+
+    protected override async Task LoadAsync()
+    {
+        codes = CanManage(Features.Members) ? await Bands.GetBandCodesAsync(BandId) : null;
+    }
+
+    private async Task Regenerate()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "I codici attuali smetteranno di funzionare. Continuare?")) return;
+        await Run(async () =>
+        {
+            await Bands.RegenerateCodesAsync(BandId);
+            codes = await Bands.GetBandCodesAsync(BandId);
+        }, "Nuovi codici generati.");
+    }
+
+    private async Task Leave()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Vuoi davvero uscire da {Band!.Name}?")) return;
+        var me = (await Bands.GetMyBandsAsync()).First(b => b.Id == BandId).MemberId;
+        await Run(() => Bands.RemoveMemberAsync(me));
+        if (Error is null) Nav.NavigateTo("");
+    }
+
+    private async Task DeleteBand()
+    {
+        var name = await JS.InvokeAsync<string?>("prompt", $"Per confermare scrivi il nome della banda: {Band!.Name}");
+        if (name?.Trim() != Band.Name) return;
+        await Run(() => Bands.DeleteBandAsync(BandId));
+        if (Error is null) Nav.NavigateTo("");
+    }
+}

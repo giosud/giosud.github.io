@@ -1,0 +1,50 @@
+@page "/profilo"
+@attribute [Authorize]
+@inject BandService Bands
+
+<PageTitle>Il mio profilo - BandApp</PageTitle>
+
+<h1 class="h3 mb-3">Il mio profilo</h1>
+
+<StatusMessages Error="@error" Info="@info" />
+
+@if (profile is null)
+{
+    <p class="text-muted">Caricamento...</p>
+}
+else
+{
+    <form @onsubmit="Save" @onsubmit:preventDefault style="max-width: 480px">
+        <div class="mb-3">
+            <label class="form-label" for="name">Nome e cognome</label>
+            <input id="name" class="form-control" @bind="profile.FullName" required />
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="phone">Telefono</label>
+            <input id="phone" type="tel" class="form-control" @bind="profile.Phone" />
+        </div>
+        <button class="btn btn-primary" type="submit">Salva</button>
+    </form>
+}
+
+@code {
+    private Profile? profile;
+    private string? error, info;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { profile = await Bands.GetMyProfileAsync(); }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+    }
+
+    private async Task Save()
+    {
+        error = info = null;
+        try
+        {
+            await Bands.SaveProfileAsync(profile!);
+            info = "Profilo salvato.";
+        }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+    }
+}

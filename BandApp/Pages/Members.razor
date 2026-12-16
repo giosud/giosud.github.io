@@ -1,0 +1,85 @@
+@page "/bande/{BandId:guid}/membri"
+@attribute [Authorize]
+@inherits BandPageBase
+
+<PageTitle>Membri - BandApp</PageTitle>
+
+<StatusMessages Error="@Error" />
+
+@if (!Loaded)
+{
+    <p class="text-muted">Caricamento...</p>
+}
+else if (Band is null)
+{
+    <p>Banda non trovata.</p>
+}
+else
+{
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" />
+
+    @if (!CanRead(Features.Members))
+    {
+        <p>Non hai il permesso di vedere l'elenco dei membri.</p>
+    }
+    else
+    {
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <input class="form-control" style="max-width: 280px" placeholder="Cerca per nome o strumento" @bind="filter" @bind:event="oninput" />
+            <select class="form-select" style="max-width: 200px" @bind="roleFilter">
+                <option value="">Tutti i ruoli</option>
+                <option value="@Roles.Admin">Amministratore</option>
+                <option value="@Roles.Member">Membri</option>
+                <option value="@Roles.Reinforcement">Rinforzi</option>
+            </select>
+        </div>
+
+        <div class="list-group">
+            @foreach (var m in Filtered)
+            {
+                <a class="list-group-item list-group-item-action" href="bande/@BandId/membri/@m.Id">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="fw-semibold">@(string.IsNullOrEmpty(m.FullName) ? "(senza nome)" : m.FullName)</span>
+                        <span class="badge @Pages.Home.RoleBadge(m.Role)">@Roles.Label(m.Role)</span>
+                    </div>
+                    <div class="small text-muted">
+                        @if (!string.IsNullOrEmpty(m.PrimaryInstrument))
+                        {
+                            <strong>@m.PrimaryInstrument</strong>
+                        }
+                        @OtherInstruments(m)
+                        @if (!string.IsNullOrEmpty(m.Section))
+                        {
+                            <span> · sezione @m.Section</span>
+                        }
+                    </div>
+                </a>
+            }
+        </div>
+        <p class="small text-muted mt-2">@Filtered.Count() di @members.Count persone. Per aggiungere membri condividi i codici invito della scheda banda.</p>
+    }
+}
+
+@code {
+    private List<MemberDetail> members = new();
+    private string filter = "", roleFilter = "";
+
+    protected override async Task LoadAsync()
+    {
+        if (CanRead(Features.Members)) members = await Bands.GetMembersAsync(BandId);
+    }
+
+    private IEnumerable<MemberDetail> Filtered => members
+        .Where(m => roleFilter == "" || m.Role == roleFilter)
+        .Where(m => filter == ""
+            || m.FullName.Contains(filter, StringComparison.OrdinalIgnoreCase)
+            || (m.Instruments ?? "").Contains(filter, StringComparison.OrdinalIgnoreCase));
+
+    private static string OtherInstruments(MemberDetail m)
+    {
+        var others = (m.Instruments ?? "").Split(", ", StringSplitOptions.RemoveEmptyEntries)
+            .Where(i => i != m.PrimaryInstrument).ToList();
+        if (others.Count == 0) return string.IsNullOrEmpty(m.PrimaryInstrument) ? "Nessuno strumento" : "";
+        return (string.IsNullOrEmpty(m.PrimaryInstrument) ? "" : ", ") + string.Join(", ", others);
+    }
+}

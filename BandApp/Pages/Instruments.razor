@@ -1,0 +1,127 @@
+@page "/bande/{BandId:guid}/strumenti"
+@attribute [Authorize]
+@inherits BandPageBase
+@inject IJSRuntime JS
+
+<PageTitle>Strumenti - BandApp</PageTitle>
+
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded)
+{
+    <p class="text-muted">Caricamento...</p>
+}
+else if (Band is null)
+{
+    <p>Banda non trovata.</p>
+}
+else
+{
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" />
+
+    <p class="text-muted">
+        Gli strumenti presenti nella banda. I membri scelgono i propri da questo elenco; i nomi alternativi
+        (abbreviazioni, altre lingue) serviranno a riconoscere le parti negli spartiti.
+    </p>
+
+    @if (CanManage(Features.Band))
+    {
+        <form class="row g-2 align-items-end mb-3" @onsubmit="Add" @onsubmit:preventDefault style="max-width: 760px">
+            <div class="col-sm-4">
+                <label class="form-label" for="nname">Nuovo strumento</label>
+                <input id="nname" class="form-control" @bind="newName" required />
+            </div>
+            <div class="col-sm-6">
+                <label class="form-label" for="nalias">Nomi alternativi (separati da virgola)</label>
+                <input id="nalias" class="form-control" placeholder="Es. Fl., Flute" @bind="newAliases" />
+            </div>
+            <div class="col-sm-2">
+                <button class="btn btn-primary w-100" type="submit">Aggiungi</button>
+            </div>
+        </form>
+    }
+
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr><th>Strumento</th><th>Nomi alternativi</th>@if (CanManage(Features.Band)) { <th style="width: 90px">Ordine</th><th></th> }</tr>
+            </thead>
+            <tbody>
+                @foreach (var i in instruments)
+                {
+                    <tr>
+                        @if (CanManage(Features.Band))
+                        {
+                            <td><input class="form-control form-control-sm" value="@i.Name" @onchange="e => Rename(i, e.Value?.ToString())" aria-label="Nome" /></td>
+                            <td><input class="form-control form-control-sm" value="@string.Join(", ", i.Aliases)" @onchange="e => SetAliases(i, e.Value?.ToString())" aria-label="Nomi alternativi" /></td>
+                            <td><input class="form-control form-control-sm" type="number" value="@i.SortOrder" @onchange="e => SetOrder(i, e.Value?.ToString())" aria-label="Ordine" /></td>
+                            <td class="text-end"><button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(i)">Elimina</button></td>
+                        }
+                        else
+                        {
+                            <td>@i.Name</td>
+                            <td class="small text-muted">@string.Join(", ", i.Aliases)</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<Instrument> instruments = new();
+    private string newName = "", newAliases = "";
+
+    protected override async Task LoadAsync() => instruments = await Bands.GetInstrumentsAsync(BandId);
+
+    private static List<string> ParseAliases(string? s) =>
+        (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
+
+    private async Task Add()
+    {
+        await Run(async () =>
+        {
+            await Bands.AddInstrumentAsync(new Instrument
+            {
+                BandId = BandId,
+                Name = newName.Trim(),
+                Aliases = ParseAliases(newAliases),
+                SortOrder = instruments.Count == 0 ? 10 : instruments.Max(x => x.SortOrder) + 10,
+            });
+            newName = newAliases = "";
+            instruments = await Bands.GetInstrumentsAsync(BandId);
+        }, "Strumento aggiunto.");
+    }
+
+    private Task Rename(Instrument i, string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return Task.CompletedTask;
+        i.Name = name.Trim();
+        return Run(() => Bands.UpdateInstrumentAsync(i), "Salvato.");
+    }
+
+    private Task SetAliases(Instrument i, string? value)
+    {
+        i.Aliases = ParseAliases(value);
+        return Run(() => Bands.UpdateInstrumentAsync(i), "Salvato.");
+    }
+
+    private async Task SetOrder(Instrument i, string? value)
+    {
+        if (!int.TryParse(value, out var order)) return;
+        i.SortOrder = order;
+        await Run(() => Bands.UpdateInstrumentAsync(i), "Salvato.");
+        instruments = instruments.OrderBy(x => x.SortOrder).ThenBy(x => x.Name).ToList();
+    }
+
+    private async Task Delete(Instrument i)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Eliminare {i.Name}? Verrà tolto anche ai membri che lo suonano.")) return;
+        await Run(async () =>
+        {
+            await Bands.DeleteInstrumentAsync(i.Id);
+            instruments.Remove(i);
+        }, "Strumento eliminato.");
+    }
+}

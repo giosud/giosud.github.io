@@ -1,0 +1,34 @@
+@page "/bande/{BandId:guid}/modifica"
+@attribute [Authorize]
+@inherits BandPageBase
+
+<PageTitle>Modifica banda - BandApp</PageTitle>
+
+<StatusMessages Error="@Error" />
+
+@if (!Loaded)
+{
+    <p class="text-muted">Caricamento...</p>
+}
+else if (Band is null || !CanManage(Features.Band))
+{
+    <p>Non hai il permesso di modificare questa banda.</p>
+}
+else
+{
+    <h1 class="h3 mb-3">Modifica @Band.Name</h1>
+    <form @onsubmit="Save" @onsubmit:preventDefault style="max-width: 720px">
+        <BandFields Band="Band" />
+        <button class="btn btn-primary" type="submit">Salva</button>
+        <a class="btn btn-link" href="bande/@BandId">Annulla</a>
+    </form>
+}
+
+@code {
+    private async Task Save()
+    {
+        Pages.NewBand.Clean(Band!);
+        await Run(() => Bands.UpdateBandAsync(Band!));
+        if (Error is null) Nav.NavigateTo($"bande/{BandId}");
+    }
+}

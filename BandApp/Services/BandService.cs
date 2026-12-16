@@ -1,0 +1,255 @@
+using System.Text.Json;
+using BandApp.Models;
+using static Supabase.Postgrest.Constants;
+
+namespace BandApp.Services;
+
+/// <summary>Accesso ai dati di bande, membri, strumenti e permessi.</summary>
+public class BandService
+{
+    private readonly Supabase.Client _db;
+
+    public BandService(Supabase.Client db) => _db = db;
+
+    public Guid? CurrentUserId =>
+        Guid.TryParse(_db.Auth.CurrentUser?.Id, out var id) ? id : null;
+
+    // ---------- Profilo ----------
+
+    public async Task<Profile?> GetMyProfileAsync()
+    {
+        if (CurrentUserId is not { } uid) return null;
+        var r = await _db.From<Profile>().Filter("id", Operator.Equals, uid.ToString()).Get();
+        return r.Models.FirstOrDefault();
+    }
+
+    public Task SaveProfileAsync(Profile p) => _db.From<Profile>().Update(p);
+
+    // ---------- Bande ----------
+
+    public async Task<List<MyBand>> GetMyBandsAsync()
+    {
+        var r = await _db.From<MyBand>().Order("name", Ordering.Ascending).Get();
+        return r.Models;
+    }
+
+    public async Task<Band?> GetBandAsync(Guid id)
+    {
+        var r = await _db.From<Band>().Filter("id", Operator.Equals, id.ToString()).Get();
+        return r.Models.FirstOrDefault();
+    }
+
+    public async Task<Guid> CreateBandAsync(Band band)
+    {
+        var r = await _db.From<Band>().Insert(band);
+        return r.Models.First().Id;
+    }
+
+    public Task UpdateBandAsync(Band band) => _db.From<Band>().Update(band);
+
+    public Task DeleteBandAsync(Guid id) =>
+        _db.From<Band>().Filter("id", Operator.Equals, id.ToString()).Delete();
+
+    public async Task<Guid> JoinBandAsync(string code)
+    {
+        var r = await _db.Rpc("join_band", new Dictionary<string, object?> { ["p_code"] = code });
+        return JsonSerializer.Deserialize<Guid>(r.Content!);
+    }
+
+    public async Task<BandCodes?> GetBandCodesAsync(Guid bandId)
+    {
+        var r = await _db.From<BandCodes>().Filter("band_id", Operator.Equals, bandId.ToString()).Get();
+        return r.Models.FirstOrDefault();
+    }
+
+    public Task RegenerateCodesAsync(Guid bandId) =>
+        _db.Rpc("regenerate_band_codes", new Dictionary<string, object?> { ["p_band_id"] = bandId });
+
+    // ---------- Permessi dell'utente corrente ----------
+
+    public async Task<Dictionary<string, int>> GetMyPermissionsAsync(Guid bandId)
+    {
+        var r = await _db.Rpc("my_permissions", new Dictionary<string, object?> { ["p_band_id"] = bandId });
+        return ToDictionary(r.Content);
+    }
+
+    public async Task<Dictionary<string, int>> GetEffectivePermissionsAsync(Guid memberId)
+    {
+        var r = await _db.Rpc("member_effective_permissions", new Dictionary<string, object?> { ["p_member_id"] = memberId });
+        return ToDictionary(r.Content);
+    }
+
+    private static Dictionary<string, int> ToDictionary(string? json) =>
+        string.IsNullOrEmpty(json)
+            ? new()
+            : (JsonSerializer.Deserialize<List<FeatureLevel>>(json) ?? new()).ToDictionary(x => x.Feature, x => x.Level);
+
+    // ---------- Membri ----------
+
+    public async Task<List<MemberDetail>> GetMembersAsync(Guid bandId)
+    {
+        var r = await _db.From<MemberDetail>()
+            .Filter("band_id", Operator.Equals, bandId.ToString())
+            .Order("full_name", Ordering.Ascending)
+            .Get();
+        return r.Models;
+    }
+
+    public async Task<MemberDetail?> GetMemberAsync(Guid memberId)
+    {
+        var r = await _db.From<MemberDetail>().Filter("id", Operator.Equals, memberId.ToString()).Get();
+        return r.Models.FirstOrDefault();
+    }
+
+    public Task UpdateMemberAsync(Guid memberId, string role, string? section) =>
+        _db.From<BandMember>()
+            .Filter("id", Operator.Equals, memberId.ToString())
+            .Set(m => m.Role, role)
+            .Set(m => m.Section!, string.IsNullOrWhiteSpace(section) ? null! : section.Trim())
+            .Update();
+
+    public Task RemoveMemberAsync(Guid memberId) =>
+        _db.From<BandMember>().Filter("id", Operator.Equals, memberId.ToString()).Delete();
+
+    // ---------- Strumenti ----------
+
+    public async Task<List<Instrument>> GetInstrumentsAsync(Guid bandId)
+    {
+        var r = await _db.From<Instrument>()
+            .Filter("band_id", Operator.Equals, bandId.ToString())
+            .Order("sort_order", Ordering.Ascending)
+            .Order("name", Ordering.Ascending)
+            .Get();
+        return r.Models;
+    }
+
+    public Task AddInstrumentAsync(Instrument i) => _db.From<Instrument>().Insert(i);
+
+    public Task UpdateInstrumentAsync(Instrument i) => _db.From<Instrument>().Update(i);
+
+    public Task DeleteInstrumentAsync(Guid id) =>
+        _db.From<Instrument>().Filter("id", Operator.Equals, id.ToString()).Delete();
+
+    public async Task<List<MemberInstrument>> GetMemberInstrumentsAsync(Guid memberId)
+    {
+        var r = await _db.From<MemberInstrument>().Filter("member_id", Operator.Equals, memberId.ToString()).Get();
+        return r.Models;
+    }
+
+    public Task SetMemberInstrumentsAsync(Guid memberId, IEnumerable<Guid> instrumentIds, Guid? primaryId) =>
+        _db.Rpc("set_member_instruments", new Dictionary<string, object?>
+        {
+            ["p_member_id"] = memberId,
+            ["p_instrument_ids"] = instrumentIds.ToList(),
+            ["p_primary_id"] = primaryId,
+        });
+
+    // ---------- Profili di permessi ----------
+
+    public async Task<List<PermissionProfile>> GetPermissionProfilesAsync(Guid bandId)
+    {
+        var r = await _db.From<PermissionProfile>()
+            .Filter("band_id", Operator.Equals, bandId.ToString())
+            .Order("name", Ordering.Ascending)
+            .Get();
+        return r.Models;
+    }
+
+    public async Task<List<ProfilePermission>> GetProfilePermissionsAsync(IEnumerable<Guid> profileIds)
+    {
+        var ids = profileIds.Select(x => x.ToString()).ToList();
+        if (ids.Count == 0) return new();
+        var r = await _db.From<ProfilePermission>().Filter("profile_id", Operator.In, ids).Get();
+        return r.Models;
+    }
+
+    public async Task<Guid> CreatePermissionProfileAsync(Guid bandId, string name, string? description)
+    {
+        var r = await _db.From<PermissionProfile>().Insert(new PermissionProfile
+        {
+            BandId = bandId,
+            Name = name.Trim(),
+            Description = description
+        });
+        return r.Models.First().Id;
+    }
+
+    public Task UpdatePermissionProfileAsync(PermissionProfile p) => _db.From<PermissionProfile>().Update(p);
+
+    public Task DeletePermissionProfileAsync(Guid id) =>
+        _db.From<PermissionProfile>().Filter("id", Operator.Equals, id.ToString()).Delete();
+
+    public async Task SetProfilePermissionAsync(Guid profileId, string feature, int level)
+    {
+        await _db.From<ProfilePermission>()
+            .Filter("profile_id", Operator.Equals, profileId.ToString())
+            .Filter("feature", Operator.Equals, feature)
+            .Delete();
+        if (level > 0)
+            await _db.From<ProfilePermission>().Insert(new ProfilePermission { ProfileId = profileId, Feature = feature, Level = level });
+    }
+
+    // ---------- Permessi del singolo membro ----------
+
+    public async Task<List<MemberProfile>> GetMemberProfilesAsync(Guid memberId)
+    {
+        var r = await _db.From<MemberProfile>().Filter("member_id", Operator.Equals, memberId.ToString()).Get();
+        return r.Models;
+    }
+
+    public async Task SetMemberProfileAsync(Guid memberId, Guid profileId, bool assigned)
+    {
+        if (assigned)
+            await _db.From<MemberProfile>().Insert(new MemberProfile { MemberId = memberId, ProfileId = profileId });
+        else
+            await _db.From<MemberProfile>()
+                .Filter("member_id", Operator.Equals, memberId.ToString())
+                .Filter("profile_id", Operator.Equals, profileId.ToString())
+                .Delete();
+    }
+
+    public async Task<List<MemberPermission>> GetMemberOverridesAsync(Guid memberId)
+    {
+        var r = await _db.From<MemberPermission>().Filter("member_id", Operator.Equals, memberId.ToString()).Get();
+        return r.Models;
+    }
+
+    /// <summary>level null = nessuna eccezione (vale il risultato dei profili).</summary>
+    public async Task SetMemberOverrideAsync(Guid memberId, string feature, int? level)
+    {
+        await _db.From<MemberPermission>()
+            .Filter("member_id", Operator.Equals, memberId.ToString())
+            .Filter("feature", Operator.Equals, feature)
+            .Delete();
+        if (level is { } l)
+            await _db.From<MemberPermission>().Insert(new MemberPermission { MemberId = memberId, Feature = feature, Level = l });
+    }
+
+    // ---------- Utilità ----------
+
+    /// <summary>Estrae un messaggio leggibile dagli errori di Supabase.</summary>
+    public static string ErrorText(Exception ex)
+    {
+        var msg = ex.Message;
+        try
+        {
+            using var doc = JsonDocument.Parse(msg);
+            foreach (var key in new[] { "message", "msg", "error_description", "error" })
+                if (doc.RootElement.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String)
+                    return Translate(v.GetString()!);
+        }
+        catch (JsonException) { }
+        return Translate(msg);
+    }
+
+    private static string Translate(string msg) => msg switch
+    {
+        var m when m.Contains("Invalid login credentials") => "Email o password non corretti.",
+        var m when m.Contains("Email not confirmed") => "Devi prima confermare l'email: controlla la posta.",
+        var m when m.Contains("User already registered") => "Esiste già un account con questa email.",
+        var m when m.Contains("Password should be") => "La password deve avere almeno 6 caratteri.",
+        var m when m.Contains("duplicate key") => "Esiste già un elemento con questo nome.",
+        var m when m.Contains("row-level security") => "Non hai il permesso per questa operazione.",
+        _ => msg
+    };
+}

@@ -1,19 +1,20 @@
-﻿@using Microsoft.AspNetCore.Components.WebAssembly.Authentication
-@inject NavigationManager Navigation
+@inject Supabase.Client Db
+@inject NavigationManager Nav
 
 <AuthorizeView>
     <Authorized>
-        Hello, @context.User.Identity?.Name!
-        <button class="nav-link btn btn-link" @onclick="BeginLogOut">Log out</button>
+        <a href="profilo">@context.User.Identity?.Name</a>
+        <button class="nav-link btn btn-link" @onclick="LogOut">Esci</button>
     </Authorized>
     <NotAuthorized>
-        <a href="authentication/login">Log in</a>
+        <a href="accesso">Accedi</a>
     </NotAuthorized>
 </AuthorizeView>
 
-@code{
-    public void BeginLogOut()
+@code {
+    private async Task LogOut()
     {
-        Navigation.NavigateToLogout("authentication/logout");
+        try { await Db.Auth.SignOut(); } catch { }
+        Nav.NavigateTo("accesso", replace: true);
     }
 }
