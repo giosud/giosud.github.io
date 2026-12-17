@@ -28,6 +28,7 @@ builder.Services.AddSingleton<AuthenticationStateProvider>(sp => sp.GetRequiredS
 builder.Services.AddScoped<BandService>();
 builder.Services.AddSingleton<PendingInvite>();
 builder.Services.AddSingleton<PendingPdf>();
+builder.Services.AddSingleton<PendingRecovery>();
 builder.Services.AddScoped<PdfTools>();
 
 var host = builder.Build();
@@ -50,6 +51,8 @@ if (href.Contains("access_token="))
 {
     try { await supabase.Auth.GetSessionFromUrl(new Uri(href), true); }
     catch (Exception ex) { Console.WriteLine($"Conferma email: {ex.Message}"); }
+    // link di recupero password: la pagina iniziale porta alla scelta della nuova password
+    if (href.Contains("type=recovery")) host.Services.GetRequiredService<PendingRecovery>().Active = true;
     js.Invoke<object?>("history.replaceState", null, "", href.Split('#')[0]);
 }
 host.Services.GetRequiredService<SupabaseAuthStateProvider>();

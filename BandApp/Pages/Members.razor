@@ -48,7 +48,7 @@ else
                         <a class="btn btn-success" href="@WhatsAppUrl" target="_blank" rel="noopener">Invia su WhatsApp</a>
                         <button class="btn btn-outline-secondary" @onclick="CopyLink">@(copied ? "Link copiato" : "Copia link")</button>
                     </div>
-                    <p class="small text-muted mt-2 mb-0">Chi apre il link si registra (o accede) ed entra subito nella banda come @Roles.Label(inviteRole).ToLowerInvariant().</p>
+                    <p class="small text-muted mt-2 mb-0">Chi apre il link si registra (o accede) ed entra subito nella banda come @Roles.Label(inviteRole).ToLowerInvariant(). Il messaggio d'invito include anche le istruzioni per installare l'app su Android e iPhone.</p>
                 </div>
             </div>
         }
@@ -112,7 +112,17 @@ else
     private string InviteText =>
         $"Ciao! Ti invito a unirti a {Band!.Name} su BandApp" +
         (inviteRole == Roles.Reinforcement ? " come rinforzo" : "") +
-        $". Apri questo link per entrare: {InviteLink}";
+        $".\n\nApri questo link per entrare (ti registri o accedi e entri subito nella banda):\n{InviteLink}" +
+        "\n\nCome installare l'app sul telefono (non serve nessuno store):" +
+        "\n\nANDROID (Chrome)" +
+        "\n1. Apri il link con Chrome." +
+        "\n2. Tocca il menu ⋮ in alto a destra." +
+        "\n3. Scegli \"Installa app\" (oppure \"Aggiungi a schermata Home\") e conferma." +
+        "\n\niPHONE / iPAD (Safari)" +
+        "\n1. Apri il link con Safari." +
+        "\n2. Tocca il pulsante Condividi (il quadrato con la freccia verso l'alto)." +
+        "\n3. Scegli \"Aggiungi alla schermata Home\" e tocca \"Aggiungi\"." +
+        "\n\nL'icona di BandApp comparirà tra le tue app.";
 
     private string MailtoUrl =>
         $"mailto:{Uri.EscapeDataString(inviteEmail?.Trim() ?? "")}?subject={Uri.EscapeDataString($"Invito in {Band!.Name}")}&body={Uri.EscapeDataString(InviteText)}";

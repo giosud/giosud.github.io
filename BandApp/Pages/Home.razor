@@ -3,6 +3,7 @@
 @inject BandService Bands
 @inject NavigationManager Nav
 @inject PendingInvite Pending
+@inject PendingRecovery Recovery
 
 <PageTitle>BandApp</PageTitle>
 
@@ -27,6 +28,12 @@ else if (bands.Count == 0)
 
     protected override async Task OnInitializedAsync()
     {
+        if (Recovery.Active)
+        {
+            Recovery.Active = false;
+            Nav.NavigateTo("reimposta-password", replace: true);
+            return;
+        }
         // Dopo la conferma dell'email si torna qui: se c'era un invito in sospeso, riprendilo
         if (Pending.Code is { } pending)
         {

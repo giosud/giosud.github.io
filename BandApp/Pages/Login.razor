@@ -6,7 +6,7 @@
 <PageTitle>Accesso - BandApp</PageTitle>
 
 <div class="mx-auto" style="max-width: 420px">
-    <h1 class="h3 mb-3">@(register ? "Crea un account" : "Accedi")</h1>
+    <h1 class="h3 mb-3">@(forgot ? "Recupera la password" : register ? "Crea un account" : "Accedi")</h1>
 
     @if (!string.IsNullOrEmpty(info))
     {
@@ -29,18 +29,39 @@
             <label class="form-label" for="email">Email</label>
             <input id="email" type="email" class="form-control" @bind="email" autocomplete="email" required />
         </div>
-        <div class="mb-3">
-            <label class="form-label" for="pwd">Password</label>
-            <input id="pwd" type="password" class="form-control" @bind="password"
-                   autocomplete="@(register ? "new-password" : "current-password")" minlength="6" required />
-        </div>
+        @if (forgot)
+        {
+            <p class="text-muted small">Inserisci l'email dell'account: ti invieremo un link per scegliere una nuova password.</p>
+        }
+        else
+        {
+            <div class="mb-1">
+                <label class="form-label" for="pwd">Password</label>
+                <div class="input-group">
+                    <input id="pwd" type="@(showPwd ? "text" : "password")" class="form-control" @bind="password"
+                           autocomplete="@(register ? "new-password" : "current-password")" minlength="6" required />
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => showPwd = !showPwd"
+                            aria-label="@(showPwd ? "Nascondi la password" : "Mostra la password")" aria-pressed="@showPwd"
+                            title="@(showPwd ? "Nascondi la password" : "Mostra la password")">@(showPwd ? "🙈" : "👁")</button>
+                </div>
+            </div>
+            @if (!register)
+            {
+                <div class="mb-3 text-end"><button type="button" class="btn btn-link btn-sm p-0" @onclick="() => Forgot(true)">Password dimenticata?</button></div>
+            }
+            else { <div class="mb-3"></div> }
+        }
         <button class="btn btn-primary w-100" type="submit" disabled="@busy">
-            @(register ? "Registrati" : "Accedi")
+            @(forgot ? "Invia il link" : register ? "Registrati" : "Accedi")
         </button>
     </form>
 
     <p class="mt-3 text-center">
-        @if (register)
+        @if (forgot)
+        {
+            <button class="btn btn-link p-0" @onclick="() => Forgot(false)">Torna all'accesso</button>
+        }
+        else if (register)
         {
             <span>Hai già un account? </span><button class="btn btn-link p-0" @onclick="() => Switch(false)">Accedi</button>
         }
@@ -55,7 +76,7 @@
     [SupplyParameterFromQuery(Name = "ritorno")] public string? ReturnUrl { get; set; }
     [SupplyParameterFromQuery(Name = "registrati")] public int? Register { get; set; }
 
-    private bool register;
+    private bool register, forgot, showPwd;
     private bool busy;
     private string fullName = "", email = "", password = "";
     private string? error, info;
@@ -66,9 +87,16 @@
         if (Db.Auth.CurrentSession is not null) GoBack();
     }
 
+    private void Forgot(bool on)
+    {
+        forgot = on;
+        error = info = null;
+    }
+
     private void Switch(bool toRegister)
     {
         register = toRegister;
+        forgot = false;
         error = info = null;
     }
 
@@ -78,7 +106,14 @@
         busy = true;
         try
         {
-            if (register)
+            if (forgot)
+            {
+                await Db.Auth.ResetPasswordForEmail(new Supabase.Gotrue.ResetPasswordForEmailOptions(email.Trim()) { RedirectTo = Nav.BaseUri });
+                // stessa risposta anche se l'indirizzo non è registrato, per non rivelare chi ha un account
+                info = "Se l'indirizzo è registrato, riceverai a breve un'email con il link per scegliere una nuova password.";
+                forgot = false;
+            }
+            else if (register)
             {
                 var state = await Db.Auth.SignUpAsync(Supabase.Gotrue.Constants.SignUpType.Email, email.Trim(), password, new Supabase.Gotrue.SignUpOptions
                 {
