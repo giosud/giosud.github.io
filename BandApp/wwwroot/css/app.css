@@ -6,9 +6,20 @@ h1:focus {
     outline: none;
 }
 
-a, .btn-link {
-    color: #0071c1;
+/* Tema scuro (Bootstrap data-bs-theme="dark"), con sfondi un po' più profondi per riposare la vista */
+:root[data-bs-theme="dark"] {
+    --bs-body-bg: #15181d;
+    --bs-body-bg-rgb: 21, 24, 29;
+    --bs-tertiary-bg: #1c2027;
+    --bs-tertiary-bg-rgb: 28, 32, 39;
+    --bs-secondary-bg: #232831;
+    --bs-secondary-bg-rgb: 35, 40, 49;
+    --bs-body-color: #dde1e8;
+    --bs-link-color: #6ea8fe;
+    --bs-link-hover-color: #9ec5fe;
 }
+
+html { background-color: #15181d; }
 
 .btn-primary {
     color: #fff;
@@ -17,7 +28,7 @@ a, .btn-link {
 }
 
 .btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
-  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+  box-shadow: 0 0 0 0.1rem var(--bs-body-bg), 0 0 0 0.25rem #258cfb;
 }
 
 .content {
@@ -78,7 +89,7 @@ a, .btn-link {
 
     .loading-progress circle {
         fill: none;
-        stroke: #e0e0e0;
+        stroke: #2c323d;
         stroke-width: 0.6rem;
         transform-origin: 50% 50%;
         transform: rotate(-90deg);
@@ -102,7 +113,7 @@ a, .btn-link {
     }
 
 code {
-    color: #c02d76;
+    color: #f08ab8;
 }
 
 .form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
@@ -115,19 +126,39 @@ code {
 }
 /* ---------- Pagina Strumenti ---------- */
 .strumenti { max-width: 640px; }
-.strumenti .btn-add { border: 1.5px dashed #c9ccd3; color: #333; background: #fff; padding: .6rem; }
-.strumenti .btn-add:hover { background: #f6f7f9; }
-.strumenti .elenco { max-height: 70vh; overflow-y: auto; background: #fff; }
-.strumenti .riga { border-bottom: 1px solid #eef0f3; background: #fff; }
+.strumenti .btn-add { border: 1.5px dashed var(--bs-border-color); color: var(--bs-body-color); background: var(--bs-tertiary-bg); padding: .6rem; }
+.strumenti .btn-add:hover { background: var(--bs-secondary-bg); }
+.strumenti .elenco { max-height: 70vh; overflow-y: auto; background: var(--bs-tertiary-bg); }
+.strumenti .riga { border-bottom: 1px solid var(--bs-border-color); background: var(--bs-tertiary-bg); }
 .strumenti .riga:last-child { border-bottom: 0; }
-.strumenti .riga.aperta { background: #f8f9fb; }
-.strumenti .riga.dragging { opacity: .85; box-shadow: 0 4px 14px rgba(0,0,0,.15); position: relative; z-index: 2; }
-.strumenti .maniglia { cursor: grab; color: #b3b7bf; font-size: 1.15rem; line-height: 1; padding: .35rem .2rem; touch-action: none; user-select: none; }
+.strumenti .riga.aperta { background: var(--bs-secondary-bg); }
+.strumenti .riga.dragging { opacity: .85; box-shadow: 0 4px 14px rgba(0,0,0,.5); background: var(--bs-secondary-bg); position: relative; z-index: 2; }
+.strumenti .maniglia { cursor: grab; color: var(--bs-secondary-color); font-size: 1.15rem; line-height: 1; padding: .35rem .2rem; touch-action: none; user-select: none; }
 .strumenti .riga.dragging .maniglia { cursor: grabbing; }
-.strumenti .nome { font-weight: 600; color: #222; text-decoration: none; }
-.strumenti .cestino { color: #555; }
+.strumenti .nome { font-weight: 600; color: var(--bs-body-color); text-decoration: none; }
+.strumenti .cestino { color: var(--bs-secondary-color); }
 .strumenti .cestino:hover { color: #dc3545; }
 
 /* Logo della banda */
-.band-logo { object-fit: cover; border-radius: 12px; background: #fff; border: 1px solid #e3e5e9; flex-shrink: 0; }
-.band-logo-vuoto { display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; background: #e9eefb; color: #3456a8; font-weight: 700; flex-shrink: 0; }
+.band-logo { object-fit: cover; border-radius: 12px; background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color); flex-shrink: 0; }
+.band-logo-vuoto { display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; background: #25324f; color: #9db7ff; font-weight: 700; flex-shrink: 0; }
+
+/* ---------- Agenda ---------- */
+.agenda .settimana { display: flex; justify-content: space-between; gap: 4px; }
+.agenda .giorno { flex: 1; display: flex; flex-direction: column; align-items: center; padding: .25rem 0; border: 2px solid transparent; border-radius: 8px; }
+.agenda .giorno .num { font-weight: 600; font-size: 1.1rem; }
+.agenda .giorno.oggi { border-bottom-color: #1b6ec2; }
+.agenda .giorno.evento { border-color: #e8825a; }
+.agenda .evento-card { border-radius: 12px; }
+
+/* Elenco del catalogo e scelta dell'icona */
+.catalogo { max-height: 360px; overflow-y: auto; }
+.catalogo-voce { display: flex; align-items: center; gap: .75rem; width: 100%; padding: .4rem .5rem; border: 0; border-radius: 6px; background: transparent; color: var(--bs-body-color); text-align: left; }
+.catalogo-voce:hover { background: var(--bs-secondary-bg); }
+.catalogo-piu { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; font-size: 1.4rem; line-height: 1; }
+.icon-picker { position: relative; }
+.icon-picker .icon-current { padding: .35rem; }
+.icon-grid { position: absolute; z-index: 5; top: 100%; left: 0; width: 290px; box-shadow: 0 8px 24px rgba(0,0,0,.5); display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 4px; margin-top: .5rem; max-height: 220px; overflow-y: auto; padding: .5rem; border: 1px solid var(--bs-border-color); border-radius: 8px; background: var(--bs-body-bg); }
+.icon-option { border: 2px solid transparent; border-radius: 8px; background: transparent; padding: 2px; }
+.icon-option:hover { background: var(--bs-secondary-bg); }
+.icon-option.selected { border-color: #1b6ec2; }

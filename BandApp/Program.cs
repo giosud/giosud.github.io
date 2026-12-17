@@ -32,7 +32,13 @@ var host = builder.Build();
 
 // Ripristina la sessione salvata (se presente) prima di mostrare l'app
 var supabase = host.Services.GetRequiredService<Supabase.Client>();
-try { await supabase.InitializeAsync(); }
+// (con un limite di tempo: se la rete non risponde l'app parte comunque, senza sessione ripristinata)
+try
+{
+    var init = supabase.InitializeAsync();
+    if (await Task.WhenAny(init, Task.Delay(TimeSpan.FromSeconds(10))) == init) await init;
+    else Console.WriteLine("Avvio Supabase: nessuna risposta entro 10 secondi, si prosegue.");
+}
 catch (Exception ex) { Console.WriteLine($"Avvio Supabase: {ex.Message}"); }
 
 // Arrivo dal link di conferma email: la sessione è nel frammento dell'indirizzo (#access_token=...)

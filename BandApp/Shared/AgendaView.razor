@@ -1,0 +1,102 @@
+@* Agenda: striscia della settimana, filtri e schede degli eventi. Per ora mostra dati di esempio. *@
+@using System.Globalization
+
+<div class="agenda">
+    <div class="d-flex align-items-center justify-content-between mb-2">
+        <h2 class="h3 mb-0">Agenda</h2>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Periodo">
+            <button class="btn @(past ? "btn-primary" : "btn-outline-secondary")" @onclick="() => past = true">Passati</button>
+            <button class="btn @(!past ? "btn-primary" : "btn-outline-secondary")" @onclick="() => past = false">Prossimi</button>
+        </div>
+    </div>
+
+    <div class="alert alert-info py-1 px-2 small">
+        Agenda di esempio: eventi, risposte di presenza e promemoria arriveranno nelle prossime fasi.
+    </div>
+
+    <div class="settimana mb-2">
+        @foreach (var d in Week)
+        {
+            var has = Events.Any(e => e.Start.Date == d);
+            <div class="giorno @(d == DateTime.Today ? "oggi" : "") @(has ? "evento" : "")">
+                <span class="small text-muted">@Culture.DateTimeFormat.GetAbbreviatedDayName(d.DayOfWeek)</span>
+                <span class="num">@d.Day</span>
+            </div>
+        }
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        @foreach (var f in Filters)
+        {
+            <button class="btn btn-sm rounded-pill @(filter == f ? "btn-primary" : "btn-outline-secondary")" @onclick="() => filter = f">@f</button>
+        }
+    </div>
+
+    @if (past)
+    {
+        <p class="text-muted">Nessun evento passato.</p>
+    }
+    else if (Shown.Count == 0)
+    {
+        <p class="text-muted">Nessun evento in programma.</p>
+    }
+    else
+    {
+        @foreach (var g in Shown.GroupBy(e => Section(e.Start)).OrderBy(g => g.Min(e => e.Start)))
+        {
+            <div class="small text-uppercase text-muted mt-3 mb-1">@g.Key</div>
+            @foreach (var e in g)
+            {
+                <div class="card mb-2 evento-card">
+                    <div class="card-body py-2">
+                        <div class="small fw-semibold" style="color: #d9622b">@When(e.Start)</div>
+                        <div class="fw-semibold fs-5">@e.Title</div>
+                        <div class="d-flex flex-wrap align-items-center gap-2 small text-muted mb-2">
+                            <span class="badge @(e.Kind == AgendaKinds.Performance ? "text-bg-danger" : "text-bg-secondary")">@e.Kind</span>
+                            @if (ShowBand) { <span>@e.BandName ·</span> }
+                            <span>@e.Place</span>
+                        </div>
+                        <div class="small"><strong>@e.Going</strong> su @e.Total partecipanti</div>
+                        <div class="progress" style="height: 5px" role="progressbar" aria-label="Partecipanti">
+                            <div class="progress-bar bg-success" style="width: @(e.Going * 100 / Math.Max(e.Total, 1))%"></div>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<AgendaEvent> Events { get; set; } = new();
+    /// <summary>Mostra il nome della banda su ogni evento (agenda di più bande).</summary>
+    [Parameter] public bool ShowBand { get; set; }
+
+    private static readonly CultureInfo Culture = new("it-IT");
+    private static readonly string[] Filters = { "Tutti", "Esibizioni", "Prove", "Altri" };
+    private string filter = "Tutti";
+    private bool past;
+
+    private IEnumerable<DateTime> Week => Enumerable.Range(0, 7).Select(i => DateTime.Today.AddDays(i));
+
+    private List<AgendaEvent> Shown => Events.Where(e => e.Start >= DateTime.Today && filter switch
+    {
+        "Esibizioni" => e.Kind == AgendaKinds.Performance,
+        "Prove" => e.Kind == AgendaKinds.Rehearsal,
+        "Altri" => e.Kind == AgendaKinds.Other,
+        _ => true
+    }).OrderBy(e => e.Start).ToList();
+
+    private static string Section(DateTime d)
+    {
+        var days = (d.Date - DateTime.Today).TotalDays;
+        return days < 7 ? "Questa settimana" : days < 14 ? "Prossima settimana" : "Più avanti";
+    }
+
+    private static string When(DateTime d)
+    {
+        var days = (d.Date - DateTime.Today).TotalDays;
+        var day = days == 0 ? "Oggi" : days == 1 ? "Domani" : Culture.TextInfo.ToTitleCase(d.ToString("dddd d MMMM", Culture));
+        return $"{day} alle {d:HH:mm}";
+    }
+}

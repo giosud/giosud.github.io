@@ -4,9 +4,7 @@
 @inject NavigationManager Nav
 @inject PendingInvite Pending
 
-<PageTitle>Le mie bande - BandApp</PageTitle>
-
-<h1 class="h3 mb-3">Le mie bande</h1>
+<PageTitle>BandApp</PageTitle>
 
 <StatusMessages Error="@error" />
 
@@ -14,54 +12,18 @@
 {
     <p class="text-muted">Caricamento...</p>
 }
-else
+else if (bands.Count == 0)
 {
-    @if (bands.Count == 0)
-    {
-        <p>Non fai ancora parte di nessuna banda. Creane una o entra con il codice invito che ti ha dato la tua banda.</p>
-    }
-    else
-    {
-        <div class="list-group mb-4">
-            @foreach (var b in bands)
-            {
-                <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" href="bande/@b.Id">
-                    <span class="d-flex align-items-center gap-2"><BandLogo Url="@b.LogoUrl" Name="@b.Name" Size="36" /><span class="fw-semibold">@b.Name</span></span>
-                    <span class="badge @RoleBadge(b.Role)">@Roles.Label(b.Role)</span>
-                </a>
-            }
-        </div>
-    }
-
-    <div class="row g-3" style="max-width: 720px">
-        <div class="col-sm-6">
-            <div class="card h-100">
-                <div class="card-body">
-                    <h2 class="h6">Crea una banda</h2>
-                    <p class="small text-muted">Ne diventerai l'amministratore.</p>
-                    <a class="btn btn-primary" href="bande/nuova">Nuova banda</a>
-                </div>
-            </div>
-        </div>
-        <div class="col-sm-6">
-            <div class="card h-100">
-                <div class="card-body">
-                    <h2 class="h6">Entra in una banda</h2>
-                    <form class="input-group" @onsubmit="Join" @onsubmit:preventDefault>
-                        <input class="form-control text-uppercase" placeholder="Codice invito" @bind="code" maxlength="8" required />
-                        <button class="btn btn-outline-primary" type="submit" disabled="@busy">Entra</button>
-                    </form>
-                </div>
-            </div>
-        </div>
+    <div style="max-width: 560px">
+        <h1 class="h3 mb-3">Benvenuto in BandApp</h1>
+        <p>Non fai ancora parte di nessuna banda. Nel menu a sinistra puoi <strong>creare una banda</strong> (ne diventerai l'amministratore) oppure <strong>entrare con il codice</strong> ricevuto dalla tua banda.</p>
+        <a class="btn btn-primary" href="bande/nuova">Crea una banda</a>
     </div>
 }
 
 @code {
     private List<MyBand>? bands;
-    private string code = "";
     private string? error;
-    private bool busy;
 
     protected override async Task OnInitializedAsync()
     {
@@ -71,21 +33,13 @@ else
             Nav.NavigateTo($"invito/{Uri.EscapeDataString(pending)}", replace: true);
             return;
         }
-        try { bands = await Bands.GetMyBandsAsync(); }
-        catch (Exception ex) { error = BandService.ErrorText(ex); bands = new(); }
-    }
-
-    private async Task Join()
-    {
-        error = null;
-        busy = true;
         try
         {
-            var id = await Bands.JoinBandAsync(code);
-            Nav.NavigateTo($"bande/{id}/benvenuto");
+            bands = BandService.SortForMenu(await Bands.GetMyBandsAsync());
+            // La banda selezionata di default è la prima dell'elenco: si apre la sua agenda
+            if (bands.Count > 0) Nav.NavigateTo($"bande/{bands[0].Id}/agenda", replace: true);
         }
-        catch (Exception ex) { error = BandService.ErrorText(ex); }
-        finally { busy = false; }
+        catch (Exception ex) { error = BandService.ErrorText(ex); bands = new(); }
     }
 
     public static string RoleBadge(string role) => role switch

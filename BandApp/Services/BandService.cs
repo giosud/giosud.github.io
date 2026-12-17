@@ -33,6 +33,10 @@ public class BandService
         return r.Models;
     }
 
+    /// <summary>Ordine delle bande nel menu: prima quelle amministrate, poi le altre, ciascun gruppo per nome.</summary>
+    public static List<MyBand> SortForMenu(IEnumerable<MyBand> bands) =>
+        bands.OrderBy(b => b.Role == Roles.Admin ? 0 : 1).ThenBy(b => b.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+
     public async Task<Band?> GetBandAsync(Guid id)
     {
         var r = await _db.From<Band>().Filter("id", Operator.Equals, id.ToString()).Get();
@@ -177,13 +181,6 @@ public class BandService
     public Task AddInstrumentAsync(Instrument i) => _db.From<Instrument>().Insert(i);
 
     public Task UpdateInstrumentAsync(Instrument i) => _db.From<Instrument>().Update(i);
-
-    public Task ReorderInstrumentsAsync(Guid bandId, IEnumerable<Guid> ids) =>
-        _db.Rpc("reorder_instruments", new Dictionary<string, object>
-        {
-            ["p_band_id"] = bandId,
-            ["p_ids"] = ids.ToArray(),
-        });
 
     public Task DeleteInstrumentAsync(Guid id) =>
         _db.From<Instrument>().Filter("id", Operator.Equals, id.ToString()).Delete();

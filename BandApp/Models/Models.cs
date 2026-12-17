@@ -78,20 +78,54 @@ public static class Families
     public const string Brass = "ottoni";
     public const string Percussion = "percussioni";
     public const string Strings = "archi";
+    public const string Keyboards = "tastiere";
     public const string Other = "altro";
 
+    /// <summary>Famiglie nell'ordine in cui compaiono in ogni elenco.</summary>
     public static readonly (string Key, string Label)[] All =
     {
         (Woodwinds, "Legni"),
         (Brass, "Ottoni"),
         (Percussion, "Percussioni"),
-        (Strings, "Archi"),
-        (Other, "Tastiere e altri"),
+        (Strings, "Archi e corde"),
+        (Keyboards, "Tastiere"),
+        (Other, "Altri"),
     };
 
     public static string Label(string key) => All.FirstOrDefault(x => x.Key == key).Label ?? key;
 
     public static int Order(string key) => Array.FindIndex(All, x => x.Key == key) is var i and >= 0 ? i : All.Length;
+}
+
+/// <summary>Ordine alfabetico dei nomi di strumento, con i numeri "naturali" (Clarinetto 2 prima di Clarinetto 10).</summary>
+public static class InstrumentSort
+{
+    private static readonly System.Globalization.CultureInfo It = new("it-IT");
+
+    public static (string Base, int Number) Key(string name)
+    {
+        var t = (name ?? "").Trim();
+        var i = t.Length;
+        while (i > 0 && char.IsDigit(t[i - 1])) i--;
+        if (i < t.Length && i > 0 && t[i - 1] == ' ' && int.TryParse(t[i..], out var n))
+            return (t[..(i - 1)].Trim(), n);
+        return (t, 0);
+    }
+
+    public static int Compare(string? a, string? b)
+    {
+        var (ab, an) = Key(a ?? "");
+        var (bb, bn) = Key(b ?? "");
+        var c = string.Compare(ab, bb, It, System.Globalization.CompareOptions.IgnoreCase);
+        return c != 0 ? c : an.CompareTo(bn);
+    }
+
+    /// <summary>Raggruppa per famiglia (nell'ordine delle famiglie) e ordina i nomi alfabeticamente in ciascun gruppo.</summary>
+    public static List<(string Family, List<T> Items)> ByFamily<T>(IEnumerable<T> items, Func<T, string> family, Func<T, string> name) =>
+        items.GroupBy(family)
+             .OrderBy(g => Families.Order(g.Key))
+             .Select(g => (g.Key, g.OrderBy(x => name(x), Comparer<string>.Create(Compare)).ToList()))
+             .ToList();
 }
 
 [Table("band_members")]
@@ -177,14 +211,22 @@ public class InstrumentChoice
 
 public static class InstrumentIcons
 {
-    public static readonly (string Key, string Label)[] All =
+    /// <summary>Tutte le icone disponibili, in ordine alfabetico.</summary>
+    public static readonly (string Key, string Label)[] All = new (string, string)[]
     {
-        ("flauto", "Flauto"), ("ottavino", "Ottavino"), ("oboe", "Oboe"), ("clarinetto", "Clarinetto"),
-        ("clarinetto-basso", "Clarinetto basso"), ("fagotto", "Fagotto"), ("sax", "Sax"), ("sax-soprano", "Sax soprano"),
-        ("tromba", "Tromba"), ("flicorno", "Flicorno"), ("corno", "Corno"), ("trombone", "Trombone"),
-        ("euphonium", "Euphonium"), ("tuba", "Tuba"), ("contrabbasso", "Contrabbasso"), ("timpani", "Timpani"),
-        ("tamburo", "Tamburo"), ("grancassa", "Grancassa"), ("piatti", "Piatti"), ("glockenspiel", "Glockenspiel"),
-        ("arpa", "Arpa"), ("pianoforte", "Pianoforte"), ("chitarra", "Chitarra"), ("voce", "Voce"), ("bacchetta", "Bacchetta (direttore)"), ("generico", "Generico"),
+        ("arpa", "Arpa"), ("armonica", "Armonica"), ("bacchetta", "Bacchetta (direttore)"), ("banjo", "Banjo"),
+        ("basso-elettrico", "Basso elettrico"), ("batteria", "Batteria"), ("bongo", "Bongo"), ("campane", "Campane tubolari"),
+        ("campanaccio", "Campanaccio"), ("castagnette", "Castagnette"), ("chitarra", "Chitarra"),
+        ("chitarra-elettrica", "Chitarra elettrica"), ("claves", "Claves"), ("clarinetto", "Clarinetto"),
+        ("clarinetto-basso", "Clarinetto basso"), ("contrabbasso", "Contrabbasso"), ("cornamusa", "Cornamusa"),
+        ("corno", "Corno"), ("euphonium", "Euphonium"), ("fagotto", "Fagotto"), ("fisarmonica", "Fisarmonica"),
+        ("flauto", "Flauto"), ("flauto-dolce", "Flauto dolce"), ("flicorno", "Flicorno"), ("glockenspiel", "Glockenspiel"),
+        ("gong", "Gong"), ("grancassa", "Grancassa"), ("mandolino", "Mandolino"), ("maracas", "Maracas"),
+        ("oboe", "Oboe"), ("organo", "Organo"), ("ottavino", "Ottavino"), ("pianoforte", "Pianoforte"), ("piatti", "Piatti"),
+        ("sax", "Sax"), ("sax-soprano", "Sax soprano"), ("tamburello", "Tamburello"), ("tamburo", "Tamburo"),
+        ("timpani", "Timpani"), ("triangolo", "Triangolo"), ("tromba", "Tromba"), ("trombone", "Trombone"),
+        ("tuba", "Tuba"), ("vibrafono", "Vibrafono"), ("viola", "Viola"), ("violino", "Violino"),
+        ("violoncello", "Violoncello"), ("voce", "Voce"), ("xilofono", "Xilofono"), ("generico", "Generico"),
     };
 
     public static string Url(string? key) =>

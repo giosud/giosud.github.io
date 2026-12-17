@@ -1,30 +1,35 @@
-@* Scelta degli strumenti di un membro: quali suona e qual è il principale (nell'ordine della banda) *@
+@* Scelta degli strumenti di un membro: quali suona e qual è il principale (per famiglia, in ordine alfabetico) *@
 @if (Instruments.Count > 12)
 {
     <input class="form-control form-control-sm mb-2" placeholder="Cerca strumento..." @bind="filter" @bind:event="oninput" aria-label="Cerca strumento" />
 }
-<div class="list-group mb-2" style="max-height: 420px; overflow-y: auto">
-    @foreach (var i in Instruments.OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
-                                  .Where(x => Selected.ContainsKey(x.Id) || string.IsNullOrWhiteSpace(filter) || x.Name.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase)))
-    {
-        var on = Selected.ContainsKey(i.Id);
-        <div class="list-group-item d-flex align-items-center gap-2 @(on ? "list-group-item-primary" : "")">
-            <input class="form-check-input mt-0" type="checkbox" id="ins-@i.Id" checked="@on"
-                   @onchange="e => Toggle(i.Id, (bool)e.Value!)" />
-            <label class="d-flex align-items-center gap-2 flex-grow-1 mb-0" for="ins-@i.Id">
-                <InstrumentIcon Icon="@i.Icon" Size="32" />
-                <span>@i.Name</span>
-            </label>
-            @if (on)
-            {
-                <div class="form-check mb-0 ms-1" title="Strumento principale">
-                    <input class="form-check-input" type="radio" name="primary" id="pri-@i.Id" checked="@(Primary == i.Id)"
-                           @onchange="() => SetPrimary(i.Id)" />
-                    <label class="form-check-label small" for="pri-@i.Id">Principale</label>
-                </div>
-            }
-        </div>
-    }
+<div style="max-height: 460px; overflow-y: auto" class="mb-2">
+@foreach (var (family, items) in InstrumentSort.ByFamily(Instruments.Where(x => Selected.ContainsKey(x.Id) || string.IsNullOrWhiteSpace(filter) || x.Name.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase)), x => x.Family, x => x.Name))
+{
+    <h3 class="h6 text-uppercase text-muted small mt-2 mb-1">@Families.Label(family)</h3>
+    <div class="list-group mb-2">
+        @foreach (var i in items)
+        {
+            var on = Selected.ContainsKey(i.Id);
+            <div class="list-group-item d-flex align-items-center gap-2 @(on ? "list-group-item-primary" : "")">
+                <input class="form-check-input mt-0" type="checkbox" id="ins-@i.Id" checked="@on"
+                       @onchange="e => Toggle(i.Id, (bool)e.Value!)" />
+                <label class="d-flex align-items-center gap-2 flex-grow-1 mb-0" for="ins-@i.Id">
+                    <InstrumentIcon Icon="@i.Icon" Size="32" />
+                    <span>@i.Name</span>
+                </label>
+                @if (on)
+                {
+                    <div class="form-check mb-0 ms-1" title="Strumento principale">
+                        <input class="form-check-input" type="radio" name="primary" id="pri-@i.Id" checked="@(Primary == i.Id)"
+                               @onchange="() => SetPrimary(i.Id)" />
+                        <label class="form-check-label small" for="pri-@i.Id">Principale</label>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
 </div>
 
 @code {
