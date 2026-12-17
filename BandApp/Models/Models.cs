@@ -24,6 +24,10 @@ public class Band : BaseModel
     [Column("instagram_url")] public string? InstagramUrl { get; set; }
     [Column("facebook_url")] public string? FacebookUrl { get; set; }
     [Column("website_url")] public string? WebsiteUrl { get; set; }
+    [Column("twitter_url")] public string? TwitterUrl { get; set; }
+    [Column("description")] public string? Description { get; set; }
+    [Column("address_lat")] public double? AddressLat { get; set; }
+    [Column("address_lon")] public double? AddressLon { get; set; }
     [Column("rehearsal_address")] public string? RehearsalAddress { get; set; }
     [Column("email")] public string? Email { get; set; }
     [Column("phone")] public string? Phone { get; set; }
@@ -126,6 +130,86 @@ public static class InstrumentSort
              .OrderBy(g => Families.Order(g.Key))
              .Select(g => (g.Key, g.OrderBy(x => name(x), Comparer<string>.Create(Compare)).ToList()))
              .ToList();
+}
+
+[Table("pieces")]
+public class Piece : BaseModel
+{
+    [PrimaryKey("id", false)] public Guid Id { get; set; }
+    [Column("band_id")] public Guid BandId { get; set; }
+    [Column("title")] public string Title { get; set; } = "";
+    [Column("composer")] public string? Composer { get; set; }
+    [Column("tags")] public List<string> Tags { get; set; } = new();
+    [Column("youtube_url")] public string? YoutubeUrl { get; set; }
+    [Column("share_mode")] public string ShareMode { get; set; } = ShareModes.Events;
+    [Column("created_at", ignoreOnInsert: true, ignoreOnUpdate: true)] public DateTime CreatedAt { get; set; }
+
+    /// <summary>Identificativo del video, se l'indirizzo è un link YouTube riconoscibile.</summary>
+    public static string? YoutubeId(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        var t = url.Trim();
+        if (!t.Contains("://")) t = "https://" + t;
+        if (!Uri.TryCreate(t, UriKind.Absolute, out var u)) return null;
+        var host = u.Host.ToLowerInvariant();
+        string? id = null;
+        if (host is "youtu.be" or "www.youtu.be") id = u.AbsolutePath.Trim('/').Split('/')[0];
+        else if (host.EndsWith("youtube.com") || host.EndsWith("youtube-nocookie.com"))
+        {
+            var parts = u.AbsolutePath.Trim('/').Split('/');
+            if (parts.Length >= 2 && parts[0] is "embed" or "shorts" or "live" or "v") id = parts[1];
+            else
+            {
+                var q = System.Web.HttpUtility.ParseQueryString(u.Query);
+                id = q["v"];
+            }
+        }
+        return id is { Length: >= 6 and <= 20 } && id.All(c => char.IsLetterOrDigit(c) || c is '-' or '_') ? id : null;
+    }
+
+    // metodo e non proprietà: il client Supabase invierebbe una proprietà pubblica come colonna
+    public string? GetThumbnail() => YoutubeId(YoutubeUrl) is { } id ? $"https://img.youtube.com/vi/{id}/mqdefault.jpg" : null;
+}
+
+public static class ShareModes
+{
+    public const string Events = "events";
+    public const string All = "all";
+    public const string None = "none";
+
+    public static readonly (string Key, string Label)[] Options =
+    {
+        (Events, "Collegato a un evento futuro"),
+        (All, "Tutti i membri"),
+        (None, "Solo chi gestisce il repertorio"),
+    };
+}
+
+[Table("piece_files")]
+public class PieceFile : BaseModel
+{
+    [PrimaryKey("id", false)] public Guid Id { get; set; }
+    [Column("piece_id")] public Guid PieceId { get; set; }
+    [Column("band_id", ignoreOnInsert: true, ignoreOnUpdate: true)] public Guid BandId { get; set; }
+    [Column("name")] public string Name { get; set; } = "";
+    [Column("storage_path")] public string StoragePath { get; set; } = "";
+    [Column("size_bytes")] public long? SizeBytes { get; set; }
+    /// <summary>Rotazione delle pagine in gradi orari (chiave = numero di pagina, da 1).</summary>
+    [Column("page_rotations")] public Dictionary<string, int> PageRotations { get; set; } = new();
+
+    public int RotationOf(int page) => PageRotations.TryGetValue(page.ToString(), out var d) ? d : 0;
+}
+
+[Table("piece_parts")]
+public class PiecePart : BaseModel
+{
+    [PrimaryKey("id", false)] public Guid Id { get; set; }
+    [Column("piece_id")] public Guid PieceId { get; set; }
+    [Column("band_id", ignoreOnInsert: true, ignoreOnUpdate: true)] public Guid BandId { get; set; }
+    [Column("instrument_id")] public Guid InstrumentId { get; set; }
+    [Column("file_id")] public Guid? FileId { get; set; }
+    [Column("page_from")] public int? PageFrom { get; set; }
+    [Column("page_to")] public int? PageTo { get; set; }
 }
 
 [Table("band_members")]

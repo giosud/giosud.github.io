@@ -1,0 +1,46 @@
+@* Campo web/social con pulsante per aprire l'indirizzo indicato *@
+<label class="form-label text-uppercase small fw-semibold" for="@Id">@Label</label>
+<div class="input-group">
+    <input id="@Id" class="form-control @(Bad ? "is-invalid" : "")" placeholder="@Placeholder" inputmode="url"
+           value="@Value" @oninput="OnChange" disabled="@Disabled" />
+    @if (Target is not null)
+    {
+        <a class="btn btn-outline-secondary" href="@Target" target="_blank" rel="noopener" title="Apri @Label" aria-label="Apri @Label">Apri ↗</a>
+    }
+    else
+    {
+        <button class="btn btn-outline-secondary" type="button" disabled title="Inserisci un indirizzo valido per aprirlo" aria-label="Apri @Label">Apri ↗</button>
+    }
+</div>
+@if (Bad) { <div class="text-danger small mt-1">Indirizzo non valido.</div> }
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>Aggiunge https:// se manca e verifica che sia un indirizzo web.</summary>
+    public static string? Normalize(string? v)
+    {
+        var t = v?.Trim();
+        if (string.IsNullOrEmpty(t)) return null;
+        if (!t.Contains("://")) t = "https://" + t;
+        return t;
+    }
+
+    public static bool IsValid(string? v) =>
+        Normalize(v) is { } n && Uri.TryCreate(n, UriKind.Absolute, out var u)
+        && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp) && u.Host.Contains('.');
+
+    private string? Target => IsValid(Value) ? Normalize(Value) : null;
+    private bool Bad => !string.IsNullOrWhiteSpace(Value) && !IsValid(Value);
+
+    private async Task OnChange(ChangeEventArgs e)
+    {
+        Value = e.Value?.ToString();
+        await ValueChanged.InvokeAsync(Value);
+    }
+}

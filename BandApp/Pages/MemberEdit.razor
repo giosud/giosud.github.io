@@ -17,7 +17,7 @@ else if (Band is null || member is null)
 }
 else
 {
-    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" />
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="@CanRead(Features.Repertoire)" />
 
     <div class="d-flex align-items-center gap-2 mb-3">
         <h2 class="h4 mb-0">@(string.IsNullOrEmpty(member.FullName) ? "(senza nome)" : member.FullName)</h2>

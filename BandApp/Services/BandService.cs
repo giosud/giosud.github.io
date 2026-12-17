@@ -310,4 +310,81 @@ public class BandService
         var m when m.Contains("row-level security") => "Non hai il permesso per questa operazione.",
         _ => msg
     };
+
+    // ---------- Repertorio ----------
+
+    private const string ScoresBucket = "scores";
+
+    public async Task<List<Piece>> GetPiecesAsync(Guid bandId) =>
+        (await _db.From<Piece>().Filter("band_id", Operator.Equals, bandId.ToString()).Get()).Models;
+
+    public async Task<Piece?> GetPieceAsync(Guid id) =>
+        (await _db.From<Piece>().Filter("id", Operator.Equals, id.ToString()).Get()).Models.FirstOrDefault();
+
+    public async Task<Piece> AddPieceAsync(Piece p) => (await _db.From<Piece>().Insert(p)).Models.First();
+
+    public Task UpdatePieceAsync(Piece p) => _db.From<Piece>().Update(p);
+
+    public async Task DeletePieceAsync(Piece p)
+    {
+        var files = await GetPieceFilesAsync(p.Id);
+        await _db.From<Piece>().Filter("id", Operator.Equals, p.Id.ToString()).Delete();
+        foreach (var f in files) await TryRemoveScore(f.StoragePath);
+    }
+
+    public async Task<List<PieceFile>> GetPieceFilesAsync(Guid pieceId) =>
+        (await _db.From<PieceFile>().Filter("piece_id", Operator.Equals, pieceId.ToString())
+            .Order("created_at", Ordering.Ascending).Get()).Models;
+
+    public async Task<List<PiecePart>> GetPiecePartsAsync(Guid pieceId) =>
+        (await _db.From<PiecePart>().Filter("piece_id", Operator.Equals, pieceId.ToString()).Get()).Models;
+
+    /// <summary>Carica un PDF nello Storage (cartella banda/brano) e lo collega al brano.</summary>
+    public async Task<PieceFile> UploadPieceFileAsync(Piece piece, string fileName, byte[] bytes)
+    {
+        var path = $"{piece.BandId}/{piece.Id}/{Guid.NewGuid():N}.pdf";
+        await _db.Storage.From(ScoresBucket).Upload(bytes, path,
+            new Supabase.Storage.FileOptions { ContentType = "application/pdf", Upsert = false });
+        try
+        {
+            var r = await _db.From<PieceFile>().Insert(new PieceFile
+            {
+                PieceId = piece.Id, Name = fileName, StoragePath = path, SizeBytes = bytes.LongLength,
+            });
+            return r.Models.First();
+        }
+        catch
+        {
+            await TryRemoveScore(path);
+            throw;
+        }
+    }
+
+    public async Task DeletePieceFileAsync(PieceFile f)
+    {
+        await _db.From<PieceFile>().Filter("id", Operator.Equals, f.Id.ToString()).Delete();
+        await TryRemoveScore(f.StoragePath);
+    }
+
+    /// <summary>Indirizzo temporaneo (un'ora) per aprire un PDF privato.</summary>
+    public Task<byte[]> GetPieceFileBytesAsync(PieceFile f) =>
+        _db.Storage.From(ScoresBucket).Download(f.StoragePath, (Supabase.Storage.TransformOptions?)null);
+
+    public Task UpdatePieceFileAsync(PieceFile f) => _db.From<PieceFile>().Update(f);
+
+    public Task<string> GetPieceFileUrlAsync(PieceFile f) =>
+        _db.Storage.From(ScoresBucket).CreateSignedUrlAsync(f.StoragePath, 3600);
+
+    public async Task<PiecePart> AddPiecePartAsync(PiecePart p) => (await _db.From<PiecePart>().Insert(p)).Models.First();
+
+    public Task UpdatePiecePartAsync(PiecePart p) => _db.From<PiecePart>().Update(p);
+
+    public Task DeletePiecePartAsync(Guid id) =>
+        _db.From<PiecePart>().Filter("id", Operator.Equals, id.ToString()).Delete();
+
+    private async Task TryRemoveScore(string path)
+    {
+        try { await _db.Storage.From(ScoresBucket).RemoveAsync(new List<string> { path }, CancellationToken.None); }
+        catch { /* il file resta nello Storage: non blocca l'utente */ }
+    }
 }

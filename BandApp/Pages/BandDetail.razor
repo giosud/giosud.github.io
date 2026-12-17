@@ -17,43 +17,97 @@ else if (Band is null)
 }
 else
 {
-    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" />
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="@CanRead(Features.Repertoire)" />
 
     <div class="row g-3">
         <div class="col-lg-7">
             <div class="card">
                 <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-start">
-                        <h2 class="h5">Sala prove e recapiti</h2>
-                        @if (CanManage(Features.Band))
+                    <h2 class="h5">Informazioni di base</h2>
+                    <p class="text-muted small">@(canEdit ? "Configura le informazioni della banda." : "Informazioni della banda.")</p>
+
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <BandLogo Url="@Band.LogoUrl" Name="@Band.Name" Size="96" />
+                        @if (canEdit)
                         {
-                            <a class="btn btn-sm btn-outline-primary" href="bande/@BandId/modifica">Modifica</a>
+                            <div>
+                                <label class="btn btn-outline-primary btn-sm mb-1" for="logo">
+                                    @(uploading ? "Caricamento..." : string.IsNullOrEmpty(Band.LogoUrl) ? "Carica il logo" : "Cambia logo")
+                                </label>
+                                <InputFile id="logo" class="d-none" accept="image/png,image/jpeg,image/webp" OnChange="UploadLogo" disabled="@uploading" />
+                                @if (!string.IsNullOrEmpty(Band.LogoUrl))
+                                {
+                                    <button class="btn btn-link btn-sm text-danger mb-1" type="button" @onclick="RemoveLogo">Rimuovi</button>
+                                }
+                                <div class="form-text">PNG, JPG o WebP, ridotto in automatico a 512×512 pixel. Il logo si salva subito.</div>
+                            </div>
                         }
                     </div>
-                    <dl class="row mb-0">
-                        <dt class="col-sm-4">Sala prove</dt>
-                        <dd class="col-sm-8">
-                            @if (string.IsNullOrEmpty(Band.RehearsalAddress)) { <span class="text-muted">-</span> }
+
+                    <div class="mb-3">
+                        <label class="form-label text-uppercase small fw-semibold" for="bname"><span class="text-danger">*</span> Nome</label>
+                        <input id="bname" class="form-control" @bind="f.Name" @bind:event="oninput" disabled="@(!canEdit)" />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label text-uppercase small fw-semibold">Località</label>
+                        <div class="input-group">
+                            <input class="form-control" placeholder="Via, numero, città" @bind="f.Address" @bind:event="oninput" disabled="@(!canEdit)" aria-label="Località" />
+                            @if (!string.IsNullOrWhiteSpace(f.Address))
+                            {
+                                <a class="btn btn-outline-secondary" target="_blank" rel="noopener" title="Apri la mappa con questo indirizzo"
+                                   href="https://www.google.com/maps/search/?api=1&query=@Uri.EscapeDataString(f.Address.Trim())">Mappa ↗</a>
+                            }
                             else
                             {
-                                <span style="white-space: pre-line">@Band.RehearsalAddress</span>
-                                <br /><a href="@MapsUrl(Band.RehearsalAddress)" target="_blank" rel="noopener">Apri nella mappa</a>
+                                <button class="btn btn-outline-secondary" type="button" disabled title="Scrivi un indirizzo per aprire la mappa">Mappa ↗</button>
                             }
-                        </dd>
-                        <dt class="col-sm-4">Email</dt>
-                        <dd class="col-sm-8">@if (string.IsNullOrEmpty(Band.Email)) { <span class="text-muted">-</span> } else { <a href="mailto:@Band.Email">@Band.Email</a> }</dd>
-                        <dt class="col-sm-4">Telefono</dt>
-                        <dd class="col-sm-8">@if (string.IsNullOrEmpty(Band.Phone)) { <span class="text-muted">-</span> } else { <a href="tel:@Band.Phone">@Band.Phone</a> }</dd>
-                    </dl>
+                        </div>
+                    </div>
 
-                    @if (Links.Any())
+                    <div class="mb-3">
+                        <label class="form-label text-uppercase small fw-semibold" for="desc">Descrizione</label>
+                        <textarea id="desc" class="form-control" rows="3" placeholder="Scrivi qui (opzionale)" @bind="f.Description" @bind:event="oninput" disabled="@(!canEdit)"></textarea>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-sm-6">
+                            <label class="form-label text-uppercase small fw-semibold" for="bmail">Email</label>
+                            <div class="input-group">
+                                <input id="bmail" type="email" class="form-control" @bind="f.Email" @bind:event="oninput" disabled="@(!canEdit)" />
+                                @if (!string.IsNullOrWhiteSpace(f.Email)) { <a class="btn btn-outline-secondary" href="mailto:@f.Email.Trim()" title="Scrivi">Scrivi ↗</a> }
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label text-uppercase small fw-semibold" for="bphone">Telefono</label>
+                            <div class="input-group">
+                                <input id="bphone" type="tel" class="form-control" @bind="f.Phone" @bind:event="oninput" disabled="@(!canEdit)" />
+                                @if (!string.IsNullOrWhiteSpace(f.Phone)) { <a class="btn btn-outline-secondary" href="tel:@f.Phone.Trim()" title="Chiama">Chiama ↗</a> }
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-sm-6"><LinkField Id="web" Label="Web" Placeholder="https://www.web.com/esempio" @bind-Value="f.Web" Disabled="@(!canEdit)" /></div>
+                        <div class="col-sm-6"><LinkField Id="fb" Label="Facebook" Placeholder="https://www.facebook.com/esempio" @bind-Value="f.Facebook" Disabled="@(!canEdit)" /></div>
+                        <div class="col-sm-6"><LinkField Id="ig" Label="Instagram" Placeholder="https://www.instagram.com/esempio" @bind-Value="f.Instagram" Disabled="@(!canEdit)" /></div>
+                        <div class="col-sm-6"><LinkField Id="tw" Label="Twitter / X" Placeholder="https://www.twitter.com/esempio" @bind-Value="f.Twitter" Disabled="@(!canEdit)" /></div>
+                        <div class="col-sm-6"><LinkField Id="yt" Label="YouTube" Placeholder="https://www.youtube.com/@@esempio" @bind-Value="f.Youtube" Disabled="@(!canEdit)" /></div>
+                    </div>
+
+                    @if (IsAdmin)
                     {
-                        <h2 class="h6 mt-3">Web e social</h2>
-                        <div class="d-flex flex-wrap gap-2">
-                            @foreach (var (label, url) in Links)
-                            {
-                                <a class="btn btn-sm btn-outline-secondary" href="@url" target="_blank" rel="noopener">@label</a>
-                            }
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" role="switch" id="lock" @bind="f.Lock" />
+                            <label class="form-check-label" for="lock">Solo l'amministratore può impostare gli strumenti dei membri</label>
+                            <div class="form-text">Se disattivato, ogni membro sceglie da sé i propri strumenti.</div>
+                        </div>
+                    }
+
+                    @if (canEdit)
+                    {
+                        <div class="text-end">
+                            <button class="btn btn-primary" type="button" disabled="@(!CanSave)" @onclick="Save">@(saving ? "Salvataggio..." : "Salva")</button>
                         </div>
                     }
                 </div>
@@ -99,23 +153,90 @@ else
 
 @code {
     private BandCodes? codes;
+    private bool canEdit, uploading, saving;
+    private Form f = new();
+    private Form orig = new();
 
-    private IEnumerable<(string, string)> Links
+    /// <summary>Campi modificabili della scheda; il confronto con l'originale decide se Salva è attivo.</summary>
+    private record Form
     {
-        get
+        public string Name { get; set; } = "";
+        public string? Address { get; set; }
+        public string? Description { get; set; }
+        public string? Email { get; set; }
+        public string? Phone { get; set; }
+        public string? Web { get; set; }
+        public string? Facebook { get; set; }
+        public string? Instagram { get; set; }
+        public string? Twitter { get; set; }
+        public string? Youtube { get; set; }
+        public bool Lock { get; set; }
+
+        private static string? N(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+        /// <summary>Forma normalizzata, per confrontare senza contare spazi e campi vuoti.</summary>
+        public Form Norm() => new()
         {
-            if (!string.IsNullOrEmpty(Band?.WebsiteUrl)) yield return ("Sito web", Band.WebsiteUrl);
-            if (!string.IsNullOrEmpty(Band?.YoutubeUrl)) yield return ("YouTube", Band.YoutubeUrl);
-            if (!string.IsNullOrEmpty(Band?.InstagramUrl)) yield return ("Instagram", Band.InstagramUrl);
-            if (!string.IsNullOrEmpty(Band?.FacebookUrl)) yield return ("Facebook", Band.FacebookUrl);
-        }
+            Name = Name.Trim(), Address = N(Address), Description = N(Description),
+            Email = N(Email), Phone = N(Phone), Web = LinkField.Normalize(Web), Facebook = LinkField.Normalize(Facebook),
+            Instagram = LinkField.Normalize(Instagram), Twitter = LinkField.Normalize(Twitter),
+            Youtube = LinkField.Normalize(Youtube), Lock = Lock,
+        };
     }
 
-    private static string MapsUrl(string address) =>
-        "https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(address);
+    private bool Dirty => f.Norm() != orig.Norm();
+
+    private bool LinksOk => new[] { f.Web, f.Facebook, f.Instagram, f.Twitter, f.Youtube }
+        .All(v => string.IsNullOrWhiteSpace(v) || LinkField.IsValid(v));
+
+    private bool CanSave => !saving && Dirty && !string.IsNullOrWhiteSpace(f.Name) && LinksOk;
+
+    private void FillForm()
+    {
+        var b = Band!;
+        f = new Form
+        {
+            Name = b.Name, Address = b.RehearsalAddress, Description = b.Description,
+            Email = b.Email, Phone = b.Phone, Web = b.WebsiteUrl, Facebook = b.FacebookUrl, Instagram = b.InstagramUrl,
+            Twitter = b.TwitterUrl, Youtube = b.YoutubeUrl, Lock = b.LockMemberInstruments,
+        };
+        orig = f with { };
+    }
+
+    private async Task Save()
+    {
+        var n = f.Norm();
+        var b = Band!;
+        b.Name = n.Name; b.RehearsalAddress = n.Address; b.AddressLat = null; b.AddressLon = null;
+        b.Description = n.Description; b.Email = n.Email; b.Phone = n.Phone; b.WebsiteUrl = n.Web; b.FacebookUrl = n.Facebook;
+        b.InstagramUrl = n.Instagram; b.TwitterUrl = n.Twitter; b.YoutubeUrl = n.Youtube; b.LockMemberInstruments = n.Lock;
+        saving = true;
+        await Run(() => Bands.UpdateBandAsync(b), "Informazioni salvate.");
+        saving = false;
+        if (Error is null) { f = n; orig = n with { }; }
+    }
+
+    private async Task UploadLogo(InputFileChangeEventArgs e)
+    {
+        uploading = true;
+        await Run(async () =>
+        {
+            // Ridimensionato dal browser: il file caricato resta piccolo
+            var img = await e.File.RequestImageFileAsync("image/png", 512, 512);
+            await using var stream = img.OpenReadStream(maxAllowedSize: 3 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            await Bands.UploadLogoAsync(Band!, ms.ToArray(), "image/png");
+        }, "Logo aggiornato.");
+        uploading = false;
+    }
+
+    private Task RemoveLogo() => Run(() => Bands.RemoveLogoAsync(Band!), "Logo rimosso.");
 
     protected override async Task LoadAsync()
     {
+        canEdit = CanManage(Features.Band);
+        FillForm();
         codes = CanManage(Features.Members) ? await Bands.GetBandCodesAsync(BandId) : null;
     }
 

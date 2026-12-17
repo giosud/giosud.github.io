@@ -1,0 +1,493 @@
+@page "/bande/{BandId:guid}/repertorio/nuovo"
+@page "/bande/{BandId:guid}/repertorio/{PieceId:guid}"
+@attribute [Authorize]
+@inherits BandPageBase
+@inject IJSRuntime JS
+@inject PendingPdf Pending
+@inject PdfTools Pdf
+
+<PageTitle>@(string.IsNullOrWhiteSpace(f.Title) ? "Brano" : f.Title) - BandApp</PageTitle>
+
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded)
+{
+    <p class="text-muted">Caricamento...</p>
+}
+else if (Band is null || !CanRead(Features.Repertoire) || (isNew && !canEdit))
+{
+    <p>Brano non disponibile. <a href="bande/@BandId/repertorio">Torna al repertorio</a>.</p>
+}
+else if (!isNew && piece is null)
+{
+    <p>Brano non trovato. <a href="bande/@BandId/repertorio">Torna al repertorio</a>.</p>
+}
+else
+{
+    <div class="d-flex align-items-center gap-2 mb-3">
+        <a class="btn btn-outline-secondary btn-sm" href="bande/@BandId/repertorio" aria-label="Torna al repertorio" title="Torna al repertorio">←</a>
+        <h1 class="h4 mb-0 flex-grow-1 text-truncate">@(isNew ? "Nuovo brano" : piece!.Title)</h1>
+        @if (canEdit)
+        {
+            @if (!isNew)
+            {
+                <div class="dropdown">
+                    <button class="btn btn-outline-secondary btn-sm" type="button" @onclick="() => menuOpen = !menuOpen">Azioni ▾</button>
+                    @if (menuOpen)
+                    {
+                        <ul class="dropdown-menu dropdown-menu-end show">
+                            <li><button class="dropdown-item text-danger" @onclick="DeletePiece">Elimina brano</button></li>
+                        </ul>
+                    }
+                </div>
+            }
+            <button class="btn btn-primary btn-sm" disabled="@(!CanSave)" @onclick="Save">@(saving ? "Salvataggio..." : "Salva")</button>
+        }
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-8">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label text-uppercase small fw-semibold" for="ptitle"><span class="text-danger">*</span> Titolo</label>
+                                <input id="ptitle" class="form-control" @bind="f.Title" @bind:event="oninput" disabled="@(!canEdit)" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label text-uppercase small fw-semibold" for="pcomp">Compositore</label>
+                                <input id="pcomp" class="form-control" @bind="f.Composer" @bind:event="oninput" disabled="@(!canEdit)" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label text-uppercase small fw-semibold" for="ptag">Tag</label>
+                                <div class="mb-1">
+                                    @foreach (var t in f.Tags)
+                                    {
+                                        <span class="badge text-bg-secondary me-1">#@t
+                                            @if (canEdit) { <button type="button" class="btn-close btn-close-white ms-1" style="font-size: .55rem" aria-label="Togli @t" @onclick="() => RemoveTag(t)"></button> }
+                                        </span>
+                                    }
+                                </div>
+                                @if (canEdit)
+                                {
+                                    <input id="ptag" class="form-control" placeholder="Scrivi qui e premi Invio (# viene aggiunto in automatico)"
+                                           @bind="newTag" @bind:event="oninput" @onkeydown="TagKey" @onblur="AddTag" />
+                                }
+                            </div>
+                            <div class="mb-0">
+                                <label class="form-label text-uppercase small fw-semibold" for="pshare">Condividi con i membri</label>
+                                <select id="pshare" class="form-select" @bind="f.Share" disabled="@(!canEdit)">
+                                    @foreach (var (key, label) in ShareModes.Options) { <option value="@key">@label</option> }
+                                </select>
+                                <div class="form-text">La visibilità in base agli eventi si attiverà quando gli eventi saranno disponibili.</div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <LinkField Id="pyt" Label="Video" Placeholder="https://www.youtube.com/watch?v=..." @bind-Value="f.Youtube" Disabled="@(!canEdit)" />
+                            <div class="form-text mb-2">Inserisci un link video di YouTube.</div>
+                            @if (YoutubeBad) { <div class="text-danger small mb-2">Il link non sembra un video di YouTube.</div> }
+                            @if (Piece.YoutubeId(f.Youtube) is { } vid)
+                            {
+                                <div class="ratio ratio-16x9">
+                                    <iframe src="https://www.youtube.com/embed/@vid" title="Video del brano"
+                                            referrerpolicy="strict-origin-when-cross-origin"
+                                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h6">Prossimi eventi</h2>
+                    <p class="text-muted small mb-0">Qui compariranno gli eventi a cui il brano è collegato, quando gli eventi saranno disponibili.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <div class="row g-4">
+                <div class="col-lg-8">
+                    <h2 class="h5">Sezioni</h2>
+                    @if (isNew)
+                    {
+                        <p class="text-muted small mb-0">Salva il brano per aggiungere i file e le sezioni dei vari strumenti.</p>
+                    }
+                    else
+                    {
+                        <p class="text-muted small">Caricando le partiture i musicisti potranno accedervi direttamente dai loro dispositivi.</p>
+                        <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
+                            <button class="btn btn-outline-secondary btn-sm" disabled="@(downloading || Groups.Count(g => g.Pages.Count > 0) == 0)" @onclick="DownloadAll" title="Scarica un file .zip con le parti di tutti gli strumenti">
+                                @(downloading ? "Preparazione..." : "⬇ Scarica")
+                            </button>
+                            @if (canEdit && files.Count > 0)
+                            {
+                                <a class="btn btn-outline-secondary btn-sm" href="bande/@BandId/repertorio/@PieceId/sezioni?file=@EditorFile(null)">✎ Modifica sezioni</a>
+                            }
+                        </div>
+                        <div class="d-flex align-items-center gap-2 mb-3">
+                            <label class="small text-muted text-nowrap" for="secfilter">Mostra</label>
+                            <select id="secfilter" class="form-select form-select-sm" @bind="sectionFilter">
+                                <option value="with">Solo strumenti con pagine assegnate</option>
+                                <option value="without">Solo strumenti senza pagine assegnate</option>
+                                <option value="all">Tutti gli strumenti della banda</option>
+                            </select>
+                        </div>
+                        @if (Cards.Count == 0)
+                        {
+                            <p class="text-muted small mb-0">@EmptyText</p>
+                        }
+                        @if (openMenu is not null) { <div class="menu-backdrop" @onclick="() => openMenu = null"></div> }
+                        <div class="row g-3">
+                            @foreach (var g in Cards)
+                            {
+                                <div class="col-md-6" @key="g.Key">
+                                    <div class="border rounded p-3 h-100">
+                                        <div class="d-flex align-items-center gap-2 pb-2 mb-2 border-bottom">
+                                            <InstrumentIcon Icon="@g.Instrument?.Icon" Size="24" />
+                                            <strong class="flex-grow-1 text-truncate">@(g.Instrument?.Name ?? "Strumento eliminato")</strong>
+                                            <div class="position-relative">
+                                                <button class="btn btn-sm" type="button" aria-label="Azioni per @g.Instrument?.Name" aria-haspopup="menu" aria-expanded="@(openMenu == g.Key)"
+                                                        @onclick="() => openMenu = openMenu == g.Key ? null : g.Key" @onclick:stopPropagation="true">⋮</button>
+                                                @if (openMenu == g.Key)
+                                                {
+                                                    <ul class="dropdown-menu dropdown-menu-end show" style="z-index: 1060">
+                                                        @if (canEdit)
+                                                        {
+                                                            <li><button class="dropdown-item" @onclick="PickFile">Carica file</button></li>
+                                                            <li><a class="dropdown-item" href="bande/@BandId/repertorio/@PieceId/sezioni?file=@EditorFile(g)">Aggiungi pagina</a></li>
+                                                        }
+                                                        <li><button class="dropdown-item" disabled="@(g.Pages.Count == 0 || g.File is null)" @onclick="() => DownloadGroup(g)">Scarica</button></li>
+                                                        @if (canEdit && g.Rows.Count > 0)
+                                                        {
+                                                            <li><button class="dropdown-item text-danger" @onclick="() => DeleteGroup(g)">Elimina</button></li>
+                                                        }
+                                                    </ul>
+                                                }
+                                            </div>
+                                        </div>
+                                        <div class="text-break">@(g.File?.Name ?? "Nessun file")</div>
+                                        <div class="small text-muted">@(g.Pages.Count > 0 ? "Pag. " + g.Ranges : "Pagine non indicate")</div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+                <div class="col-lg-4">
+                    <h2 class="h5">Carica file</h2>
+                    <p class="text-muted small">Spartiti in PDF.</p>
+                    @if (isNew)
+                    {
+                        <p class="text-muted small mb-0">Disponibile dopo il salvataggio.</p>
+                    }
+                    else
+                    {
+                        @if (canEdit)
+                        {
+                            <label class="btn btn-outline-primary w-100 mb-3 @(uploading ? "disabled" : "")">
+                                @(uploading ? "Caricamento..." : "📄 Un file PDF")
+                                <InputFile id="piece-file-input" class="d-none" accept="application/pdf" OnChange="UploadFile" disabled="@uploading" />
+                            </label>
+                        }
+                        <h3 class="h6 text-uppercase text-muted small">File (@files.Count)</h3>
+                        @if (files.Count == 0) { <p class="text-muted small">Nessun file.</p> }
+                        <ul class="list-group">
+                            @foreach (var file in files)
+                            {
+                                <li class="list-group-item d-flex align-items-center gap-2">
+                                    <button class="btn btn-link p-0 text-start flex-grow-1 text-break" @onclick="() => OpenFile(file)" title="Apri il PDF">@file.Name</button>
+                                    @if (file.SizeBytes is { } sz) { <span class="small text-muted text-nowrap">@FormatSize(sz)</span> }
+                                    <a class="btn btn-sm btn-outline-primary text-nowrap" href="bande/@BandId/repertorio/@PieceId/sezioni?file=@file.Id" title="Vedi e modifica gli strumenti di ogni pagina">@(canEdit ? "Sezioni" : "Vedi sezioni")</a>
+                                    @if (canEdit) { <button class="btn btn-sm cestino" title="Elimina il file" aria-label="Elimina @file.Name" @onclick="() => DeleteFile(file)">🗑</button> }
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid PieceId { get; set; }
+
+    private const long MaxPdf = 25 * 1024 * 1024;
+    private bool isNew => PieceId == Guid.Empty;
+    private bool canEdit, saving, uploading, menuOpen;
+    private Piece? piece;
+    private List<PieceFile> files = new();
+    private List<PiecePart> parts = new();
+    private List<Instrument> instruments = new();
+    private string newTag = "";
+    private Form f = new();
+    private Form orig = new();
+
+    private record Form
+    {
+        public string Title { get; set; } = "";
+        public string? Composer { get; set; }
+        public List<string> Tags { get; set; } = new();
+        public string? Youtube { get; set; }
+        public string Share { get; set; } = ShareModes.Events;
+
+        private static string? N(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        public string Key() => string.Join("\u0001", Title.Trim(), N(Composer), string.Join(",", Tags), LinkField.Normalize(Youtube), Share);
+    }
+
+    private bool Dirty => isNew || f.Key() != orig.Key();
+    private bool YoutubeBad => !string.IsNullOrWhiteSpace(f.Youtube) && Piece.YoutubeId(f.Youtube) is null;
+    private bool CanSave => !saving && Dirty && !string.IsNullOrWhiteSpace(f.Title) && !YoutubeBad;
+
+    protected override async Task LoadAsync()
+    {
+        canEdit = CanManage(Features.Repertoire);
+        if (!CanRead(Features.Repertoire)) return;
+        instruments = await Bands.GetInstrumentsAsync(BandId);
+        if (isNew) { piece = null; f = new Form(); orig = new Form(); return; }
+        piece = await Bands.GetPieceAsync(PieceId);
+        if (piece is null || piece.BandId != BandId) { piece = null; return; }
+        files = await Bands.GetPieceFilesAsync(PieceId);
+        parts = await Bands.GetPiecePartsAsync(PieceId);
+        FillForm();
+    }
+
+    private void FillForm()
+    {
+        f = new Form { Title = piece!.Title, Composer = piece.Composer, Tags = piece.Tags.ToList(), Youtube = piece.YoutubeUrl, Share = piece.ShareMode };
+        orig = new Form { Title = f.Title, Composer = f.Composer, Tags = f.Tags.ToList(), Youtube = f.Youtube, Share = f.Share };
+    }
+
+    // ---------- Tag ----------
+
+    private void AddTag()
+    {
+        var t = newTag.Trim().TrimStart('#').Trim();
+        newTag = "";
+        if (t.Length > 0 && !f.Tags.Contains(t, StringComparer.OrdinalIgnoreCase)) f.Tags.Add(t);
+    }
+
+    private void TagKey(KeyboardEventArgs e)
+    {
+        if (e.Key is "Enter" or ",") AddTag();
+    }
+
+    private void RemoveTag(string t) => f.Tags.Remove(t);
+
+    // ---------- Salvataggio ----------
+
+    private async Task Save()
+    {
+        AddTag();
+        saving = true;
+        Guid? created = null;
+        await Run(async () =>
+        {
+            string? N(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+            var p = piece ?? new Piece { BandId = BandId };
+            p.Title = f.Title.Trim(); p.Composer = N(f.Composer); p.Tags = f.Tags.ToList();
+            p.YoutubeUrl = LinkField.Normalize(f.Youtube); p.ShareMode = f.Share;
+            if (isNew) { var saved = await Bands.AddPieceAsync(p); created = saved.Id; }
+            else { await Bands.UpdatePieceAsync(p); piece = p; FillForm(); }
+        }, "Brano salvato.");
+        saving = false;
+        if (created is { } id) Nav.NavigateTo($"bande/{BandId}/repertorio/{id}");
+    }
+
+    private async Task DeletePiece()
+    {
+        menuOpen = false;
+        if (!await JS.InvokeAsync<bool>("confirm", $"Eliminare «{piece!.Title}» con i suoi file e le sue sezioni? Non si può annullare.")) return;
+        await Run(() => Bands.DeletePieceAsync(piece!));
+        if (Error is null) Nav.NavigateTo($"bande/{BandId}/repertorio");
+    }
+
+    // ---------- File ----------
+
+    private async Task UploadFile(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file.Size > MaxPdf) { Error = "Il PDF supera i 25 MB."; return; }
+        uploading = true;
+        await Run(async () =>
+        {
+            using var ms = new MemoryStream();
+            await using (var s = file.OpenReadStream(MaxPdf)) await s.CopyToAsync(ms);
+            var bytes = ms.ToArray();
+            var saved = await Bands.UploadPieceFileAsync(piece!, file.Name, bytes);
+            files.Add(saved);
+            uploadedFile = (saved, bytes);
+        }, "File caricato.");
+        uploading = false;
+        // subito dopo il caricamento si apre il riconoscimento delle sezioni (i byte sono già in memoria)
+        if (uploadedFile is { } u)
+        {
+            uploadedFile = null;
+            Pending.Set(u.File.Id, u.Bytes);
+            Nav.NavigateTo($"bande/{BandId}/repertorio/{PieceId}/sezioni?rileva=true&file={u.File.Id}");
+        }
+    }
+
+    private (PieceFile File, byte[] Bytes)? uploadedFile;
+
+    private async Task OpenFile(PieceFile file)
+    {
+        try { await JS.InvokeVoidAsync("open", await Bands.GetPieceFileUrlAsync(file), "_blank"); }
+        catch (Exception ex) { Error = BandService.ErrorText(ex); }
+    }
+
+    private async Task DeleteFile(PieceFile file)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Eliminare il file {file.Name}?")) return;
+        await Run(async () =>
+        {
+            await Bands.DeletePieceFileAsync(file);
+            files.Remove(file);
+            foreach (var p in parts.Where(p => p.FileId == file.Id)) p.FileId = null;
+        }, "File eliminato.");
+    }
+
+    private static string FormatSize(long b) => b >= 1024 * 1024 ? $"{b / 1024.0 / 1024.0:0.#} MB" : $"{Math.Max(1, b / 1024)} KB";
+
+    // ---------- Sezioni ----------
+
+    private string? openMenu;
+    private string sectionFilter = "with";
+
+    private static bool HasPages(Group g) => g.File is not null && g.Pages.Count > 0;
+
+    /// <summary>Le schede da mostrare in base al filtro: strumenti con pagine, senza pagine, oppure tutti quelli della banda.</summary>
+    private List<Group> Cards
+    {
+        get
+        {
+            var all = Groups;
+            var withPages = all.Where(HasPages).ToList();
+            if (sectionFilter == "with") return withPages;
+            var havePages = withPages.Select(g => g.Instrument?.Id).ToHashSet();
+            var without = all.Where(g => !HasPages(g) && !havePages.Contains(g.Instrument?.Id)).ToList();
+            var listed = all.Select(g => g.Instrument?.Id).ToHashSet();
+            foreach (var i in instruments.Where(i => !listed.Contains(i.Id)))
+                without.Add(new Group("vuoto|" + i.Id, i, null, new List<PiecePart>(), new List<int>()));
+            var result = sectionFilter == "without" ? without : withPages.Concat(without).ToList();
+            return result.OrderBy(g => g.Instrument?.Name.Contains("diretto", StringComparison.OrdinalIgnoreCase) == true ? 0 : 1)
+                         .ThenBy(g => g.Instrument is { } i ? Families.Order(i.Family) : 99)
+                         .ThenBy(g => g.Instrument?.Name ?? "", Comparer<string>.Create(InstrumentSort.Compare))
+                         .ThenBy(g => g.File?.Name ?? "").ToList();
+        }
+    }
+
+    private string EmptyText => sectionFilter switch
+    {
+        "without" => "Tutti gli strumenti della banda hanno già le pagine assegnate.",
+        "all" => "Nessuno strumento definito per la banda.",
+        _ => "Nessuno strumento ha ancora pagine assegnate" + (canEdit && files.Count > 0 ? ": carica un PDF oppure apri «Modifica sezioni» per associarle." : "."),
+    };
+    private bool downloading;
+
+    /// <summary>Una scheda per ogni strumento e file, con i gruppi di pagine consecutive.</summary>
+    private sealed record Group(string Key, Instrument? Instrument, PieceFile? File, List<PiecePart> Rows, List<int> Pages)
+    {
+        public string Ranges
+        {
+            get
+            {
+                var runs = new List<string>();
+                for (var i = 0; i < Pages.Count;)
+                {
+                    var j = i;
+                    while (j + 1 < Pages.Count && Pages[j + 1] == Pages[j] + 1) j++;
+                    runs.Add(i == j ? Pages[i].ToString() : $"{Pages[i]}-{Pages[j]}");
+                    i = j + 1;
+                }
+                return string.Join(", ", runs);
+            }
+        }
+    }
+
+    private List<Group> Groups =>
+        parts.GroupBy(p => (p.InstrumentId, p.FileId))
+             .Select(g =>
+             {
+                 var pages = g.Where(p => p.PageFrom is not null)
+                              .SelectMany(p => Enumerable.Range(p.PageFrom!.Value, (p.PageTo ?? p.PageFrom.Value) - p.PageFrom.Value + 1))
+                              .Distinct().OrderBy(x => x).ToList();
+                 return new Group(g.Key.InstrumentId + "|" + g.Key.FileId, instruments.FirstOrDefault(i => i.Id == g.Key.InstrumentId),
+                                  files.FirstOrDefault(f => f.Id == g.Key.FileId), g.ToList(), pages);
+             })
+             .OrderBy(g => g.Instrument?.Name.Contains("diretto", StringComparison.OrdinalIgnoreCase) == true ? 0 : 1)
+             .ThenBy(g => g.Instrument is { } i ? Families.Order(i.Family) : 99)
+             .ThenBy(g => g.Instrument?.Name ?? "", Comparer<string>.Create(InstrumentSort.Compare))
+             .ThenBy(g => g.File?.Name ?? "")
+             .ToList();
+
+    /// <summary>File da aprire nell'editor: quello della scheda, altrimenti il primo che ha sezioni, altrimenti il primo.</summary>
+    private Guid? EditorFile(Group? g) =>
+        g?.File?.Id ?? parts.Where(p => p.FileId is not null).Select(p => p.FileId).FirstOrDefault() ?? files.FirstOrDefault()?.Id;
+
+    private async Task PickFile()
+    {
+        openMenu = null;
+        await JS.InvokeVoidAsync("eval", "document.getElementById('piece-file-input')?.click()");
+    }
+
+    private Task DeleteGroup(Group g)
+    {
+        openMenu = null;
+        return Run(async () =>
+        {
+            if (!await JS.InvokeAsync<bool>("confirm", $"Togliere {g.Instrument?.Name ?? "lo strumento"} da questo file? Il PDF resta caricato.")) return;
+            foreach (var p in g.Rows) { await Bands.DeletePiecePartAsync(p.Id); parts.Remove(p); }
+        });
+    }
+
+    private static string FileBase(PieceFile f) => Path.GetFileNameWithoutExtension(f.Name);
+
+    private async Task DownloadGroup(Group g)
+    {
+        openMenu = null;
+        if (g.File is null || g.Pages.Count == 0) return;
+        downloading = true;
+        await Run(async () =>
+        {
+            await using var src = await Pdf.OpenAsync(await Bands.GetPieceFileBytesAsync(g.File));
+            var bytes = await src.ExtractAsync(g.Pages, g.File!);
+            await Pdf.DownloadPdfAsync(PdfTools.SafeName($"{piece!.Title} - {g.Instrument?.Name}") + ".pdf", bytes);
+        });
+        downloading = false;
+    }
+
+    private async Task DownloadAll()
+    {
+        var todo = Groups.Where(g => g.File is not null && g.Pages.Count > 0).ToList();
+        if (todo.Count == 0) return;
+        downloading = true;
+        await Run(async () =>
+        {
+            await Pdf.ZipStartAsync();
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var byFile in todo.GroupBy(g => g.File!.Id))
+            {
+                await using var src = await Pdf.OpenAsync(await Bands.GetPieceFileBytesAsync(byFile.First().File!));
+                foreach (var g in byFile)
+                {
+                    var bytes = await src.ExtractAsync(g.Pages, g.File!);
+                    var name = PdfTools.SafeName($"{piece!.Title} - {g.Instrument?.Name}");
+                    if (used.Contains(name + ".pdf")) name = PdfTools.SafeName($"{name} ({FileBase(g.File!)})");
+                    var unique = name; var n = 2;
+                    while (!used.Add(unique + ".pdf")) unique = $"{name} {n++}";
+                    await Pdf.ZipAddAsync(unique + ".pdf", bytes);
+                }
+            }
+            await Pdf.ZipDownloadAsync(PdfTools.SafeName($"{piece!.Title} - parti") + ".zip");
+        });
+        downloading = false;
+    }
+}

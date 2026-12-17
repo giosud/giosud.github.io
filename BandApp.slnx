@@ -1,3 +1,5 @@
 <Solution>
   <Project Path="BandApp/BandApp.csproj" />
+  <Project Path="BandApp.PartDetection/BandApp.PartDetection.csproj" />
+  <Project Path="BandApp.PartDetection.Tests/BandApp.PartDetection.Tests.csproj" />
 </Solution>

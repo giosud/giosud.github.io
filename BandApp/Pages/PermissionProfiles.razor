@@ -17,12 +17,12 @@ else if (Band is null)
 }
 else if (!IsAdmin)
 {
-    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" />
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="@CanRead(Features.Repertoire)" />
     <p>Solo l'amministratore può gestire i permessi.</p>
 }
 else
 {
-    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" />
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="@CanRead(Features.Repertoire)" />
 
     <p class="text-muted">
         Ogni funzionalità ha due livelli: <strong>Lettura</strong> e <strong>Gestione</strong> (crea, modifica, elimina).

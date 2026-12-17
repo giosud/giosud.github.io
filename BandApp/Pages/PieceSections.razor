@@ -1,0 +1,457 @@
+@page "/bande/{BandId:guid}/repertorio/{PieceId:guid}/sezioni"
+@attribute [Authorize]
+@inherits BandPageBase
+@implements IAsyncDisposable
+@using BandApp.PartDetection
+@inject IJSRuntime JS
+@inject PendingPdf Pending
+
+<PageTitle>Sezioni - @(piece?.Title ?? "Brano") - BandApp</PageTitle>
+
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded)
+{
+    <p class="text-muted">Caricamento...</p>
+}
+else if (Band is null || !CanRead(Features.Repertoire) || piece is null)
+{
+    <p>Brano non disponibile. <a href="bande/@BandId/repertorio">Torna al repertorio</a>.</p>
+}
+else if (file is null)
+{
+    <p>Questo brano non ha ancora nessun file PDF. <a href="bande/@BandId/repertorio/@PieceId">Torna al brano</a>.</p>
+}
+else
+{
+    <div class="d-flex align-items-center gap-2 mb-3">
+        <a class="btn btn-outline-secondary btn-sm" href="bande/@BandId/repertorio/@PieceId" aria-label="Torna al brano" title="Torna al brano">←</a>
+        <h1 class="h5 mb-0 flex-grow-1 text-truncate">@piece.Title</h1>
+        @if (canEdit)
+        {
+            <button class="btn btn-outline-secondary btn-sm" @onclick="Cancel" disabled="@saving">Annulla</button>
+            <button class="btn btn-primary btn-sm" disabled="@(!CanSave)" @onclick="Save">@(saving ? "Salvataggio..." : "Salva")</button>
+        }
+    </div>
+
+    <div class="secz card">
+        <aside class="secz-left">
+            @if (files.Count > 1)
+            {
+                <select class="form-select form-select-sm mb-3" aria-label="File" value="@file.Id" @onchange="ChangeFile" disabled="@(running || saving)">
+                    @foreach (var f in files) { <option value="@f.Id">@f.Name</option> }
+                </select>
+            }
+            else
+            {
+                <div class="small text-muted text-break mb-3">@file.Name</div>
+            }
+
+            @if (running)
+            {
+                <div class="alert alert-info small" role="status">
+                    <div class="d-flex align-items-center gap-2 mb-1"><div class="spinner-border spinner-border-sm" aria-hidden="true"></div> <strong>Riconoscimento in corso</strong></div>
+                    <div>@progressText</div>
+                    @if (progressTotal > 0) { <div class="progress mt-2" style="height:.4rem"><div class="progress-bar" style="width:@(progressPage * 100 / progressTotal)%"></div></div> }
+                    @if (ocrStarted) { <div class="mt-2 text-muted">Pagine scansionate: la prima volta si scaricano alcuni componenti (circa 15 MB).</div> }
+                    <button class="btn btn-sm btn-outline-secondary mt-2" @onclick="StopDetection">Interrompi</button>
+                </div>
+            }
+
+            <div class="text-uppercase small fw-semibold mb-2">Pagina @current</div>
+            @if (canEdit)
+            {
+                <select class="form-select form-select-sm mb-2" aria-label="Aggiungi strumento alla pagina" value="@addInstrument" @onchange="AddToPage" disabled="@running">
+                    <option value="">Seleziona strumento</option>
+                    @foreach (var (family, items) in InstrumentSort.ByFamily(FreeForPage, i => i.Family, i => i.Name))
+                    {
+                        <optgroup label="@Families.Label(family)">
+                            @foreach (var i in items) { <option value="@i.Id">@i.Name</option> }
+                        </optgroup>
+                    }
+                </select>
+            }
+            @if (OnPage(current).Count == 0) { <p class="small text-muted">Nessuno strumento associato a questa pagina.</p> }
+            <ul class="list-unstyled mb-3">
+                @foreach (var i in OnPage(current))
+                {
+                    <li class="d-flex align-items-center gap-2 py-1" @key="i.Id">
+                        <InstrumentIcon Icon="@i.Icon" Size="24" />
+                        <span class="flex-grow-1">@i.Name</span>
+                        @if (canEdit && !running) { <button class="btn btn-sm cestino" title="Togli dalla pagina" aria-label="Togli @i.Name dalla pagina @current" @onclick="() => RemoveFromPage(i.Id)">✕</button> }
+                    </li>
+                }
+            </ul>
+
+            @if (canEdit && !running)
+            {
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="CopyToNext" disabled="@(current >= pageCount || OnPage(current).Count == 0)" title="Associa alla pagina successiva gli stessi strumenti">Copia sulla successiva</button>
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="ClearPage" disabled="@(OnPage(current).Count == 0)">Svuota pagina</button>
+                </div>
+                <button class="btn btn-sm btn-outline-primary w-100" @onclick="Redetect">Riconosci di nuovo le sezioni</button>
+            }
+        </aside>
+
+        <section class="secz-center">
+            <div class="secz-toolbar">
+                <div class="btn-group btn-group-sm" role="group" aria-label="Vista miniature">
+                    <button class="btn btn-outline-secondary @(!grid ? "active" : "")" title="Elenco" aria-label="Miniature in elenco" @onclick="() => grid = false">☰</button>
+                    <button class="btn btn-outline-secondary @(grid ? "active" : "")" title="Griglia" aria-label="Miniature in griglia" @onclick="() => grid = true">▦</button>
+                </div>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Zoom">
+                    <button class="btn btn-outline-secondary" title="Ingrandisci" aria-label="Ingrandisci" @onclick="() => Zoom(0.25)">＋</button>
+                    <button class="btn btn-outline-secondary" title="Riduci" aria-label="Riduci" @onclick="() => Zoom(-0.25)">－</button>
+                </div>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Ruota">
+                    <button class="btn btn-outline-secondary" title="Ruota questa pagina a sinistra" aria-label="Ruota la pagina a sinistra" @onclick="() => Rotate(-90)">↺</button>
+                    <button class="btn btn-outline-secondary" title="Ruota questa pagina a destra" aria-label="Ruota la pagina a destra" @onclick="() => Rotate(90)">↻</button>
+                </div>
+                <div class="ms-auto d-flex align-items-center gap-1">
+                    <button class="btn btn-sm btn-outline-secondary" aria-label="Prima pagina" @onclick="() => Go(1)" disabled="@(current <= 1)">⏮</button>
+                    <button class="btn btn-sm btn-outline-secondary" aria-label="Pagina precedente" @onclick="() => Go(current - 1)" disabled="@(current <= 1)">◀</button>
+                    <input type="number" min="1" max="@pageCount" class="form-control form-control-sm secz-page" aria-label="Numero di pagina" value="@current" @onchange="e => Go(int.TryParse(e.Value?.ToString(), out var n) ? n : current)" />
+                    <span class="small text-muted text-nowrap">/ @pageCount</span>
+                    <button class="btn btn-sm btn-outline-secondary" aria-label="Pagina successiva" @onclick="() => Go(current + 1)" disabled="@(current >= pageCount)">▶</button>
+                    <button class="btn btn-sm btn-outline-secondary" aria-label="Ultima pagina" @onclick="() => Go(pageCount)" disabled="@(current >= pageCount)">⏭</button>
+                </div>
+            </div>
+            <div class="secz-view">
+                @if (mainUrl is not null) { <img src="@mainUrl" alt="Pagina @current" class="secz-img" style="width:@((int)(zoom * 100))%" /> }
+                else { <div class="text-muted p-4">Preparazione della pagina...</div> }
+            </div>
+        </section>
+
+        <aside class="secz-right @(grid ? "secz-grid" : "")">
+            @for (var p = 1; p <= pageCount; p++)
+            {
+                var pn = p;
+                var on = OnPage(pn);
+                <button type="button" class="secz-thumb @(pn == current ? "active" : "")" @key="pn" @onclick="() => Go(pn)" aria-label="Pagina @pn">
+                    <span class="secz-thumb-img">
+                        @if (thumbs.TryGetValue(pn, out var t)) { <img src="@t" alt="" /> }
+                        else { <span class="text-muted small">…</span> }
+                        @if (on.Count > 0)
+                        {
+                            <span class="secz-badges">
+                                @foreach (var i in on.Take(3)) { <InstrumentIcon Icon="@i.Icon" Size="14" /> }
+                                @if (on.Count > 3) { <span class="secz-more">+@(on.Count - 3)</span> }
+                            </span>
+                        }
+                    </span>
+                    <span class="small">Pag. @pn</span>
+                </button>
+            }
+        </aside>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid PieceId { get; set; }
+    [SupplyParameterFromQuery(Name = "rileva")] public bool? Detect { get; set; }
+    [SupplyParameterFromQuery(Name = "file")] public Guid? FileId { get; set; }
+
+    private const double ThumbScale = 0.3;
+
+    private bool canEdit, saving, running, ocrStarted, grid, forceDirty;
+    private Piece? piece;
+    private PieceFile? file;
+    private List<PieceFile> files = new();
+    private List<PiecePart> parts = new();
+    private List<Instrument> instruments = new();
+    private Dictionary<int, HashSet<Guid>> assign = new();
+    private Dictionary<int, int> rot = new();
+    private Dictionary<int, string> thumbs = new();
+    private byte[]? bytes;
+    private BrowserOcrEngine? engine;
+    private CancellationTokenSource? cts;
+    private int pageCount, current = 1;
+    private double zoom = 1.0;
+    private string? mainUrl;
+    private string addInstrument = "";
+    private string origKey = "";
+    private string progressText = "";
+    private int progressPage, progressTotal;
+    private int renderToken;
+    private bool disposed, started;
+
+    private bool Dirty => forceDirty || AssignKey() + "|" + RotKey() != origKey;
+    private bool CanSave => canEdit && !running && !saving && Dirty;
+
+    protected override async Task LoadAsync()
+    {
+        if (started) return;
+        started = true;
+        canEdit = CanManage(Features.Repertoire);
+        if (!CanRead(Features.Repertoire)) return;
+        instruments = await Bands.GetInstrumentsAsync(BandId);
+        piece = await Bands.GetPieceAsync(PieceId);
+        if (piece is null || piece.BandId != BandId) { piece = null; return; }
+        files = await Bands.GetPieceFilesAsync(PieceId);
+        parts = await Bands.GetPiecePartsAsync(PieceId);
+        file = files.FirstOrDefault(f => f.Id == FileId) ?? files.FirstOrDefault();
+        if (file is null) return;
+        await OpenFileAsync(Detect == true && canEdit);
+    }
+
+    // ---------- apertura del file ----------
+
+    private async Task OpenFileAsync(bool detect)
+    {
+        await CloseEngineAsync();
+        bytes = Pending.Take(file!.Id) ?? await Bands.GetPieceFileBytesAsync(file);
+        engine = new BrowserOcrEngine(JS, bytes);
+        pageCount = await engine.OpenAsync();
+        current = 1; forceDirty = false;
+        thumbs.Clear();
+        rot = file.PageRotations.Where(r => int.TryParse(r.Key, out _) && r.Value % 360 != 0).ToDictionary(r => int.Parse(r.Key), r => ((r.Value % 360) + 360) % 360);
+        assign = new Dictionary<int, HashSet<Guid>>();
+        foreach (var p in parts.Where(p => p.FileId == file.Id && p.PageFrom is not null))
+            for (var pg = p.PageFrom!.Value; pg <= (p.PageTo ?? p.PageFrom.Value) && pg <= pageCount; pg++) Put(pg, p.InstrumentId);
+        origKey = AssignKey() + "|" + RotKey();
+        Loaded = true;
+        StateHasChanged();
+        await ShowAsync();
+        if (detect)
+        {
+            // il riconoscimento parte solo subito dopo il caricamento: l'indirizzo perde "rileva", così ricaricare o tornare indietro non lo rilancia
+            Nav.NavigateTo($"bande/{BandId}/repertorio/{PieceId}/sezioni?file={file.Id}", replace: true);
+            await RunDetectionAsync();
+        }
+        else _ = RenderThumbsAsync();
+    }
+
+    private async Task ChangeFile(ChangeEventArgs e)
+    {
+        if (Dirty && !await JS.InvokeAsync<bool>("confirm", "Ci sono modifiche non salvate: cambiando file andranno perse. Continuare?")) return;
+        if (files.FirstOrDefault(f => f.Id.ToString() == e.Value?.ToString()) is { } f) { file = f; await OpenFileAsync(false); }
+    }
+
+    // ---------- riconoscimento ----------
+
+    private async Task Redetect()
+    {
+        if (Dirty && !await JS.InvokeAsync<bool>("confirm", "Il nuovo riconoscimento sostituirà le associazioni attuali. Continuare?")) return;
+        await RunDetectionAsync();
+    }
+
+    private async Task RunDetectionAsync()
+    {
+        if (engine is null || bytes is null) return;
+        running = true; ocrStarted = false; progressText = "Lettura delle pagine..."; progressPage = 0; progressTotal = pageCount;
+        cts = new CancellationTokenSource();
+        StateHasChanged();
+        try
+        {
+            var refs = instruments.Select(i => new InstrumentRef(i.Id, i.Name, i.Aliases)).ToList();
+            var progress = new Progress<DetectionProgress>(p =>
+            {
+                progressPage = p.Page; progressTotal = p.PageCount; progressText = $"{p.Stage}: pagina {p.Page} di {p.PageCount}";
+                if (p.Stage.Contains("OCR") || p.Stage.Contains("etichette")) ocrStarted = true;
+                StateHasChanged();
+            });
+            var result = await PartDetector.DetectAsync(bytes, refs, engine, new DetectionOptions(), progress, cts.Token, () => engine.OpenTextProviderAsync(cts.Token));
+            ApplyResult(result);
+        }
+        catch (OperationCanceledException) { }
+        catch (PartDetectionException ex) { Error = ex.Message; }
+        catch (Exception ex) { Error = "Non sono riuscito ad analizzare il PDF: " + ex.Message; }
+        running = false;
+        StateHasChanged();
+        await ShowAsync();
+        _ = RenderThumbsAsync();
+    }
+
+    private void ApplyResult(DetectionResult r)
+    {
+        assign = new Dictionary<int, HashSet<Guid>>();
+        foreach (var part in r.Parts)
+            if (instruments.Any(i => i.Id == part.Instrument.Id))
+                for (var pg = part.FromPage; pg <= part.ToPage && pg <= pageCount; pg++) Put(pg, part.Instrument.Id);
+        foreach (var d in r.Pages) if (d.Source == TextSource.Ocr) { if (d.RotationDegrees % 360 != 0) rot[d.Page] = ((d.RotationDegrees % 360) + 360) % 360; else rot.Remove(d.Page); }
+        forceDirty = true;
+        thumbs.Clear();
+    }
+
+    private void StopDetection() => cts?.Cancel();
+
+    // ---------- associazioni ----------
+
+    private void Put(int page, Guid instrument)
+    {
+        if (!assign.TryGetValue(page, out var set)) assign[page] = set = new HashSet<Guid>();
+        set.Add(instrument);
+    }
+
+    private List<Instrument> OnPage(int page) =>
+        assign.TryGetValue(page, out var set)
+            ? instruments.Where(i => set.Contains(i.Id)).OrderBy(i => Families.Order(i.Family)).ThenBy(i => i.Name, Comparer<string>.Create(InstrumentSort.Compare)).ToList()
+            : new List<Instrument>();
+
+    private IEnumerable<Instrument> FreeForPage => instruments.Where(i => !(assign.TryGetValue(current, out var s) && s.Contains(i.Id)));
+
+    private void AddToPage(ChangeEventArgs e)
+    {
+        addInstrument = "";
+        if (Guid.TryParse(e.Value?.ToString(), out var id)) Put(current, id);
+    }
+
+    private void RemoveFromPage(Guid id)
+    {
+        if (assign.TryGetValue(current, out var set)) { set.Remove(id); if (set.Count == 0) assign.Remove(current); }
+    }
+
+    private void ClearPage() => assign.Remove(current);
+
+    private void CopyToNext()
+    {
+        if (current >= pageCount || !assign.TryGetValue(current, out var set)) return;
+        foreach (var id in set) Put(current + 1, id);
+    }
+
+    private string AssignKey() =>
+        string.Join(";", assign.OrderBy(a => a.Key).Where(a => a.Value.Count > 0)
+            .Select(a => a.Key + ":" + string.Join(",", a.Value.Select(g => g.ToString("N")).OrderBy(x => x, StringComparer.Ordinal))));
+
+    /// <summary>Per ogni strumento, i gruppi di pagine consecutive.</summary>
+    private List<(Guid Instrument, int From, int To)> ToRuns()
+    {
+        var runs = new List<(Guid, int, int)>();
+        foreach (var inst in assign.SelectMany(a => a.Value).Distinct())
+        {
+            var pages = assign.Where(a => a.Value.Contains(inst)).Select(a => a.Key).OrderBy(x => x).ToList();
+            var start = pages[0]; var prev = start;
+            foreach (var p in pages.Skip(1))
+            {
+                if (p != prev + 1) { runs.Add((inst, start, prev)); start = p; }
+                prev = p;
+            }
+            runs.Add((inst, start, prev));
+        }
+        return runs;
+    }
+
+    // ---------- salvataggio ----------
+
+    private async Task Save()
+    {
+        saving = true;
+        var ok = false;
+        await Run(async () =>
+        {
+            var wanted = ToRuns();
+            var wantedInstruments = wanted.Select(w => w.Instrument).ToHashSet();
+            var mine = parts.Where(p => p.FileId == file!.Id).ToList();
+            // sezioni dello stesso strumento senza file o senza pagine (inserite a mano): ora sono sostituite dalle pagine
+            var vague = parts.Where(p => wantedInstruments.Contains(p.InstrumentId) && (p.FileId is null || p.PageFrom is null)).ToList();
+
+            foreach (var p in mine.Concat(vague).Distinct().ToList())
+            {
+                var keep = p.FileId == file!.Id && p.PageFrom is { } a && p.PageTo is { } b && wanted.Contains((p.InstrumentId, a, b));
+                if (keep) continue;
+                await Bands.DeletePiecePartAsync(p.Id);
+                parts.Remove(p);
+            }
+            foreach (var w in wanted)
+            {
+                if (parts.Any(p => p.FileId == file!.Id && p.InstrumentId == w.Instrument && p.PageFrom == w.From && p.PageTo == w.To)) continue;
+                parts.Add(await Bands.AddPiecePartAsync(new PiecePart { PieceId = PieceId, InstrumentId = w.Instrument, FileId = file!.Id, PageFrom = w.From, PageTo = w.To }));
+            }
+            var wantedRot = rot.Where(r => r.Value % 360 != 0).ToDictionary(r => r.Key.ToString(), r => r.Value);
+            if (!file!.PageRotations.OrderBy(r => r.Key).SequenceEqual(wantedRot.OrderBy(r => r.Key)))
+            {
+                file.PageRotations = wantedRot;
+                await Bands.UpdatePieceFileAsync(file);
+            }
+            origKey = AssignKey() + "|" + RotKey(); forceDirty = false;
+            ok = true;
+        }, "Sezioni salvate.");
+        saving = false;
+        if (ok) Nav.NavigateTo($"bande/{BandId}/repertorio/{PieceId}");
+    }
+
+    private async Task Cancel()
+    {
+        if (Dirty && !await JS.InvokeAsync<bool>("confirm", "Le modifiche non salvate andranno perse. Uscire?")) return;
+        Nav.NavigateTo($"bande/{BandId}/repertorio/{PieceId}");
+    }
+
+    // ---------- anteprima ----------
+
+    private int TotalRotation(int page) => rot.GetValueOrDefault(page);
+
+    private string RotKey() => string.Join(",", rot.Where(r => r.Value % 360 != 0).OrderBy(r => r.Key).Select(r => r.Key + ":" + r.Value));
+
+    private async Task Go(int page)
+    {
+        page = Math.Clamp(page, 1, Math.Max(1, pageCount));
+        if (page == current && mainUrl is not null) return;
+        current = page; addInstrument = "";
+        await ShowAsync();
+    }
+
+    private Task Zoom(double d) { zoom = Math.Clamp(zoom + d, 0.5, 3.0); return Task.CompletedTask; }
+
+    private async Task Rotate(int deg)
+    {
+        var d = ((rot.GetValueOrDefault(current) + deg) % 360 + 360) % 360;
+        if (d == 0) rot.Remove(current); else rot[current] = d;
+        var page = current;
+        if (thumbs.Remove(page, out var old) && engine is not null) await engine.RevokeAsync(old);
+        await ShowAsync();
+        if (engine is not null && !running)
+        {
+            try { thumbs[page] = await engine.RenderPageAsync(page, ThumbScale, TotalRotation(page)); } catch { /* miniatura mancante */ }
+            StateHasChanged();
+        }
+    }
+
+    private async Task ShowAsync()
+    {
+        if (engine is null || pageCount == 0) return;
+        var token = ++renderToken;
+        var page = current;
+        string url;
+        try { url = await engine.RenderPageAsync(page, 1.6, TotalRotation(page)); }
+        catch (Exception ex) { Error = "Non riesco a disegnare la pagina: " + ex.Message; return; }
+        if (disposed || token != renderToken) { await engine.RevokeAsync(url); return; }
+        var old = mainUrl;
+        mainUrl = url;
+        if (old is not null) await engine.RevokeAsync(old);
+        StateHasChanged();
+    }
+
+    private async Task RenderThumbsAsync()
+    {
+        var eng = engine;
+        var fileId = file?.Id;
+        if (eng is null) return;
+        for (var p = 1; p <= pageCount; p++)
+        {
+            if (disposed || engine != eng || file?.Id != fileId) return;
+            if (thumbs.ContainsKey(p) || running) { if (running) return; continue; }
+            try { thumbs[p] = await eng.RenderPageAsync(p, ThumbScale, rot.GetValueOrDefault(p)); }
+            catch { /* miniatura mancante: non blocca */ }
+            if (p % 3 == 0) { StateHasChanged(); await Task.Yield(); }
+        }
+        StateHasChanged();
+    }
+
+    private async Task CloseEngineAsync()
+    {
+        cts?.Cancel();
+        if (engine is not null)
+        {
+            if (mainUrl is not null) await engine.RevokeAsync(mainUrl);
+            foreach (var t in thumbs.Values) await engine.RevokeAsync(t);
+            await engine.DisposeAsync();
+        }
+        engine = null; mainUrl = null; thumbs = new Dictionary<int, string>();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        await CloseEngineAsync();
+    }
+}

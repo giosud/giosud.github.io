@@ -8,12 +8,16 @@
     }
 </div>
 <ul class="nav nav-tabs mb-3 flex-nowrap" style="overflow-x: auto; overflow-y: hidden">
-    <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}")" Match="NavLinkMatch.All">Scheda</NavLink></li>
+    <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}")" Match="NavLinkMatch.All">Informazioni</NavLink></li>
     @if (CanReadMembers)
     {
         <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}/membri")">Membri</NavLink></li>
     }
     <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}/strumenti")">Strumenti</NavLink></li>
+    @if (CanReadRepertoire)
+    {
+        <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}/repertorio")">Repertorio</NavLink></li>
+    }
     @if (Role == Roles.Admin)
     {
         <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}/permessi")">Permessi</NavLink></li>
@@ -24,4 +28,5 @@
     [Parameter, EditorRequired] public Band Band { get; set; } = default!;
     [Parameter] public string? Role { get; set; }
     [Parameter] public bool CanReadMembers { get; set; }
+    [Parameter] public bool CanReadRepertoire { get; set; }
 }

@@ -1,0 +1,211 @@
+@page "/bande/{BandId:guid}/repertorio"
+@attribute [Authorize]
+@inherits BandPageBase
+@inject PendingPdf Pending
+@using System.Globalization
+
+<PageTitle>Repertorio - BandApp</PageTitle>
+
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded)
+{
+    <p class="text-muted">Caricamento...</p>
+}
+else if (Band is null)
+{
+    <p>Banda non trovata.</p>
+}
+else if (!CanRead(Features.Repertoire))
+{
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="false" />
+    <p>Non hai il permesso di vedere il repertorio.</p>
+}
+else
+{
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="true" />
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h4 mb-0">Repertorio</h2>
+        @if (canEdit)
+        {
+            <button class="btn btn-primary" @onclick="() => addOpen = true">Aggiungi brano</button>
+        }
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-8 order-2 order-lg-1">
+            <div class="card">
+                <div class="card-header d-flex flex-wrap gap-2 align-items-center justify-content-between">
+                    <strong class="small text-uppercase">@Shown.Count @(Shown.Count == 1 ? "brano" : "brani")@(Shown.Count != pieces.Count ? $" su {pieces.Count}" : "")</strong>
+                    <div class="d-flex gap-2">
+                        <select class="form-select form-select-sm" @bind="sortBy" aria-label="Ordina per">
+                            <option value="date">Data</option>
+                            <option value="title">Titolo</option>
+                            <option value="composer">Compositore</option>
+                        </select>
+                        <select class="form-select form-select-sm" @bind="desc" aria-label="Direzione">
+                            <option value="@false">Crescente</option>
+                            <option value="@true">Decrescente</option>
+                        </select>
+                    </div>
+                </div>
+                @if (Shown.Count == 0)
+                {
+                    <div class="card-body text-muted">
+                        @(pieces.Count == 0 ? "Ancora nessun brano." + (canEdit ? " Aggiungine uno con il pulsante in alto." : "") : "Nessun brano corrisponde alla ricerca.")
+                    </div>
+                }
+                else
+                {
+                    <div class="list-group list-group-flush">
+                        @foreach (var p in Shown)
+                        {
+                            <a class="list-group-item list-group-item-action d-flex align-items-center gap-3 py-3" href="bande/@BandId/repertorio/@p.Id">
+                                <div class="flex-grow-1 min-w-0">
+                                    <div>
+                                        <span class="fw-semibold">@p.Title</span>
+                                        @if (!string.IsNullOrWhiteSpace(p.Composer)) { <span class="text-muted small ms-1">@p.Composer</span> }
+                                    </div>
+                                    <div class="text-muted small">Creato il @p.CreatedAt.ToLocalTime().ToString("d MMM yyyy", It)</div>
+                                    @if (p.Tags.Count > 0)
+                                    {
+                                        <div class="mt-1">@foreach (var t in p.Tags) { <span class="badge text-bg-secondary me-1">#@t</span> }</div>
+                                    }
+                                </div>
+                                @if (p.GetThumbnail() is { } th)
+                                {
+                                    <img class="brano-thumb" src="@th" alt="" loading="lazy" />
+                                }
+                                <span class="text-muted" aria-hidden="true">›</span>
+                            </a>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="col-lg-4 order-1 order-lg-2">
+            <div class="card">
+                <div class="card-body">
+                    <h3 class="h6">Cerca brano</h3>
+                    <input class="form-control mb-2" placeholder="Cerca per titolo, compositore o tag" aria-label="Cerca brano"
+                           @bind="search" @bind:event="oninput" />
+                    <div class="tag-list">
+                        @if (AllTags.Count == 0)
+                        {
+                            <div class="text-muted small text-center">Ancora nessuna etichetta</div>
+                        }
+                        else
+                        {
+                            @foreach (var (tag, n) in AllTags)
+                            {
+                                <button class="btn btn-sm me-1 mb-1 @(activeTag == tag ? "btn-primary" : "btn-outline-secondary")" @onclick="() => ToggleTag(tag)">#@tag <span class="opacity-75">@n</span></button>
+                            }
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (addOpen)
+    {
+        <div class="modal-backdrop fade show"></div>
+        <div class="modal d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="add-title">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2 class="modal-title h5" id="add-title">Come vuoi aggiungere il brano?</h2>
+                        <button type="button" class="btn-close" aria-label="Chiudi" @onclick="() => addOpen = false" disabled="@busy"></button>
+                    </div>
+                    <div class="list-group list-group-flush">
+                        <label class="list-group-item list-group-item-action d-flex align-items-center gap-3 py-3" style="cursor: pointer">
+                            <span class="fs-3" aria-hidden="true">📄</span>
+                            <span>
+                                <span class="d-block fw-semibold">Un PDF con tutte le sezioni</span>
+                                <span class="d-block small text-muted">Tutte le sezioni in un solo PDF (massimo 25 MB).</span>
+                            </span>
+                            <InputFile class="d-none" accept="application/pdf" OnChange="AddFromPdf" disabled="@busy" />
+                        </label>
+                        <a class="list-group-item list-group-item-action d-flex align-items-center gap-3 py-3" href="bande/@BandId/repertorio/nuovo">
+                            <span class="fs-3" aria-hidden="true">→</span>
+                            <span>
+                                <span class="d-block fw-semibold">Continua senza caricare file</span>
+                                <span class="d-block small text-muted">Aggiungi i file più tardi.</span>
+                            </span>
+                        </a>
+                    </div>
+                    @if (busy) { <div class="p-3 text-muted small">Caricamento del PDF...</div> }
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private static readonly CultureInfo It = new("it-IT");
+    private const long MaxPdf = 25 * 1024 * 1024;
+
+    private List<Piece> pieces = new();
+    private bool canEdit, addOpen, busy, desc = true;
+    private string search = "", sortBy = "date";
+    private string? activeTag;
+
+    protected override async Task LoadAsync()
+    {
+        canEdit = CanManage(Features.Repertoire);
+        if (CanRead(Features.Repertoire)) pieces = await Bands.GetPiecesAsync(BandId);
+    }
+
+    private List<(string Tag, int N)> AllTags =>
+        pieces.SelectMany(p => p.Tags).GroupBy(t => t, StringComparer.OrdinalIgnoreCase)
+              .Select(g => (g.Key, g.Count())).OrderBy(x => x.Key, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    private List<Piece> Shown
+    {
+        get
+        {
+            var q = search.Trim().TrimStart('#');
+            var list = pieces.Where(p =>
+                (activeTag is null || p.Tags.Any(t => string.Equals(t, activeTag, StringComparison.OrdinalIgnoreCase)))
+                && (q.Length == 0
+                    || p.Title.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || (p.Composer ?? "").Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || p.Tags.Any(t => t.Contains(q, StringComparison.OrdinalIgnoreCase))));
+            var cmp = StringComparer.Create(It, true);
+            IOrderedEnumerable<Piece> o = sortBy switch
+            {
+                "title" => desc ? list.OrderByDescending(p => p.Title, cmp) : list.OrderBy(p => p.Title, cmp),
+                "composer" => desc ? list.OrderByDescending(p => p.Composer ?? "", cmp) : list.OrderBy(p => p.Composer ?? "", cmp),
+                _ => desc ? list.OrderByDescending(p => p.CreatedAt) : list.OrderBy(p => p.CreatedAt),
+            };
+            return o.ThenBy(p => p.Title, cmp).ToList();
+        }
+    }
+
+    private void ToggleTag(string tag) => activeTag = string.Equals(activeTag, tag, StringComparison.OrdinalIgnoreCase) ? null : tag;
+
+    private async Task AddFromPdf(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file.Size > MaxPdf) { Error = "Il PDF supera i 25 MB."; addOpen = false; return; }
+        busy = true;
+        Guid? id = null, fileId = null;
+        await Run(async () =>
+        {
+            using var ms = new MemoryStream();
+            await using (var s = file.OpenReadStream(MaxPdf)) await s.CopyToAsync(ms);
+            var title = Path.GetFileNameWithoutExtension(file.Name).Trim();
+            var piece = await Bands.AddPieceAsync(new Piece { BandId = BandId, Title = title.Length > 0 ? title : "Nuovo brano" });
+            var bytes = ms.ToArray();
+            var saved = await Bands.UploadPieceFileAsync(piece, file.Name, bytes);
+            Pending.Set(saved.Id, bytes);
+            id = piece.Id; fileId = saved.Id;
+        });
+        busy = false;
+        addOpen = false;
+        // si passa subito al riconoscimento delle sezioni, con il PDF già in memoria
+        if (id is { } g) Nav.NavigateTo($"bande/{BandId}/repertorio/{g}/sezioni?rileva=true&file={fileId}");
+    }
+}

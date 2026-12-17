@@ -27,6 +27,8 @@ builder.Services.AddSingleton<SupabaseAuthStateProvider>();
 builder.Services.AddSingleton<AuthenticationStateProvider>(sp => sp.GetRequiredService<SupabaseAuthStateProvider>());
 builder.Services.AddScoped<BandService>();
 builder.Services.AddSingleton<PendingInvite>();
+builder.Services.AddSingleton<PendingPdf>();
+builder.Services.AddScoped<PdfTools>();
 
 var host = builder.Build();
 
