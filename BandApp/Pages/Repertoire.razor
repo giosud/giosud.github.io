@@ -18,12 +18,12 @@ else if (Band is null)
 }
 else if (!CanRead(Features.Repertoire))
 {
-    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="false" />
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="false" CanReadInstruments="@CanRead(Features.Instruments)" />
     <p>Non hai il permesso di vedere il repertorio.</p>
 }
 else
 {
-    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="true" />
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="true" CanReadInstruments="@CanRead(Features.Instruments)" />
 
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h2 class="h4 mb-0">Repertorio</h2>

@@ -25,15 +25,33 @@ else
         </div>
         <button class="btn btn-primary" type="submit">Salva</button>
     </form>
+
+    <h2 class="h5 mt-4 mb-3">I miei strumenti</h2>
+    @if (bandList is null)
+    {
+        <p class="text-muted">Caricamento...</p>
+    }
+    else if (bandList.Count == 0)
+    {
+        <p class="text-muted">Non fai ancora parte di nessuna banda.</p>
+    }
+    else
+    {
+        @foreach (var b in bandList)
+        {
+            <MyBandInstruments Band="b" @key="b.Id" />
+        }
+    }
 }
 
 @code {
     private Profile? profile;
+    private List<MyBand>? bandList;
     private string? error, info;
 
     protected override async Task OnInitializedAsync()
     {
-        try { profile = await Bands.GetMyProfileAsync(); }
+        try { profile = await Bands.GetMyProfileAsync(); bandList = await Bands.GetMyBandsAsync(); }
         catch (Exception ex) { error = BandService.ErrorText(ex); }
     }
 

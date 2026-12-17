@@ -17,7 +17,7 @@ else if (Band is null)
 }
 else
 {
-    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="@CanRead(Features.Repertoire)" />
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="@CanRead(Features.Repertoire)" CanReadInstruments="@CanRead(Features.Instruments)" />
 
     @if (!CanRead(Features.Members))
     {

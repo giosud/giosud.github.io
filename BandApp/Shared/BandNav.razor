@@ -13,7 +13,10 @@
     {
         <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}/membri")">Membri</NavLink></li>
     }
-    <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}/strumenti")">Strumenti</NavLink></li>
+    @if (CanReadInstruments)
+    {
+        <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}/strumenti")">Strumenti</NavLink></li>
+    }
     @if (CanReadRepertoire)
     {
         <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}/repertorio")">Repertorio</NavLink></li>
@@ -29,4 +32,5 @@
     [Parameter] public string? Role { get; set; }
     [Parameter] public bool CanReadMembers { get; set; }
     [Parameter] public bool CanReadRepertoire { get; set; }
+    [Parameter] public bool CanReadInstruments { get; set; } = true;
 }

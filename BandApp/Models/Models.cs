@@ -343,18 +343,18 @@ public static class Features
 {
     public const string Band = "band";
     public const string Members = "members";
+    public const string Instruments = "instruments";
     public const string Events = "events";
     public const string Attendance = "attendance";
     public const string Board = "board";
     public const string Repertoire = "repertoire";
 
+    /// <summary>Funzionalità già presenti nell'app (eventi, presenze e bacheca compariranno quando saranno disponibili).</summary>
     public static readonly (string Key, string Label)[] All =
     {
-        (Band, "Scheda banda"),
+        (Band, "Informazioni"),
         (Members, "Membri"),
-        (Events, "Eventi"),
-        (Attendance, "Presenze"),
-        (Board, "Bacheca"),
+        (Instruments, "Strumenti"),
         (Repertoire, "Repertorio"),
     };
 

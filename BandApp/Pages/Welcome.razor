@@ -19,9 +19,9 @@ else
     <div style="max-width: 560px">
         <h1 class="h3">Benvenuto in @Band.Name!</h1>
 
-        @if (Band.LockMemberInstruments && !IsAdmin)
+        @if (Band.LockMemberInstruments && !IsAdmin && selected.Count > 0)
         {
-            <p>In questa banda gli strumenti dei membri li imposta l'amministratore.</p>
+            <p>Hai già scelto i tuoi strumenti. In questa banda ora li può cambiare solo l'amministratore.</p>
             <a class="btn btn-primary" href="bande/@BandId">Vai alla banda</a>
         }
         else

@@ -1,0 +1,91 @@
+@* I miei strumenti in una banda: li vedo sempre, li modifico solo se la banda non riserva l'impostazione all'amministratore *@
+@inject BandService Bands
+
+<div class="card mb-3" style="max-width: 720px">
+    <div class="card-body">
+        <h3 class="h6 d-flex align-items-center gap-2 mb-2">
+            <BandLogo Url="@Band.LogoUrl" Name="@Band.Name" Size="28" />
+            <span class="flex-grow-1">@Band.Name</span>
+            <span class="badge @Pages.Home.RoleBadge(Band.Role)">@Roles.Label(Band.Role)</span>
+        </h3>
+
+        @if (error is not null) { <div class="alert alert-danger py-2 small">@error</div> }
+        @if (info is not null) { <div class="alert alert-success py-2 small">@info</div> }
+
+        @if (!loaded)
+        {
+            <p class="text-muted small mb-0">Caricamento...</p>
+        }
+        else if (Editable)
+        {
+            <p class="small text-muted">Spunta gli strumenti che suoni e scegli quello principale.</p>
+            <InstrumentPicker Instruments="instruments" Selected="selected" @bind-Primary="primary" GroupName="@("primary-" + Band.Id)" />
+            <button class="btn btn-primary btn-sm" disabled="@saving" @onclick="Save">@(saving ? "Salvataggio..." : "Salva gli strumenti")</button>
+        }
+        else
+        {
+            @if (list.Count == 0) { <p class="mb-2 text-muted">Non hai ancora nessuno strumento.</p> }
+            <ul class="list-unstyled mb-2">
+                @foreach (var (ins, part, isPrimary) in list)
+                {
+                    <li class="d-flex align-items-center gap-2 py-1">
+                        <InstrumentIcon Icon="@ins.Icon" Size="28" />
+                        <span>@ins.Name@(part is { } n ? " " + n : "")</span>
+                        @if (isPrimary) { <span class="badge text-bg-primary">Principale</span> }
+                    </li>
+                }
+            </ul>
+            <p class="small text-muted mb-0">In questa banda gli strumenti li imposta l'amministratore.</p>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public MyBand Band { get; set; } = default!;
+
+    private List<Instrument> instruments = new();
+    private List<(Instrument Instrument, int? Part, bool IsPrimary)> list = new();
+    private Dictionary<Guid, int?> selected = new();
+    private Guid? primary;
+    private bool loaded, saving, locked;
+    private string? error, info;
+
+    private bool Editable => Band.Role == Roles.Admin || !locked;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            locked = (await Bands.GetBandAsync(Band.Id))?.LockMemberInstruments ?? false;
+            instruments = await Bands.GetInstrumentsAsync(Band.Id);
+            await LoadMine();
+        }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+        loaded = true;
+    }
+
+    private async Task LoadMine()
+    {
+        var mine = await Bands.GetMemberInstrumentsAsync(Band.MemberId);
+        selected = mine.ToDictionary(x => x.InstrumentId, x => x.Part);
+        primary = mine.FirstOrDefault(x => x.IsPrimary)?.InstrumentId;
+        list = mine.Select(m => (Instrument: instruments.FirstOrDefault(i => i.Id == m.InstrumentId), m.Part, m.IsPrimary))
+                   .Where(x => x.Instrument is not null)
+                   .OrderByDescending(x => x.IsPrimary).ThenBy(x => x.Instrument!.Name, Comparer<string>.Create(InstrumentSort.Compare))
+                   .Select(x => (x.Instrument!, x.Part, x.IsPrimary)).ToList();
+    }
+
+    private async Task Save()
+    {
+        error = info = null;
+        saving = true;
+        try
+        {
+            await Bands.SetMemberInstrumentsAsync(Band.MemberId, InstrumentPicker.ToChoices(selected), primary);
+            await LoadMine();
+            info = "Strumenti salvati.";
+        }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+        saving = false;
+    }
+}

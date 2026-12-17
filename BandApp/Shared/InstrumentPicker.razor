@@ -21,7 +21,7 @@
                 @if (on)
                 {
                     <div class="form-check mb-0 ms-1" title="Strumento principale">
-                        <input class="form-check-input" type="radio" name="primary" id="pri-@i.Id" checked="@(Primary == i.Id)"
+                        <input class="form-check-input" type="radio" name="@GroupName" id="pri-@i.Id" checked="@(Primary == i.Id)"
                                @onchange="() => SetPrimary(i.Id)" />
                         <label class="form-check-label small" for="pri-@i.Id">Principale</label>
                     </div>
@@ -37,6 +37,8 @@
     /// <summary>Strumento scelto → parte (null = non indicata).</summary>
     [Parameter, EditorRequired] public Dictionary<Guid, int?> Selected { get; set; } = new();
     [Parameter] public Guid? Primary { get; set; }
+    /// <summary>Nome del gruppo di scelta dello strumento principale: serve diverso se nella pagina ci sono più elenchi.</summary>
+    [Parameter] public string GroupName { get; set; } = "primary";
     [Parameter] public EventCallback<Guid?> PrimaryChanged { get; set; }
 
     private async Task Toggle(Guid id, bool on)

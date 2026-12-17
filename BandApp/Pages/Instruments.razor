@@ -15,9 +15,14 @@ else if (Band is null)
 {
     <p>Banda non trovata.</p>
 }
+else if (!CanRead(Features.Instruments))
+{
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="@CanRead(Features.Repertoire)" CanReadInstruments="false" />
+    <p>Non hai il permesso di vedere gli strumenti della banda.</p>
+}
 else
 {
-    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="@CanRead(Features.Repertoire)" />
+    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="@CanRead(Features.Repertoire)" CanReadInstruments="@CanRead(Features.Instruments)" />
 
     <div class="strumenti">
         <p class="text-muted small">
@@ -188,7 +193,7 @@ else
 
     protected override async Task LoadAsync()
     {
-        canEdit = CanManage(Features.Band);
+        canEdit = CanManage(Features.Instruments);
         instruments = await Bands.GetInstrumentsAsync(BandId);
         if (canEdit) catalog = await Bands.GetCatalogAsync();
     }
