@@ -25,6 +25,42 @@ public class BandService
 
     public Task SaveProfileAsync(Profile p) => _db.From<Profile>().Update(p);
 
+    private const string AvatarBucket = "avatars";
+
+    /// <summary>Carica la foto profilo (già ridimensionata) e la collega al profilo.</summary>
+    public async Task<string> UploadAvatarAsync(Profile p, byte[] bytes, string contentType)
+    {
+        var path = $"{p.Id}/foto-{DateTime.UtcNow:yyyyMMddHHmmss}.png";
+        var bucket = _db.Storage.From(AvatarBucket);
+        await bucket.Upload(bytes, path, new Supabase.Storage.FileOptions { ContentType = contentType, Upsert = false });
+        var oldPath = AvatarPath(p.AvatarUrl);
+        p.AvatarUrl = bucket.GetPublicUrl(path).TrimEnd('?');
+        await SaveProfileAsync(p);
+        if (oldPath is not null) await TryRemoveAvatar(oldPath);
+        return p.AvatarUrl;
+    }
+
+    public async Task RemoveAvatarAsync(Profile p)
+    {
+        var oldPath = AvatarPath(p.AvatarUrl);
+        p.AvatarUrl = null;
+        await SaveProfileAsync(p);
+        if (oldPath is not null) await TryRemoveAvatar(oldPath);
+    }
+
+    private async Task TryRemoveAvatar(string path)
+    {
+        try { await _db.Storage.From(AvatarBucket).RemoveAsync(new List<string> { path }, CancellationToken.None); }
+        catch { /* il vecchio file resta: non blocca l'utente */ }
+    }
+
+    private static string? AvatarPath(string? url)
+    {
+        const string marker = "/" + AvatarBucket + "/";
+        var i = url?.IndexOf(marker, StringComparison.Ordinal) ?? -1;
+        return i < 0 ? null : url![(i + marker.Length)..].Split('?')[0];
+    }
+
     // ---------- Bande ----------
 
     public async Task<List<MyBand>> GetMyBandsAsync()

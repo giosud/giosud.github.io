@@ -11,7 +11,7 @@
 <StatusMessages Error="@error" />
 
 <form @onsubmit="Save" @onsubmit:preventDefault style="max-width: 720px">
-    <BandFields Band="band" ShowAdminOptions="true" />
+    <BandFields Band="band" />
     <button class="btn btn-primary" type="submit" disabled="@busy">Crea banda</button>
     <a class="btn btn-link" href="">Annulla</a>
 </form>

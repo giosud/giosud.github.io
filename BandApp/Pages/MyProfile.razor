@@ -14,6 +14,20 @@
 }
 else
 {
+    <div class="d-flex align-items-center gap-3 mb-3">
+        <BandLogo Url="@profile.AvatarUrl" Name="@profile.FullName" Size="96" />
+        <div>
+            <label class="btn btn-outline-secondary btn-sm mb-1 @(uploading ? "disabled" : "")" for="foto">
+                @(uploading ? "Caricamento..." : string.IsNullOrEmpty(profile.AvatarUrl) ? "Carica la foto" : "Cambia foto")
+            </label>
+            <InputFile id="foto" class="d-none" accept="image/png,image/jpeg,image/webp" OnChange="UploadPhoto" disabled="@uploading" />
+            @if (!string.IsNullOrEmpty(profile.AvatarUrl))
+            {
+                <button class="btn btn-link btn-sm text-danger mb-1" type="button" @onclick="RemovePhoto">Rimuovi</button>
+            }
+        </div>
+    </div>
+
     <form @onsubmit="Save" @onsubmit:preventDefault style="max-width: 480px">
         <div class="mb-3">
             <label class="form-label" for="name">Nome e cognome</label>
@@ -47,6 +61,32 @@ else
 @code {
     private Profile? profile;
     private List<MyBand>? bandList;
+    private bool uploading;
+
+    private async Task UploadPhoto(InputFileChangeEventArgs e)
+    {
+        error = info = null;
+        uploading = true;
+        try
+        {
+            // Ridimensionata dal browser: il file caricato resta piccolo
+            var img = await e.File.RequestImageFileAsync("image/png", 256, 256);
+            await using var stream = img.OpenReadStream(maxAllowedSize: 3 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            await Bands.UploadAvatarAsync(profile!, ms.ToArray(), "image/png");
+            info = "Foto aggiornata.";
+        }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+        uploading = false;
+    }
+
+    private async Task RemovePhoto()
+    {
+        error = info = null;
+        try { await Bands.RemoveAvatarAsync(profile!); info = "Foto rimossa."; }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+    }
     private string? error, info;
 
     protected override async Task OnInitializedAsync()

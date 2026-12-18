@@ -20,6 +20,7 @@ else
     <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="@CanRead(Features.Repertoire)" CanReadInstruments="@CanRead(Features.Instruments)" />
 
     <div class="d-flex align-items-center gap-2 mb-3">
+        @if (!string.IsNullOrEmpty(member.AvatarUrl)) { <BandLogo Url="@member.AvatarUrl" Name="@member.FullName" Size="48" /> }
         <h2 class="h4 mb-0">@(string.IsNullOrEmpty(member.FullName) ? "(senza nome)" : member.FullName)</h2>
         <span class="badge @Pages.Home.RoleBadge(member.Role)">@Roles.Label(member.Role)</span>
         @if (IsSelf) { <span class="small text-muted">(sei tu)</span> }

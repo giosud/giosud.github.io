@@ -2,6 +2,7 @@
 @inject Supabase.Client Db
 @inject NavigationManager Nav
 @inject PendingInvite Pending
+@inject IJSRuntime JS
 
 <PageTitle>Accesso - BandApp</PageTitle>
 
@@ -27,7 +28,7 @@
         }
         <div class="mb-3">
             <label class="form-label" for="email">Email</label>
-            <input id="email" type="email" class="form-control" @bind="email" autocomplete="email" required />
+            <input id="email" type="email" class="form-control" @bind="email" autocomplete="username" name="username" required />
         </div>
         @if (forgot)
         {
@@ -47,7 +48,13 @@
             </div>
             @if (!register)
             {
-                <div class="mb-3 text-end"><button type="button" class="btn btn-link btn-sm p-0" @onclick="() => Forgot(true)">Password dimenticata?</button></div>
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div class="form-check mb-0">
+                        <input id="remember" class="form-check-input" type="checkbox" @bind="remember" />
+                        <label class="form-check-label small" for="remember">Ricorda la password su questo dispositivo</label>
+                    </div>
+                    <button type="button" class="btn btn-link btn-sm p-0" @onclick="() => Forgot(true)">Password dimenticata?</button>
+                </div>
             }
             else { <div class="mb-3"></div> }
         }
@@ -76,7 +83,7 @@
     [SupplyParameterFromQuery(Name = "ritorno")] public string? ReturnUrl { get; set; }
     [SupplyParameterFromQuery(Name = "registrati")] public int? Register { get; set; }
 
-    private bool register, forgot, showPwd;
+    private bool register, forgot, showPwd, remember = true;
     private bool busy;
     private string fullName = "", email = "", password = "";
     private string? error, info;
@@ -130,6 +137,7 @@
             else
             {
                 await Db.Auth.SignIn(email.Trim(), password);
+                if (remember) await OfferToSave(email.Trim(), password);
                 GoBack();
             }
         }
@@ -141,6 +149,20 @@
         {
             busy = false;
         }
+    }
+
+    /// <summary>
+    /// Chiede al browser di salvare le credenziali (le conserva il suo gestore password, non l'app).
+    /// Dove l'API non esiste (es. Safari) resta il salvataggio normale del browser.
+    /// </summary>
+    private async Task OfferToSave(string user, string pwd)
+    {
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/credenziali.js");
+            await module.InvokeVoidAsync("store", user, pwd);
+        }
+        catch { /* il salvataggio è facoltativo */ }
     }
 
     private void GoBack()

@@ -95,15 +95,6 @@ else
                         <div class="col-sm-6"><LinkField Id="yt" Label="YouTube" Placeholder="https://www.youtube.com/@@esempio" @bind-Value="f.Youtube" Disabled="@(!canEdit)" /></div>
                     </div>
 
-                    @if (IsAdmin)
-                    {
-                        <div class="form-check form-switch mb-3">
-                            <input class="form-check-input" type="checkbox" role="switch" id="lock" @bind="f.Lock" />
-                            <label class="form-check-label" for="lock">Solo l'amministratore può impostare gli strumenti dei membri</label>
-                            <div class="form-text">Se disattivato, ogni membro sceglie da sé i propri strumenti.</div>
-                        </div>
-                    }
-
                     @if (canEdit)
                     {
                         <div class="text-end">
@@ -170,7 +161,6 @@ else
         public string? Instagram { get; set; }
         public string? Twitter { get; set; }
         public string? Youtube { get; set; }
-        public bool Lock { get; set; }
 
         private static string? N(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
@@ -180,7 +170,7 @@ else
             Name = Name.Trim(), Address = N(Address), Description = N(Description),
             Email = N(Email), Phone = N(Phone), Web = LinkField.Normalize(Web), Facebook = LinkField.Normalize(Facebook),
             Instagram = LinkField.Normalize(Instagram), Twitter = LinkField.Normalize(Twitter),
-            Youtube = LinkField.Normalize(Youtube), Lock = Lock,
+            Youtube = LinkField.Normalize(Youtube),
         };
     }
 
@@ -198,7 +188,7 @@ else
         {
             Name = b.Name, Address = b.RehearsalAddress, Description = b.Description,
             Email = b.Email, Phone = b.Phone, Web = b.WebsiteUrl, Facebook = b.FacebookUrl, Instagram = b.InstagramUrl,
-            Twitter = b.TwitterUrl, Youtube = b.YoutubeUrl, Lock = b.LockMemberInstruments,
+            Twitter = b.TwitterUrl, Youtube = b.YoutubeUrl,
         };
         orig = f with { };
     }
@@ -209,7 +199,7 @@ else
         var b = Band!;
         b.Name = n.Name; b.RehearsalAddress = n.Address; b.AddressLat = null; b.AddressLon = null;
         b.Description = n.Description; b.Email = n.Email; b.Phone = n.Phone; b.WebsiteUrl = n.Web; b.FacebookUrl = n.Facebook;
-        b.InstagramUrl = n.Instagram; b.TwitterUrl = n.Twitter; b.YoutubeUrl = n.Youtube; b.LockMemberInstruments = n.Lock;
+        b.InstagramUrl = n.Instagram; b.TwitterUrl = n.Twitter; b.YoutubeUrl = n.Youtube;
         saving = true;
         await Run(() => Bands.UpdateBandAsync(b), "Informazioni salvate.");
         saving = false;

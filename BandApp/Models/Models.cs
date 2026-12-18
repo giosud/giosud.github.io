@@ -235,6 +235,7 @@ public class MemberDetail : BaseModel
     [Column("primary_instrument")] public string? PrimaryInstrument { get; set; }
     [Column("instruments")] public string? Instruments { get; set; }
     [Column("primary_icon")] public string? PrimaryIcon { get; set; }
+    [Column("avatar_url")] public string? AvatarUrl { get; set; }
 }
 
 [Table("member_instruments")]

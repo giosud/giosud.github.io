@@ -5,7 +5,7 @@
 
 <PageTitle>Membri - BandApp</PageTitle>
 
-<StatusMessages Error="@Error" />
+<StatusMessages Error="@Error" Info="@Info" />
 
 @if (!Loaded)
 {
@@ -25,6 +25,19 @@ else
     }
     else
     {
+        @if (IsAdmin)
+        {
+            <div class="card mb-3" style="max-width: 720px">
+                <div class="card-body">
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" role="switch" id="lock" checked="@Band.LockMemberInstruments" disabled="@savingLock" @onchange="SetLock" />
+                        <label class="form-check-label" for="lock">Solo l'amministratore può impostare gli strumenti dei membri</label>
+                        <div class="form-text">Se disattivato, ogni membro sceglie da sé i propri strumenti.</div>
+                    </div>
+                </div>
+            </div>
+        }
+
         @if (codes is not null)
         {
             <div class="card mb-3" style="max-width: 720px">
@@ -69,7 +82,8 @@ else
                 <a class="list-group-item list-group-item-action" href="bande/@BandId/membri/@m.Id">
                     <div class="d-flex justify-content-between align-items-center">
                         <span class="d-flex align-items-center gap-2">
-                            <InstrumentIcon Icon="@(m.PrimaryIcon ?? "generico")" Size="36" />
+                            @if (!string.IsNullOrEmpty(m.AvatarUrl)) { <BandLogo Url="@m.AvatarUrl" Name="@m.FullName" Size="36" /> }
+                            else { <InstrumentIcon Icon="@(m.PrimaryIcon ?? "generico")" Size="36" /> }
                             <span class="fw-semibold">@(string.IsNullOrEmpty(m.FullName) ? "(senza nome)" : m.FullName)</span>
                         </span>
                         <span class="badge @Pages.Home.RoleBadge(m.Role)">@Roles.Label(m.Role)</span>
@@ -96,6 +110,20 @@ else
     private List<MemberDetail> members = new();
     private string filter = "", roleFilter = "";
     private BandCodes? codes;
+    private bool savingLock;
+
+    private async Task SetLock(ChangeEventArgs e)
+    {
+        var on = (bool)e.Value!;
+        savingLock = true;
+        await Run(async () =>
+        {
+            Band!.LockMemberInstruments = on;
+            await Bands.UpdateBandAsync(Band);
+        }, on ? "Ora gli strumenti li imposta solo l'amministratore." : "Ora ogni membro sceglie i propri strumenti.");
+        savingLock = false;
+    }
+
     private string inviteRole = Roles.Member;
     private string? inviteEmail;
     private bool copied;
