@@ -194,3 +194,12 @@ code {
 }
 .secz-badges img { width: 14px; height: 14px; }
 .menu-backdrop { position: fixed; inset: 0; z-index: 1050; background: transparent; }
+
+/* Stampa del QR code della presenza: solo il codice */
+@media print {
+    body * { visibility: hidden; }
+    .print-area, .print-area * { visibility: visible; }
+    .print-area { position: absolute; left: 0; top: 0; width: 100%; color: #000 !important; }
+    .print-area .small, .print-area .text-muted { color: #000 !important; }
+    .no-print { display: none !important; }
+}

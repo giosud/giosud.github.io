@@ -1,0 +1,64 @@
+@page "/notifiche"
+@attribute [Authorize]
+@inject BandService Bands
+@inject BrowserTime Time
+@inject NavigationManager Nav
+
+<PageTitle>Notifiche - BandApp</PageTitle>
+
+<StatusMessages Error="@error" />
+
+<div style="max-width: 640px">
+    <h1 class="h3 mb-3">Notifiche</h1>
+    @if (items is null)
+    {
+        <p class="text-muted">Caricamento...</p>
+    }
+    else if (items.Count == 0)
+    {
+        <p class="text-muted">Nessuna notifica.</p>
+    }
+    else
+    {
+        <div class="list-group">
+            @foreach (var n in items)
+            {
+                var wasUnread = unreadIds.Contains(n.Id);
+                <div class="list-group-item d-flex align-items-start gap-2 @(wasUnread ? "border-start border-primary border-3" : "")">
+                    <a class="flex-grow-1 text-decoration-none text-reset" href="@(n.EventId is { } e ? $"bande/{n.BandId}/eventi/{e}" : $"bande/{n.BandId}/agenda")">
+                        <div class="@(wasUnread ? "fw-semibold" : "")">@n.Title</div>
+                        <div class="small text-muted">@n.Body</div>
+                        <div class="small text-muted">@when[n.Id]</div>
+                    </a>
+                    <button class="btn btn-sm btn-outline-secondary" aria-label="Elimina notifica" @onclick="() => Remove(n)">✕</button>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<AppNotification>? items;
+    private HashSet<Guid> unreadIds = new();
+    private Dictionary<Guid, string> when = new();
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            items = await Bands.GetNotificationsAsync();
+            unreadIds = items.Where(n => n.ReadAt is null).Select(n => n.Id).ToHashSet();
+            var it = new System.Globalization.CultureInfo("it-IT");
+            foreach (var n in items) when[n.Id] = (await Time.ToLocalAsync(n.CreatedAt)).ToString("d MMM yyyy, HH:mm", it);
+            if (unreadIds.Count > 0) await Bands.MarkNotificationsReadAsync(unreadIds);
+        }
+        catch (Exception ex) { error = BandService.ErrorText(ex); items ??= new(); }
+    }
+
+    private async Task Remove(AppNotification n)
+    {
+        try { await Bands.DeleteNotificationAsync(n.Id); items!.Remove(n); }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+    }
+}

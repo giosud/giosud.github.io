@@ -1,0 +1,173 @@
+@page "/bande/{BandId:guid}/eventi/{EventId:guid}/appello"
+@attribute [Authorize]
+@inherits BandPageBase
+@inject IJSRuntime JS
+@inject BrowserTime Time
+
+<PageTitle>Appello - BandApp</PageTitle>
+
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded)
+{
+    <p class="text-muted">Caricamento...</p>
+}
+else if (Band is null || ev is null)
+{
+    <p>Evento non trovato. <a href="bande/@BandId/agenda">Torna all'agenda</a>.</p>
+}
+else if (!CanRead(Features.Attendance))
+{
+    <p>Non hai il permesso di vedere le presenze. <a href="bande/@BandId/eventi/@EventId">Torna all'evento</a>.</p>
+}
+else
+{
+    <div style="max-width: 720px">
+        <a class="small" href="bande/@BandId/eventi/@EventId">← @ev.Title</a>
+        <h1 class="h3 mt-2 mb-1">Appello</h1>
+        <p class="text-muted">@ev.Title · @EventKinds.Label(ev.Kind) · @When()</p>
+
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <span class="badge text-bg-success fs-6">Presenti @present</span>
+            <span class="badge text-bg-danger fs-6">Assenti @absent</span>
+            <span class="badge text-bg-secondary fs-6">Da segnare @unmarked</span>
+            <span class="text-muted small align-self-center">su @rows.Count partecipanti</span>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <button class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="Refresh">Aggiorna</button>
+            @if (CanManage(Features.Attendance))
+            {
+                <a class="btn btn-outline-primary btn-sm" href="bande/@BandId/appello-qr">QR code per la presenza</a>
+                <button class="btn btn-outline-success btn-sm" disabled="@(busy || rows.Count == 0)" @onclick="Download">Scarica Excel</button>
+            }
+        </div>
+
+        @if (rows.Count == 0)
+        {
+            <p class="text-muted">Nessun partecipante: aggiungili dalla pagina dell'evento.</p>
+        }
+        else
+        {
+            <div class="list-group">
+                @foreach (var r in rows)
+                {
+                    <div class="list-group-item d-flex flex-wrap align-items-center gap-2">
+                        <span class="flex-grow-1">
+                            @r.Name
+                            @if (r.Role == Roles.Reinforcement) { <span class="badge text-bg-warning ms-1">Rinforzo</span> }
+                            @if (!string.IsNullOrEmpty(r.Instrument)) { <span class="small text-muted"> · @r.Instrument</span> }
+                            <span class="d-block small text-muted">
+                                @(r.Member.Response == EventResponses.Declined ? "Aveva indicato che non partecipa" : "Prevedeva di partecipare")
+                                @if (r.Member.Attended is not null) { <span> · @(r.Member.CheckIn == "qr" ? "con QR code" : "segnato a mano")</span> }
+                            </span>
+                        </span>
+                        @if (CanManage(Features.Attendance))
+                        {
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Presenza di @r.Name">
+                                <button class="btn @(r.Member.Attended == true ? "btn-success" : "btn-outline-success")" disabled="@busy" @onclick="() => Mark(r, true)">Presente</button>
+                                <button class="btn @(r.Member.Attended == false ? "btn-danger" : "btn-outline-danger")" disabled="@busy" @onclick="() => Mark(r, false)">Assente</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <span class="badge @(r.Member.Attended == true ? "text-bg-success" : r.Member.Attended == false ? "text-bg-danger" : "text-bg-secondary")">
+                                @(r.Member.Attended == true ? "Presente" : r.Member.Attended == false ? "Assente" : "Non segnato")
+                            </span>
+                        }
+                    </div>
+                }
+            </div>
+            @if (CanManage(Features.Attendance))
+            {
+                <p class="small text-muted mt-2">Tocca di nuovo il pulsante attivo per togliere il segno. Le presenze con QR code arrivano da sole: premi «Aggiorna» per vederle.</p>
+            }
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public Guid EventId { get; set; }
+
+    private record Row(EventMember Member, string Name, string Role, string? Instrument);
+
+    private BandEvent? ev;
+    private DateTime evStart, evEnd;
+    private List<Row> rows = new();
+    private Guid myMemberId;
+    private bool busy;
+
+    private int present => rows.Count(r => r.Member.Attended == true);
+    private int absent => rows.Count(r => r.Member.Attended == false);
+    private int unmarked => rows.Count(r => r.Member.Attended is null);
+
+    protected override async Task LoadAsync()
+    {
+        myMemberId = (await Bands.GetMyBandsAsync()).FirstOrDefault(b => b.Id == BandId)?.MemberId ?? Guid.Empty;
+        ev = await Bands.GetEventAsync(EventId);
+        if (ev is null || ev.BandId != BandId) { ev = null; return; }
+        evStart = await Time.ToLocalAsync(ev.StartsAt);
+        evEnd = await Time.ToLocalAsync(ev.EndsAt);
+        await LoadRows();
+    }
+
+    private async Task LoadRows()
+    {
+        var people = CanRead(Features.Members) ? (await Bands.GetMembersAsync(BandId)).ToDictionary(m => m.Id) : new Dictionary<Guid, MemberDetail>();
+        var members = await Bands.GetEventMembersAsync(EventId);
+        rows = members.Select(m =>
+        {
+            people.TryGetValue(m.MemberId, out var p);
+            return new Row(m, string.IsNullOrWhiteSpace(p?.FullName) ? "Membro della banda" : p!.FullName, p?.Role ?? Roles.Member, p?.PrimaryInstrument);
+        }).OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    private string When()
+    {
+        var culture = new System.Globalization.CultureInfo("it-IT");
+        return $"{culture.TextInfo.ToTitleCase(evStart.ToString("dddd d MMMM yyyy", culture))}, {evStart:HH:mm}–{evEnd:HH:mm}";
+    }
+
+    private async Task Refresh()
+    {
+        busy = true;
+        await Run(LoadRows);
+        busy = false;
+    }
+
+    private async Task Mark(Row r, bool value)
+    {
+        busy = true;
+        await Run(async () =>
+        {
+            await Bands.SetAttendanceAsync(EventId, r.Member.MemberId, r.Member.Attended == value ? null : value, myMemberId);
+            await LoadRows();
+        });
+        busy = false;
+    }
+
+    private async Task Download()
+    {
+        busy = true;
+        await Run(async () =>
+        {
+            var data = new List<object[]> { new object[] { "Evento", "Data", "Persona", "Ruolo", "Strumento", "Risposta prevista", "Presenza", "Come", "Ora" } };
+            foreach (var r in rows)
+            {
+                var m = r.Member;
+                data.Add(new object[]
+                {
+                    ev!.Title, evStart.ToString("dd/MM/yyyy HH:mm"), r.Name, Roles.Label(r.Role), r.Instrument ?? "",
+                    m.Response == EventResponses.Declined ? "Non partecipa" : "Partecipa",
+                    m.Attended == true ? "Presente" : m.Attended == false ? "Assente" : "Non segnato",
+                    m.Attended is null ? "" : m.CheckIn == "qr" ? "QR code" : "A mano",
+                    m.AttendedAt is { } t ? (await Time.ToLocalAsync(t)).ToString("HH:mm") : ""
+                });
+            }
+            var name = "presenze-" + string.Concat(ev!.Title.Select(c => char.IsLetterOrDigit(c) ? c : '-')).Trim('-') + "-" + evStart.ToString("yyyy-MM-dd") + ".xlsx";
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/excel.js");
+            await module.InvokeVoidAsync("downloadXlsx", name, "Presenze", data);
+        });
+        busy = false;
+    }
+}

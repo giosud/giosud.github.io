@@ -350,13 +350,15 @@ public static class Features
     public const string Board = "board";
     public const string Repertoire = "repertoire";
 
-    /// <summary>Funzionalità già presenti nell'app (eventi, presenze e bacheca compariranno quando saranno disponibili).</summary>
+    /// <summary>Funzionalità già presenti nell'app (la bacheca comparirà quando sarà disponibile).</summary>
     public static readonly (string Key, string Label)[] All =
     {
         (Band, "Informazioni"),
         (Members, "Membri"),
         (Instruments, "Strumenti"),
         (Repertoire, "Repertorio"),
+        (Events, "Eventi"),
+        (Attendance, "Presenze"),
     };
 
     public static string LevelLabel(int level) => level switch
@@ -365,4 +367,111 @@ public static class Features
         1 => "Lettura",
         _ => "Nessuno"
     };
+}
+
+public static class EventKinds
+{
+    public const string Rehearsal = "rehearsal";
+    public const string Concert = "concert";
+    public const string Service = "service";
+
+    public static readonly (string Key, string Label)[] All =
+    {
+        (Rehearsal, "Prova"),
+        (Concert, "Concerto"),
+        (Service, "Servizio"),
+    };
+
+    public static string Label(string kind) => All.FirstOrDefault(x => x.Key == kind).Label ?? kind;
+}
+
+public static class EventResponses
+{
+    public const string Going = "going";
+    public const string Declined = "declined";
+}
+
+[Table("events")]
+public class BandEvent : BaseModel
+{
+    [PrimaryKey("id", false)] public Guid Id { get; set; }
+    [Column("band_id")] public Guid BandId { get; set; }
+    [Column("kind")] public string Kind { get; set; } = EventKinds.Rehearsal;
+    [Column("title")] public string Title { get; set; } = "";
+    [Column("starts_at")] public DateTimeOffset StartsAt { get; set; }
+    [Column("ends_at")] public DateTimeOffset EndsAt { get; set; }
+    [Column("location")] public string? Location { get; set; }
+    [Column("notes")] public string? Notes { get; set; }
+    [Column("series_id")] public Guid? SeriesId { get; set; }
+}
+
+[Table("event_members")]
+public class EventMember : BaseModel
+{
+    [PrimaryKey("event_id", true)] public Guid EventId { get; set; }
+    [PrimaryKey("member_id", true)] public Guid MemberId { get; set; }
+    [Column("band_id")] public Guid BandId { get; set; }
+    [Column("response")] public string Response { get; set; } = EventResponses.Going;
+    [Column("attended")] public bool? Attended { get; set; }
+    [Column("attended_at")] public DateTimeOffset? AttendedAt { get; set; }
+    [Column("check_in")] public string? CheckIn { get; set; }
+    [Column("marked_by")] public Guid? MarkedBy { get; set; }
+}
+
+[Table("event_pieces")]
+public class EventPiece : BaseModel
+{
+    [PrimaryKey("event_id", true)] public Guid EventId { get; set; }
+    [PrimaryKey("piece_id", true)] public Guid PieceId { get; set; }
+    [Column("band_id")] public Guid BandId { get; set; }
+    [Column("position")] public int Position { get; set; }
+}
+
+[Table("event_notices")]
+public class EventNotice : BaseModel
+{
+    [PrimaryKey("id", false)] public Guid Id { get; set; }
+    [Column("event_id")] public Guid EventId { get; set; }
+    [Column("band_id")] public Guid BandId { get; set; }
+    [Column("kind")] public string Kind { get; set; } = "updated";
+}
+
+[Table("event_series")]
+public class EventSeries : BaseModel
+{
+    [PrimaryKey("id", false)] public Guid Id { get; set; }
+    [Column("band_id")] public Guid BandId { get; set; }
+    [Column("kind")] public string Kind { get; set; } = EventKinds.Rehearsal;
+    [Column("title")] public string Title { get; set; } = "";
+    [Column("location")] public string? Location { get; set; }
+    [Column("notes")] public string? Notes { get; set; }
+    /// <summary>1 = lunedì ... 7 = domenica</summary>
+    [Column("weekday")] public int Weekday { get; set; }
+    /// <summary>Orario "HH:mm" o "HH:mm:ss", nel fuso della ricorrenza.</summary>
+    [Column("start_time")] public string StartTime { get; set; } = "21:00";
+    [Column("end_time")] public string EndTime { get; set; } = "23:00";
+    [Column("tz")] public string Tz { get; set; } = "Europe/Rome";
+    [Column("active")] public bool Active { get; set; } = true;
+
+    public string Range => $"{StartTime[..5]}–{EndTime[..5]}";
+}
+
+public class CheckInResult
+{
+    [System.Text.Json.Serialization.JsonPropertyName("event_id")] public Guid EventId { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("band_id")] public Guid BandId { get; set; }
+    [System.Text.Json.Serialization.JsonPropertyName("title")] public string Title { get; set; } = "";
+    [System.Text.Json.Serialization.JsonPropertyName("starts_at")] public DateTimeOffset StartsAt { get; set; }
+}
+
+[Table("notifications")]
+public class AppNotification : BaseModel
+{
+    [PrimaryKey("id", false)] public Guid Id { get; set; }
+    [Column("band_id")] public Guid BandId { get; set; }
+    [Column("event_id")] public Guid? EventId { get; set; }
+    [Column("title")] public string Title { get; set; } = "";
+    [Column("body")] public string? Body { get; set; }
+    [Column("created_at")] public DateTimeOffset CreatedAt { get; set; }
+    [Column("read_at")] public DateTimeOffset? ReadAt { get; set; }
 }

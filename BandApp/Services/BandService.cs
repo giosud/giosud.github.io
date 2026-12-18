@@ -319,6 +319,143 @@ public class BandService
     // ---------- Utilità ----------
 
     /// <summary>Estrae un messaggio leggibile dagli errori di Supabase.</summary>
+    // ---------- Eventi ----------
+
+    public async Task<List<BandEvent>> GetEventsAsync(Guid bandId) =>
+        (await _db.From<BandEvent>().Filter("band_id", Operator.Equals, bandId.ToString())
+            .Order("starts_at", Ordering.Ascending).Get()).Models;
+
+    public async Task<BandEvent?> GetEventAsync(Guid id) =>
+        (await _db.From<BandEvent>().Filter("id", Operator.Equals, id.ToString()).Get()).Models.FirstOrDefault();
+
+    /// <summary>Crea (alla creazione tutti i membri diventano partecipanti) o aggiorna l'evento; se richiesto registra l'avviso ai membri.</summary>
+    public async Task<BandEvent> SaveEventAsync(BandEvent e, bool isNew, bool notify)
+    {
+        var saved = isNew
+            ? (await _db.From<BandEvent>().Insert(e)).Models.First()
+            : (await _db.From<BandEvent>().Update(e)).Models.FirstOrDefault() ?? e;
+        if (notify)
+            await _db.From<EventNotice>().Insert(new EventNotice { EventId = saved.Id, BandId = saved.BandId, Kind = isNew ? "created" : "updated" });
+        return saved;
+    }
+
+    /// <summary>Registra la richiesta di avvisare i membri dell'evento di una modifica.</summary>
+    public async Task AddEventNoticeAsync(Guid eventId, Guid bandId) =>
+        await _db.From<EventNotice>().Insert(new EventNotice { EventId = eventId, BandId = bandId, Kind = "updated" });
+
+    public Task DeleteEventAsync(Guid id) =>
+        _db.From<BandEvent>().Filter("id", Operator.Equals, id.ToString()).Delete();
+
+    /// <summary>Partecipanti di tutti gli eventi della banda che l'utente può vedere.</summary>
+    public async Task<List<EventMember>> GetBandEventMembersAsync(Guid bandId) =>
+        (await _db.From<EventMember>().Filter("band_id", Operator.Equals, bandId.ToString()).Get()).Models;
+
+    public async Task<List<EventMember>> GetEventMembersAsync(Guid eventId) =>
+        (await _db.From<EventMember>().Filter("event_id", Operator.Equals, eventId.ToString()).Get()).Models;
+
+    public Task AddEventMemberAsync(Guid eventId, Guid memberId) =>
+        _db.From<EventMember>().Insert(new EventMember { EventId = eventId, MemberId = memberId });
+
+    public Task RemoveEventMemberAsync(Guid eventId, Guid memberId) =>
+        _db.From<EventMember>().Filter("event_id", Operator.Equals, eventId.ToString())
+            .Filter("member_id", Operator.Equals, memberId.ToString()).Delete();
+
+    public Task SetEventResponseAsync(Guid eventId, Guid memberId, string response) =>
+        _db.From<EventMember>().Filter("event_id", Operator.Equals, eventId.ToString())
+            .Filter("member_id", Operator.Equals, memberId.ToString())
+            .Set(x => x.Response, response).Update();
+
+    public async Task<List<EventPiece>> GetEventPiecesAsync(Guid eventId) =>
+        (await _db.From<EventPiece>().Filter("event_id", Operator.Equals, eventId.ToString())
+            .Order("position", Ordering.Ascending).Get()).Models;
+
+    public Task AddEventPieceAsync(Guid eventId, Guid pieceId, int position) =>
+        _db.From<EventPiece>().Insert(new EventPiece { EventId = eventId, PieceId = pieceId, Position = position });
+
+    public Task RemoveEventPieceAsync(Guid eventId, Guid pieceId) =>
+        _db.From<EventPiece>().Filter("event_id", Operator.Equals, eventId.ToString())
+            .Filter("piece_id", Operator.Equals, pieceId.ToString()).Delete();
+
+    /// <summary>Salva l'ordine della scaletta (posizione = indice nell'elenco).</summary>
+    public async Task SaveEventPieceOrderAsync(Guid eventId, IList<Guid> pieceIds)
+    {
+        for (var i = 0; i < pieceIds.Count; i++)
+            await _db.From<EventPiece>().Filter("event_id", Operator.Equals, eventId.ToString())
+                .Filter("piece_id", Operator.Equals, pieceIds[i].ToString())
+                .Set(x => x.Position, i).Update();
+    }
+
+    // ---------- Notifiche nell'app ----------
+
+    public async Task<List<AppNotification>> GetNotificationsAsync(int limit = 50) =>
+        (await _db.From<AppNotification>().Order("created_at", Ordering.Descending).Limit(limit).Get()).Models;
+
+    public async Task<int> CountUnreadNotificationsAsync() =>
+        (await GetNotificationsAsync(100)).Count(n => n.ReadAt is null);
+
+    public async Task MarkNotificationsReadAsync(IEnumerable<Guid> ids)
+    {
+        foreach (var id in ids)
+            await _db.From<AppNotification>().Filter("id", Operator.Equals, id.ToString())
+                .Set(x => x.ReadAt!, DateTimeOffset.UtcNow).Update();
+    }
+
+    public Task DeleteNotificationAsync(Guid id) =>
+        _db.From<AppNotification>().Filter("id", Operator.Equals, id.ToString()).Delete();
+
+    // ---------- Appello e presenze ----------
+
+    /// <summary>Segna a mano la presenza (true), l'assenza (false) o toglie il segno (null).</summary>
+    public async Task SetAttendanceAsync(Guid eventId, Guid memberId, bool? attended, Guid markerMemberId)
+    {
+        var row = (await _db.From<EventMember>().Filter("event_id", Operator.Equals, eventId.ToString())
+            .Filter("member_id", Operator.Equals, memberId.ToString()).Get()).Models.First();
+        row.Attended = attended;
+        row.AttendedAt = attended is null ? null : DateTimeOffset.UtcNow;
+        row.CheckIn = attended is null ? null : "manual";
+        row.MarkedBy = attended is null ? null : markerMemberId;
+        await _db.From<EventMember>().Update(row);
+    }
+
+    public async Task<string> GetCheckinTokenAsync(Guid bandId) =>
+        JsonSerializer.Deserialize<string>((await _db.Rpc("get_checkin_token", new Dictionary<string, object?> { ["p_band_id"] = bandId })).Content!)!;
+
+    public async Task<string> RegenerateCheckinTokenAsync(Guid bandId) =>
+        JsonSerializer.Deserialize<string>((await _db.Rpc("regenerate_checkin_token", new Dictionary<string, object?> { ["p_band_id"] = bandId })).Content!)!;
+
+    /// <summary>Conferma con il QR la presenza all'evento più vicino.</summary>
+    public async Task<CheckInResult> CheckInAsync(string token)
+    {
+        var r = await _db.Rpc("check_in", new Dictionary<string, object?> { ["p_token"] = token });
+        return JsonSerializer.Deserialize<CheckInResult>(r.Content!)!;
+    }
+
+    // ---------- Eventi ricorrenti ----------
+
+    public async Task<List<EventSeries>> GetSeriesAsync(Guid bandId) =>
+        (await _db.From<EventSeries>().Filter("band_id", Operator.Equals, bandId.ToString())
+            .Order("weekday", Ordering.Ascending).Order("start_time", Ordering.Ascending).Get()).Models;
+
+    public async Task<EventSeries> AddSeriesAsync(EventSeries s) => (await _db.From<EventSeries>().Insert(s)).Models.First();
+
+    public Task SetSeriesActiveAsync(Guid id, bool active) =>
+        _db.From<EventSeries>().Filter("id", Operator.Equals, id.ToString()).Set(x => x.Active, active).Update();
+
+    /// <summary>Elimina la ricorrenza e i suoi eventi futuri (quelli passati restano nell'agenda).</summary>
+    public async Task DeleteSeriesAsync(Guid id)
+    {
+        await _db.From<BandEvent>().Filter("series_id", Operator.Equals, id.ToString())
+            .Filter("starts_at", Operator.GreaterThanOrEqual, DateTimeOffset.UtcNow.ToString("o")).Delete();
+        await _db.From<EventSeries>().Filter("id", Operator.Equals, id.ToString()).Delete();
+    }
+
+    /// <summary>Crea gli eventi mancanti della ricorrenza (mese corrente e, a fine mese, il successivo); restituisce quanti ne ha creati.</summary>
+    public async Task<int> GenerateSeriesEventsAsync(Guid seriesId)
+    {
+        var r = await _db.Rpc("generate_series_events", new Dictionary<string, object?> { ["p_series_id"] = seriesId });
+        return int.TryParse(r.Content, out var n) ? n : 0;
+    }
+
     public static string ErrorText(Exception ex)
     {
         var msg = ex.Message;

@@ -1,0 +1,149 @@
+@page "/bande/{BandId:guid}/presenze"
+@attribute [Authorize]
+@inherits BandPageBase
+@inject IJSRuntime JS
+
+<PageTitle>Statistiche presenze - BandApp</PageTitle>
+
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded)
+{
+    <p class="text-muted">Caricamento...</p>
+}
+else if (Band is null)
+{
+    <p>Banda non trovata.</p>
+}
+else if (!CanRead(Features.Attendance) || !CanRead(Features.Members))
+{
+    <p>Non hai il permesso di vedere le presenze. <a href="bande/@BandId/agenda">Torna all'agenda</a>.</p>
+}
+else
+{
+    <div style="max-width: 860px">
+        <a class="small" href="bande/@BandId/agenda">← Agenda di @Band.Name</a>
+        <h1 class="h3 mt-2">Statistiche presenze</h1>
+        <p class="text-muted small">Conta solo gli eventi già conclusi in cui l'appello è stato fatto. Chi non era segnato in un evento con appello conta come assente.</p>
+
+        <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+            <select class="form-select form-select-sm w-auto" @bind="period" @bind:after="Recalc">
+                <option value="30">Ultimi 30 giorni</option>
+                <option value="90">Ultimi 3 mesi</option>
+                <option value="365">Ultimo anno</option>
+                <option value="0">Sempre</option>
+            </select>
+            <select class="form-select form-select-sm w-auto" @bind="kind" @bind:after="Recalc">
+                <option value="">Tutti gli eventi</option>
+                @foreach (var k in EventKinds.All) { <option value="@k.Key">@k.Label</option> }
+            </select>
+            <span class="text-muted small">@eventsCounted eventi con appello</span>
+            @if (CanManage(Features.Attendance))
+            {
+                <button class="btn btn-outline-success btn-sm ms-auto" disabled="@(people.Count == 0)" @onclick="Download">Scarica Excel</button>
+            }
+        </div>
+
+        @if (eventsCounted == 0)
+        {
+            <p class="text-muted">Nessun evento concluso con appello nel periodo scelto.</p>
+        }
+        else
+        {
+            <h2 class="h5">Per sezione</h2>
+            <div class="table-responsive mb-4">
+                <table class="table table-sm align-middle">
+                    <thead><tr><th>Sezione</th><th class="text-end">Persone</th><th class="text-end">Presenze</th><th style="width:40%">Percentuale</th></tr></thead>
+                    <tbody>
+                        @foreach (var s in sections)
+                        {
+                            <tr>
+                                <td>@s.Name</td><td class="text-end">@s.People</td><td class="text-end">@s.Present / @s.Total</td>
+                                <td><div class="progress" style="height: 1.1rem"><div class="progress-bar" style="width: @s.Pct%">@s.Pct%</div></div></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <h2 class="h5">Per persona</h2>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead><tr><th>Persona</th><th>Sezione</th><th class="text-end">Presente</th><th class="text-end">Assente</th><th class="text-end">%</th></tr></thead>
+                    <tbody>
+                        @foreach (var p in people)
+                        {
+                            <tr>
+                                <td>@p.Name @if (p.Role == Roles.Reinforcement) { <span class="badge text-bg-warning">Rinforzo</span> }</td>
+                                <td class="text-muted">@p.Section</td>
+                                <td class="text-end">@p.Present</td><td class="text-end">@p.Absent</td>
+                                <td class="text-end">@(p.Total == 0 ? "–" : p.Pct + "%")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private record Person(string Name, string Role, string Section, int Present, int Absent)
+    {
+        public int Total => Present + Absent;
+        public int Pct => Total == 0 ? 0 : (int)Math.Round(100.0 * Present / Total);
+    }
+    private record Sect(string Name, int People, int Present, int Total) { public int Pct => Total == 0 ? 0 : (int)Math.Round(100.0 * Present / Total); }
+
+    private List<BandEvent> events = new();
+    private List<EventMember> allRows = new();
+    private List<MemberDetail> members = new();
+    private List<Person> people = new();
+    private List<Sect> sections = new();
+    private int eventsCounted;
+    private string period = "90", kind = "";
+
+    protected override async Task LoadAsync()
+    {
+        if (!CanRead(Features.Attendance) || !CanRead(Features.Members)) return;
+        members = await Bands.GetMembersAsync(BandId);
+        events = await Bands.GetEventsAsync(BandId);
+        allRows = await Bands.GetBandEventMembersAsync(BandId);
+        Recalc();
+    }
+
+    private void Recalc()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var from = period == "0" ? DateTimeOffset.MinValue : now.AddDays(-int.Parse(period));
+        var ids = events.Where(e => e.EndsAt <= now && e.StartsAt >= from && (kind == "" || e.Kind == kind)).Select(e => e.Id).ToHashSet();
+        // conta solo gli eventi in cui almeno una persona e' stata segnata
+        var rows = allRows.Where(r => ids.Contains(r.EventId)).ToList();
+        var done = rows.Where(r => r.Attended is not null).Select(r => r.EventId).ToHashSet();
+        rows = rows.Where(r => done.Contains(r.EventId)).ToList();
+        eventsCounted = done.Count;
+
+        people = members.Select(m =>
+        {
+            var mine = rows.Where(r => r.MemberId == m.Id).ToList();
+            return new Person(string.IsNullOrWhiteSpace(m.FullName) ? "Membro" : m.FullName, m.Role,
+                string.IsNullOrWhiteSpace(m.Section) ? "Senza sezione" : m.Section!,
+                mine.Count(r => r.Attended == true), mine.Count(r => r.Attended != true));
+        }).Where(p => p.Total > 0).OrderByDescending(p => p.Pct).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+        sections = people.GroupBy(p => p.Section)
+            .Select(g => new Sect(g.Key, g.Count(), g.Sum(p => p.Present), g.Sum(p => p.Total)))
+            .OrderByDescending(s => s.Pct).ThenBy(s => s.Name).ToList();
+    }
+
+    private async Task Download()
+    {
+        await Run(async () =>
+        {
+            var data = new List<object[]> { new object[] { "Persona", "Ruolo", "Sezione", "Presente", "Assente", "Percentuale" } };
+            data.AddRange(people.Select(p => new object[] { p.Name, Roles.Label(p.Role), p.Section, p.Present, p.Absent, p.Pct }));
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/excel.js");
+            await module.InvokeVoidAsync("downloadXlsx", $"statistiche-presenze-{DateTime.Now:yyyy-MM-dd}.xlsx", "Statistiche", data);
+        });
+    }
+}

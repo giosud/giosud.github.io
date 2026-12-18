@@ -1,0 +1,46 @@
+@page "/presenza/{Token}"
+@attribute [Authorize]
+@inject BandService Bands
+@inject BrowserTime Time
+
+<PageTitle>Presenza - BandApp</PageTitle>
+
+<div class="mx-auto text-center" style="max-width: 460px">
+    @if (error is not null)
+    {
+        <div class="display-1">⚠️</div>
+        <h1 class="h4 mt-2">Presenza non registrata</h1>
+        <p>@error</p>
+    }
+    else if (result is null)
+    {
+        <p class="text-muted">Registro la presenza...</p>
+    }
+    else
+    {
+        <div class="display-1">✅</div>
+        <h1 class="h4 mt-2">Presenza registrata</h1>
+        <p class="mb-1">@result.Title</p>
+        <p class="text-muted">@when</p>
+        <a class="btn btn-primary" href="bande/@result.BandId/eventi/@result.EventId">Vai all'evento</a>
+    }
+</div>
+
+@code {
+    [Parameter] public string Token { get; set; } = "";
+
+    private CheckInResult? result;
+    private string? error, when;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        error = null; result = null;
+        try
+        {
+            result = await Bands.CheckInAsync(Token);
+            var start = await Time.ToLocalAsync(result.StartsAt);
+            when = new System.Globalization.CultureInfo("it-IT").TextInfo.ToTitleCase(start.ToString("dddd d MMMM, HH:mm", new System.Globalization.CultureInfo("it-IT")));
+        }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+    }
+}

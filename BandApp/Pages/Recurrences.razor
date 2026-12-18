@@ -1,0 +1,179 @@
+@page "/bande/{BandId:guid}/ricorrenze"
+@attribute [Authorize]
+@inherits BandPageBase
+@inject IJSRuntime JS
+@inject BrowserTime Time
+
+<PageTitle>Prove ricorrenti - BandApp</PageTitle>
+
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded)
+{
+    <p class="text-muted">Caricamento...</p>
+}
+else if (Band is null)
+{
+    <p>Banda non trovata.</p>
+}
+else if (!CanManage(Features.Events))
+{
+    <p>Non hai il permesso di gestire gli eventi. <a href="bande/@BandId/agenda">Torna all'agenda</a>.</p>
+}
+else
+{
+    <div style="max-width: 720px">
+        <a class="small" href="bande/@BandId/agenda">← Agenda di @Band.Name</a>
+        <h1 class="h3 mt-2">Eventi ricorrenti</h1>
+        <p class="text-muted small">
+            Indica in quali giorni e a che ora si svolgono, ad esempio le prove. Gli eventi vengono creati per il mese corrente e,
+            nell'ultima settimana di ogni mese, per quello successivo. Tutti i membri sono associati agli eventi creati.
+        </p>
+
+        <div class="card mb-3">
+            <div class="card-body">
+                <h2 class="h5">Ricorrenze attive</h2>
+                @if (series.Count == 0)
+                {
+                    <p class="text-muted mb-0">Nessuna ricorrenza.</p>
+                }
+                else
+                {
+                    <div class="list-group">
+                        @foreach (var s in series)
+                        {
+                            <div class="list-group-item d-flex flex-wrap align-items-center gap-2 @(s.Active ? "" : "text-muted")">
+                                <span class="flex-grow-1">
+                                    <strong>@Days[s.Weekday - 1]</strong> @s.Range · @s.Title
+                                    <span class="small text-muted">(@EventKinds.Label(s.Kind)@(string.IsNullOrWhiteSpace(s.Location) ? "" : ", " + s.Location))</span>
+                                    @if (!s.Active) { <span class="badge text-bg-secondary ms-1">In pausa</span> }
+                                </span>
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => Toggle(s)">@(s.Active ? "Metti in pausa" : "Riattiva")</button>
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => Remove(s)">Elimina</button>
+                            </div>
+                        }
+                    </div>
+                    <p class="small text-muted mt-2 mb-0">Eliminando una ricorrenza si eliminano anche i suoi eventi futuri; quelli passati restano.</p>
+                }
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-body">
+                <h2 class="h5">Nuova ricorrenza</h2>
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-4">
+                        <label class="form-label" for="rkind">Tipo</label>
+                        <select id="rkind" class="form-select" value="@kind" @onchange="OnKind">
+                            @foreach (var (key, label) in EventKinds.All) { <option value="@key">@label</option> }
+                        </select>
+                    </div>
+                    <div class="col-sm-8">
+                        <label class="form-label" for="rtitle"><span class="text-danger">*</span> Titolo</label>
+                        <input id="rtitle" class="form-control" @bind="title" @bind:event="oninput" />
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="rloc">Luogo</label>
+                    <input id="rloc" class="form-control" placeholder="Via, numero, città" @bind="location" @bind:event="oninput" />
+                    @if (kind == EventKinds.Rehearsal && !string.IsNullOrWhiteSpace(Band.RehearsalAddress))
+                    {
+                        <div class="form-text">Per le prove si parte dalla sala prove della banda.</div>
+                    }
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Giorni e orari</label>
+                    @for (var i = 0; i < 7; i++)
+                    {
+                        var d = i;
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                            <div class="form-check" style="min-width: 8.5rem">
+                                <input id="rday-@d" class="form-check-input" type="checkbox" @bind="slots[d].On" />
+                                <label class="form-check-label" for="rday-@d">@Days[d]</label>
+                            </div>
+                            <input type="time" class="form-control form-control-sm" style="width: 8rem" disabled="@(!slots[d].On)" @bind="slots[d].Start" aria-label="Inizio @Days[d]" />
+                            <span>–</span>
+                            <input type="time" class="form-control form-control-sm" style="width: 8rem" disabled="@(!slots[d].On)" @bind="slots[d].End" aria-label="Fine @Days[d]" />
+                        </div>
+                    }
+                </div>
+                <button class="btn btn-primary" disabled="@(busy || !CanCreate)" @onclick="Create">@(busy ? "Creazione..." : "Crea ricorrenze ed eventi")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly string[] Days = { "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica" };
+
+    private class Slot { public bool On; public TimeOnly Start = new(21, 0); public TimeOnly End = new(23, 0); }
+
+    private List<EventSeries> series = new();
+    private readonly Slot[] slots = Enumerable.Range(0, 7).Select(_ => new Slot()).ToArray();
+    private string kind = EventKinds.Rehearsal, title = "Prova", location = "";
+    private bool busy;
+
+    private bool CanCreate => !string.IsNullOrWhiteSpace(title) && slots.Any(s => s.On) && slots.Where(s => s.On).All(s => s.End != s.Start);
+
+    protected override async Task LoadAsync()
+    {
+        if (!CanManage(Features.Events)) return;
+        location = Band!.RehearsalAddress ?? "";
+        series = await Bands.GetSeriesAsync(BandId);
+    }
+
+    private void OnKind(ChangeEventArgs e)
+    {
+        var old = kind;
+        kind = e.Value?.ToString() ?? kind;
+        var hall = Band!.RehearsalAddress ?? "";
+        if (kind == EventKinds.Rehearsal && string.IsNullOrWhiteSpace(location)) location = hall;
+        else if (kind != EventKinds.Rehearsal && location == hall) location = "";
+        if (string.IsNullOrWhiteSpace(title) || title == EventKinds.Label(old)) title = EventKinds.Label(kind);
+    }
+
+    private async Task Create()
+    {
+        busy = true;
+        string? summary = null;
+        await Run(async () =>
+        {
+            var tz = await Time.TimeZoneAsync();
+            var created = 0; var events = 0;
+            for (var i = 0; i < 7; i++)
+            {
+                if (!slots[i].On) continue;
+                var s = await Bands.AddSeriesAsync(new EventSeries
+                {
+                    BandId = BandId, Kind = kind, Title = title.Trim(), Location = string.IsNullOrWhiteSpace(location) ? null : location.Trim(),
+                    Weekday = i + 1, StartTime = slots[i].Start.ToString("HH:mm"), EndTime = slots[i].End.ToString("HH:mm"), Tz = tz, Active = true
+                });
+                created++;
+                events += await Bands.GenerateSeriesEventsAsync(s.Id);
+            }
+            series = await Bands.GetSeriesAsync(BandId);
+            foreach (var sl in slots) sl.On = false;
+            summary = $"Create {created} ricorrenze e {events} eventi.";
+        });
+        if (Error is null) Info = summary;
+        busy = false;
+    }
+
+    private async Task Toggle(EventSeries s) =>
+        await Run(async () =>
+        {
+            await Bands.SetSeriesActiveAsync(s.Id, !s.Active);
+            s.Active = !s.Active;
+            if (s.Active) await Bands.GenerateSeriesEventsAsync(s.Id);
+        });
+
+    private async Task Remove(EventSeries s)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Eliminare la ricorrenza di {Days[s.Weekday - 1].ToLowerInvariant()} e i suoi eventi futuri?")) return;
+        await Run(async () =>
+        {
+            await Bands.DeleteSeriesAsync(s.Id);
+            series.Remove(s);
+        });
+    }
+}

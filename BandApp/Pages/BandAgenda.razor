@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inherits BandPageBase
 @inject IJSRuntime JS
+@inject BrowserTime Time
 
 <PageTitle>Agenda - BandApp</PageTitle>
 
@@ -33,12 +34,13 @@ else
         }
     </div>
     <div style="max-width: 640px">
-        <AgendaView Events="events" />
+        <AgendaView Events="events" BandId="BandId" Now="now" CanCreate="@CanManage(Features.Events)" CanStats="@(CanRead(Features.Attendance) && CanRead(Features.Members))" />
     </div>
 }
 
 @code {
     private List<AgendaEvent> events = new();
+    private DateTime now = DateTime.Now;
 
     private async Task Leave()
     {
@@ -49,9 +51,33 @@ else
         if (Error is null) Nav.NavigateTo("");
     }
 
-    protected override Task LoadAsync()
+    /// <summary>Rete di sicurezza: se la creazione programmata del database non è attiva, la fa chi gestisce gli eventi aprendo l'agenda.</summary>
+    private async Task GenerateRecurringAsync()
     {
-        events = FakeAgenda.For(new[] { new MyBand { Id = Band!.Id, Name = Band.Name } });
-        return Task.CompletedTask;
+        try
+        {
+            foreach (var s in (await Bands.GetSeriesAsync(BandId)).Where(x => x.Active))
+                await Bands.GenerateSeriesEventsAsync(s.Id);
+        }
+        catch { /* facoltativo: l'agenda si apre comunque */ }
+    }
+
+    protected override async Task LoadAsync()
+    {
+        now = await Time.NowAsync();
+        if (!CanRead(Features.Events) && !CanRead(Features.Attendance)) { events = new(); return; }
+        if (CanManage(Features.Events)) await GenerateRecurringAsync();
+        var list = await Bands.GetEventsAsync(BandId);
+        var members = await Bands.GetBandEventMembersAsync(BandId);
+        var me = (await Bands.GetMyBandsAsync()).FirstOrDefault(b => b.Id == BandId)?.MemberId;
+        var starts = await Time.ToLocalAsync(list.Select(e => e.StartsAt));
+        var ends = await Time.ToLocalAsync(list.Select(e => e.EndsAt));
+        events = list.Select((e, i) =>
+        {
+            var m = members.Where(x => x.EventId == e.Id).ToList();
+            return new AgendaEvent(e.Id, e.BandId, Band!.Name, e.Kind, e.Title, starts[i], ends[i], e.Location,
+                m.Count(x => x.Response == EventResponses.Going), m.Count,
+                m.FirstOrDefault(x => x.MemberId == me)?.Response);
+        }).ToList();
     }
 }

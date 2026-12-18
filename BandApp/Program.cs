@@ -30,6 +30,7 @@ builder.Services.AddSingleton<PendingInvite>();
 builder.Services.AddSingleton<PendingPdf>();
 builder.Services.AddSingleton<PendingRecovery>();
 builder.Services.AddScoped<PdfTools>();
+builder.Services.AddScoped<BrowserTime>();
 
 var host = builder.Build();
 

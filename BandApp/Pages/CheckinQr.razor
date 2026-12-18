@@ -1,0 +1,79 @@
+@page "/bande/{BandId:guid}/appello-qr"
+@attribute [Authorize]
+@inherits BandPageBase
+@using QRCoder
+@inject IJSRuntime JS
+
+<PageTitle>QR code per la presenza - BandApp</PageTitle>
+
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded)
+{
+    <p class="text-muted">Caricamento...</p>
+}
+else if (Band is null)
+{
+    <p>Banda non trovata.</p>
+}
+else if (!CanManage(Features.Attendance))
+{
+    <p>Non hai il permesso di fare l'appello. <a href="bande/@BandId/agenda">Torna all'agenda</a>.</p>
+}
+else
+{
+    <div style="max-width: 560px">
+        <a class="small no-print" href="bande/@BandId/agenda">← Agenda di @Band.Name</a>
+        <h1 class="h3 mt-2 no-print">QR code per la presenza</h1>
+        <p class="text-muted small no-print">
+            Ogni membro lo inquadra con la fotocamera del telefono: la presenza viene confermata per l'evento più vicino
+            (in corso, o che inizia entro 3 ore). Il codice vale per tutta la banda: puoi stamparlo o mostrarlo da questo dispositivo.
+        </p>
+
+        @if (svg is not null)
+        {
+            <div class="print-area text-center">
+                <div class="bg-white d-inline-block p-3 rounded" style="width: min(100%, 360px)">
+                    @((MarkupString)svg)
+                </div>
+                <p class="mt-2 mb-0 fs-5 print-only-title">@Band.Name · Presenza alle prove</p>
+                <p class="small text-muted mb-0 no-print">Inquadra il codice con la fotocamera e accedi se richiesto.</p>
+            </div>
+        }
+
+        <div class="d-flex flex-wrap gap-2 mt-3 no-print">
+            <button class="btn btn-primary" @onclick="Print">Stampa</button>
+            <button class="btn btn-outline-danger" disabled="@busy" @onclick="Regenerate">Rigenera il codice</button>
+        </div>
+        <p class="small text-muted mt-2 no-print">Rigenerando, il codice stampato in precedenza smette di funzionare.</p>
+    </div>
+}
+
+@code {
+    private string? svg;
+    private bool busy;
+
+    protected override async Task LoadAsync()
+    {
+        if (!CanManage(Features.Attendance)) return;
+        await Show(await Bands.GetCheckinTokenAsync(BandId));
+    }
+
+    private Task Show(string token)
+    {
+        using var gen = new QRCodeGenerator();
+        using var data = gen.CreateQrCode(Nav.BaseUri + "presenza/" + token, QRCodeGenerator.ECCLevel.M);
+        svg = new SvgQRCode(data).GetGraphic(new System.Drawing.Size(320, 320), "#000000", "#ffffff", true, SvgQRCode.SizingMode.ViewBoxAttribute);
+        return Task.CompletedTask;
+    }
+
+    private async Task Print() => await JS.InvokeVoidAsync("window.print");
+
+    private async Task Regenerate()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Generare un nuovo codice? Quello già stampato o mostrato smetterà di funzionare.")) return;
+        busy = true;
+        await Run(async () => await Show(await Bands.RegenerateCheckinTokenAsync(BandId)), "Nuovo codice generato.");
+        busy = false;
+    }
+}

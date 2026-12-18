@@ -1,0 +1,448 @@
+@page "/bande/{BandId:guid}/eventi/nuovo"
+@page "/bande/{BandId:guid}/eventi/{EventId:guid}"
+@attribute [Authorize]
+@inherits BandPageBase
+@inject IJSRuntime JS
+@inject BrowserTime Time
+
+<PageTitle>@(IsNew ? "Nuovo evento" : "Evento") - BandApp</PageTitle>
+
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded)
+{
+    <p class="text-muted">Caricamento...</p>
+}
+else if (Band is null || (!IsNew && ev is null))
+{
+    <p>Evento non trovato. <a href="bande/@BandId/agenda">Torna all'agenda</a>.</p>
+}
+else if (IsNew && !CanManage(Features.Events))
+{
+    <p>Non hai il permesso di creare eventi. <a href="bande/@BandId/agenda">Torna all'agenda</a>.</p>
+}
+else
+{
+    <div style="max-width: 720px">
+        <a class="small" href="bande/@BandId/agenda">← Agenda di @Band.Name</a>
+
+        @if (!IsNew)
+        {
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                <h1 class="h3 mb-0">@ev!.Title</h1>
+                <span class="badge @(ev.Kind == EventKinds.Concert ? "text-bg-danger" : "text-bg-secondary")">@EventKinds.Label(ev.Kind)</span>
+            </div>
+            <p class="text-muted mb-3">
+                @When()
+                @if (!string.IsNullOrWhiteSpace(ev.Location))
+                {
+                    <span> · @ev.Location</span>
+                    <a class="ms-1" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=@Uri.EscapeDataString(ev.Location.Trim())">Mappa ↗</a>
+                }
+            </p>
+            @if (!string.IsNullOrWhiteSpace(ev.Notes)) { <p style="white-space: pre-line">@ev.Notes</p> }
+            @if (CanRead(Features.Attendance))
+            {
+                <p><a class="btn btn-outline-primary btn-sm" href="bande/@BandId/eventi/@EventId/appello">@(CanManage(Features.Attendance) ? "Appello e presenze" : "Presenze")</a></p>
+            }
+
+            @if (mine is not null)
+            {
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <h2 class="h6">La tua partecipazione</h2>
+                        @if (Started)
+                        {
+                            <p class="mb-0">@(mine.Response == EventResponses.Declined ? "Avevi indicato che non partecipi." : "Avevi indicato che partecipi.") L'evento è già iniziato: la risposta non si può più cambiare.</p>
+                        }
+                        else
+                        {
+                            <div class="btn-group" role="group" aria-label="La tua partecipazione">
+                                <button class="btn @(mine.Response == EventResponses.Going ? "btn-success" : "btn-outline-secondary")" @onclick="() => Respond(EventResponses.Going)">Partecipo</button>
+                                <button class="btn @(mine.Response == EventResponses.Declined ? "btn-warning" : "btn-outline-secondary")" @onclick="() => Respond(EventResponses.Declined)">Non partecipo</button>
+                            </div>
+                            <p class="small text-muted mt-2 mb-0">È una previsione: la presenza vera viene confermata con l'appello.</p>
+                        }
+                    </div>
+                </div>
+            }
+        }
+        else
+        {
+            <h1 class="h3 mt-2 mb-3">Nuovo evento</h1>
+        }
+
+        @if (CanManage(Features.Events))
+        {
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h2 class="h5">@(IsNew ? "Dettagli" : "Modifica l'evento")</h2>
+                    <div class="row g-3 mb-3">
+                        <div class="col-sm-4">
+                            <label class="form-label" for="kind">Tipo</label>
+                            <select id="kind" class="form-select" value="@kind" @onchange="OnKind">
+                                @foreach (var (key, label) in EventKinds.All) { <option value="@key">@label</option> }
+                            </select>
+                        </div>
+                        <div class="col-sm-8">
+                            <label class="form-label" for="title"><span class="text-danger">*</span> Titolo</label>
+                            <input id="title" class="form-control" @bind="title" @bind:event="oninput" />
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="start">Inizio</label>
+                            <input id="start" type="datetime-local" class="form-control" @bind="start" @bind:after="OnStartChanged" />
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="end">Fine</label>
+                            <input id="end" type="datetime-local" class="form-control" @bind="end" />
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="loc">Luogo</label>
+                        <div class="input-group">
+                            <input id="loc" class="form-control" placeholder="Via, numero, città" @bind="location" @bind:event="oninput" />
+                            @if (!string.IsNullOrWhiteSpace(location))
+                            {
+                                <a class="btn btn-outline-secondary" target="_blank" rel="noopener" title="Apri la mappa con questo indirizzo"
+                                   href="https://www.google.com/maps/search/?api=1&query=@Uri.EscapeDataString(location.Trim())">Mappa ↗</a>
+                            }
+                        </div>
+                        @if (kind == EventKinds.Rehearsal && !string.IsNullOrWhiteSpace(Band.RehearsalAddress))
+                        {
+                            <div class="form-text">Per le prove si parte dalla sala prove della banda: @Band.RehearsalAddress</div>
+                        }
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="notes">Note</label>
+                        <textarea id="notes" class="form-control" rows="3" @bind="notes" @bind:event="oninput"></textarea>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input id="notify" class="form-check-input" type="checkbox" @bind="notify" />
+                        <label class="form-check-label" for="notify">Avvisa i membri dell'evento</label>
+                        <div class="form-text">La richiesta viene registrata; l'invio delle notifiche arriverà più avanti.</div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button class="btn btn-primary" disabled="@(saving || !CanSave)" @onclick="Save">@(saving ? "Salvataggio..." : IsNew ? "Crea evento" : "Salva")</button>
+                        @if (!IsNew) { <button class="btn btn-outline-danger ms-auto" @onclick="Delete">Elimina evento</button> }
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (IsNew)
+        {
+            <p class="small text-muted">Alla creazione partecipano tutti i membri della banda. Dopo averlo salvato potrai cambiare i partecipanti e scegliere i brani della scaletta.</p>
+        }
+        else
+        {
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h2 class="h5">Scaletta</h2>
+                    @if (setlist.Count == 0)
+                    {
+                        <p class="text-muted mb-2">Nessun brano in scaletta.</p>
+                    }
+                    else
+                    {
+                        <ol class="list-group list-group-numbered mb-2">
+                            @for (var i = 0; i < setlist.Count; i++)
+                            {
+                                var idx = i;
+                                var piece = pieces.FirstOrDefault(x => x.Id == setlist[idx].PieceId);
+                                <li class="list-group-item d-flex align-items-center gap-2">
+                                    <span class="flex-grow-1">
+                                        @(piece?.Title ?? "Brano")
+                                        @if (!string.IsNullOrEmpty(piece?.Composer)) { <span class="small text-muted"> · @piece!.Composer</span> }
+                                    </span>
+                                    @if (CanManage(Features.Events))
+                                    {
+                                        <button class="btn btn-sm btn-outline-secondary" disabled="@(idx == 0)" aria-label="Sposta su" @onclick="() => MovePiece(idx, -1)">▲</button>
+                                        <button class="btn btn-sm btn-outline-secondary" disabled="@(idx == setlist.Count - 1)" aria-label="Sposta giù" @onclick="() => MovePiece(idx, 1)">▼</button>
+                                        <button class="btn btn-sm btn-outline-danger" aria-label="Togli dalla scaletta" @onclick="() => RemovePiece(idx)">✕</button>
+                                    }
+                                </li>
+                            }
+                        </ol>
+                    }
+                    @if (CanManage(Features.Events))
+                    {
+                        @if (!CanRead(Features.Repertoire))
+                        {
+                            <p class="small text-muted mb-0">Per scegliere i brani serve il permesso di lettura del Repertorio.</p>
+                        }
+                        else
+                        {
+                            <div class="input-group">
+                                <select class="form-select" @bind="pieceToAdd" aria-label="Brano da aggiungere">
+                                    <option value="">Aggiungi un brano del repertorio...</option>
+                                    @foreach (var p in pieces.Where(p => setlist.All(s => s.PieceId != p.Id)).OrderBy(p => p.Title, StringComparer.CurrentCultureIgnoreCase))
+                                    {
+                                        <option value="@p.Id">@p.Title</option>
+                                    }
+                                </select>
+                                <button class="btn btn-outline-primary" disabled="@string.IsNullOrEmpty(pieceToAdd)" @onclick="AddPiece">Aggiungi</button>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h2 class="h5">Partecipanti <span class="text-muted fs-6">@going su @participants.Count</span></h2>
+                    @if (participants.Count == 0)
+                    {
+                        <p class="text-muted mb-2">Nessun partecipante.</p>
+                    }
+                    else
+                    {
+                        <div class="list-group mb-2">
+                            @foreach (var pm in participants.OrderBy(x => NameOf(x.MemberId), StringComparer.CurrentCultureIgnoreCase))
+                            {
+                                var who = names.GetValueOrDefault(pm.MemberId);
+                                <div class="list-group-item d-flex align-items-center gap-2">
+                                    <span class="flex-grow-1">@NameOf(pm.MemberId)@(pm.MemberId == myMemberId ? " (tu)" : "")
+                                        @if (who is not null && who.Role == Roles.Reinforcement) { <span class="badge text-bg-warning ms-1">Rinforzo</span> }
+                                    </span>
+                                    @if (pm.Attended == true) { <span class="badge text-bg-success">Presente</span> }
+                                    else if (pm.Attended == false) { <span class="badge text-bg-danger">Assente</span> }
+                                    else if (pm.Response == EventResponses.Declined) { <span class="badge text-bg-warning">Non partecipa</span> }
+                                    else { <span class="badge text-bg-secondary">Partecipa</span> }
+                                    @if (CanManage(Features.Events))
+                                    {
+                                        <button class="btn btn-sm btn-outline-danger" aria-label="Togli dai partecipanti" @onclick="() => RemoveParticipant(pm.MemberId)">✕</button>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                    @if (CanManage(Features.Events))
+                    {
+                        @if (!CanRead(Features.Members))
+                        {
+                            <p class="small text-muted mb-0">Per aggiungere partecipanti serve il permesso di lettura dei Membri.</p>
+                        }
+                        else
+                        {
+                            <div class="input-group">
+                                <select class="form-select" @bind="memberToAdd" aria-label="Persona da aggiungere">
+                                    <option value="">Aggiungi una persona (anche un rinforzo)...</option>
+                                    @foreach (var m in names.Values.Where(m => participants.All(x => x.MemberId != m.Id)).OrderBy(m => m.FullName, StringComparer.CurrentCultureIgnoreCase))
+                                    {
+                                        <option value="@m.Id">@m.FullName@(m.Role == Roles.Reinforcement ? " (rinforzo)" : "")</option>
+                                    }
+                                </select>
+                                <button class="btn btn-outline-primary" disabled="@string.IsNullOrEmpty(memberToAdd)" @onclick="AddParticipant">Aggiungi</button>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+
+            @if (CanManage(Features.Events) && ListsDirty)
+            {
+                <div class="card border-warning mb-3 position-sticky" style="bottom: .5rem; z-index: 5">
+                    <div class="card-body py-2">
+                        <div class="fw-semibold mb-1">Modifiche a scaletta e partecipanti non ancora salvate</div>
+                        <div class="form-check mb-2">
+                            <input id="notify-lists" class="form-check-input" type="checkbox" @bind="notifyLists" />
+                            <label class="form-check-label" for="notify-lists">Avvisa i membri dell'evento delle modifiche</label>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-primary btn-sm" disabled="@savingLists" @onclick="SaveLists">@(savingLists ? "Salvataggio..." : "Salva modifiche")</button>
+                            <button class="btn btn-outline-secondary btn-sm" disabled="@savingLists" @onclick="CancelLists">Annulla</button>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public Guid EventId { get; set; }
+
+    private bool IsNew => EventId == Guid.Empty;
+
+    private BandEvent? ev;
+    private string kind = EventKinds.Rehearsal, title = "", location = "", notes = "";
+    private DateTime start, end, lastStart, now = DateTime.Now, evStart, evEnd;
+    private bool notify, saving, notifyLists, savingLists;
+    private List<Guid> savedMemberIds = new(), savedPieceIds = new();
+
+    private Guid myMemberId;
+    private List<EventMember> participants = new();
+    private Dictionary<Guid, MemberDetail> names = new();
+    private List<EventPiece> setlist = new();
+    private List<Piece> pieces = new();
+    private string? pieceToAdd, memberToAdd;
+
+    private EventMember? mine => participants.FirstOrDefault(x => x.MemberId == myMemberId);
+    private int going => participants.Count(x => x.Response == EventResponses.Going);
+    private bool Started => now >= evStart;
+    private bool CanSave => !string.IsNullOrWhiteSpace(title) && end > start;
+
+    protected override async Task LoadAsync()
+    {
+        now = await Time.NowAsync();
+        myMemberId = (await Bands.GetMyBandsAsync()).FirstOrDefault(b => b.Id == BandId)?.MemberId ?? Guid.Empty;
+
+        if (IsNew)
+        {
+            ev = null;
+            var d = now.Date.AddDays(1).AddHours(21);
+            kind = EventKinds.Rehearsal; title = "Prova"; start = lastStart = d; end = d.AddHours(2);
+            location = Band!.RehearsalAddress ?? ""; notes = ""; notify = false;
+            return;
+        }
+
+        ev = await Bands.GetEventAsync(EventId);
+        if (ev is null || ev.BandId != BandId) { ev = null; return; }
+        evStart = await Time.ToLocalAsync(ev.StartsAt);
+        evEnd = await Time.ToLocalAsync(ev.EndsAt);
+        kind = ev.Kind; title = ev.Title; start = lastStart = evStart; end = evEnd;
+        location = ev.Location ?? ""; notes = ev.Notes ?? ""; notify = false;
+
+        await LoadLists();
+        if (CanRead(Features.Repertoire)) pieces = await Bands.GetPiecesAsync(BandId);
+        else pieces = new();
+        names = CanRead(Features.Members) ? (await Bands.GetMembersAsync(BandId)).ToDictionary(m => m.Id) : new();
+        if (names.Count == 0 && myMemberId != Guid.Empty)
+        {
+            var me = (await Bands.GetMyBandsAsync()).FirstOrDefault(b => b.Id == BandId);
+            var profile = await Bands.GetMyProfileAsync();
+            if (me is not null) names[me.MemberId] = new MemberDetail { Id = me.MemberId, BandId = BandId, Role = me.Role, FullName = profile?.FullName ?? "" };
+        }
+    }
+
+    private async Task LoadLists()
+    {
+        participants = await Bands.GetEventMembersAsync(EventId);
+        setlist = await Bands.GetEventPiecesAsync(EventId);
+        savedMemberIds = participants.Select(x => x.MemberId).ToList();
+        savedPieceIds = setlist.Select(x => x.PieceId).ToList();
+        notifyLists = false;
+    }
+
+    /// <summary>Scaletta e partecipanti si modificano come bozza e si salvano insieme.</summary>
+    private bool ListsDirty =>
+        !participants.Select(x => x.MemberId).OrderBy(x => x).SequenceEqual(savedMemberIds.OrderBy(x => x))
+        || !setlist.Select(x => x.PieceId).SequenceEqual(savedPieceIds);
+
+    private string NameOf(Guid memberId) =>
+        names.TryGetValue(memberId, out var m) && !string.IsNullOrWhiteSpace(m.FullName) ? m.FullName : "Membro della banda";
+
+    private string When()
+    {
+        var culture = new System.Globalization.CultureInfo("it-IT");
+        var day = culture.TextInfo.ToTitleCase(evStart.ToString("dddd d MMMM yyyy", culture));
+        return evEnd.Date == evStart.Date ? $"{day}, {evStart:HH:mm}–{evEnd:HH:mm}" : $"{day} {evStart:HH:mm} – {evEnd:d/M HH:mm}";
+    }
+
+    private void OnStartChanged()
+    {
+        end += start - lastStart;
+        lastStart = start;
+    }
+
+    private void OnKind(ChangeEventArgs e)
+    {
+        var old = kind;
+        kind = e.Value?.ToString() ?? kind;
+        var hall = Band!.RehearsalAddress ?? "";
+        // Solo le prove partono dalla sala prove della banda
+        if (kind == EventKinds.Rehearsal && string.IsNullOrWhiteSpace(location)) location = hall;
+        else if (kind != EventKinds.Rehearsal && location == hall) location = "";
+        if (string.IsNullOrWhiteSpace(title) || title == EventKinds.Label(old)) title = EventKinds.Label(kind);
+    }
+
+    private static string? N(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private async Task Save()
+    {
+        saving = true;
+        BandEvent? saved = null;
+        await Run(async () =>
+        {
+            var e = new BandEvent
+            {
+                Id = ev?.Id ?? Guid.Empty, BandId = BandId, Kind = kind, Title = title.Trim(),
+                StartsAt = await Time.FromLocalAsync(start), EndsAt = await Time.FromLocalAsync(end),
+                Location = N(location), Notes = N(notes), SeriesId = ev?.SeriesId
+            };
+            saved = await Bands.SaveEventAsync(e, IsNew, notify);
+        }, "Evento salvato.");
+        saving = false;
+        if (Error is not null || saved is null) return;
+        if (IsNew) Nav.NavigateTo($"bande/{BandId}/eventi/{saved.Id}", replace: true);
+        else
+        {
+            ev = saved;
+            evStart = start; evEnd = end; lastStart = start; notify = false;
+        }
+    }
+
+    private async Task Delete()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Eliminare l'evento «{ev!.Title}»? Partecipanti e scaletta andranno persi.")) return;
+        await Run(() => Bands.DeleteEventAsync(EventId));
+        if (Error is null) Nav.NavigateTo($"bande/{BandId}/agenda");
+    }
+
+    private async Task Respond(string response)
+    {
+        await Run(async () =>
+        {
+            await Bands.SetEventResponseAsync(EventId, myMemberId, response);
+            mine!.Response = response;
+        });
+    }
+
+    private void AddParticipant()
+    {
+        if (!Guid.TryParse(memberToAdd, out var id)) return;
+        participants.Add(new EventMember { EventId = EventId, MemberId = id, BandId = BandId, Response = EventResponses.Going });
+        memberToAdd = null;
+    }
+
+    private void RemoveParticipant(Guid memberId) => participants.RemoveAll(x => x.MemberId == memberId);
+
+    private void AddPiece()
+    {
+        if (!Guid.TryParse(pieceToAdd, out var id)) return;
+        setlist.Add(new EventPiece { EventId = EventId, PieceId = id, BandId = BandId, Position = setlist.Count });
+        pieceToAdd = null;
+    }
+
+    private void RemovePiece(int idx) => setlist.RemoveAt(idx);
+
+    private void MovePiece(int idx, int delta)
+    {
+        var to = idx + delta;
+        if (to < 0 || to >= setlist.Count) return;
+        (setlist[idx], setlist[to]) = (setlist[to], setlist[idx]);
+    }
+
+    private async Task CancelLists() => await Run(LoadLists);
+
+    private async Task SaveLists()
+    {
+        savingLists = true;
+        await Run(async () =>
+        {
+            var members = participants.Select(x => x.MemberId).ToHashSet();
+            foreach (var id in savedMemberIds.Where(x => !members.Contains(x))) await Bands.RemoveEventMemberAsync(EventId, id);
+            foreach (var id in members.Where(x => !savedMemberIds.Contains(x))) await Bands.AddEventMemberAsync(EventId, id);
+
+            var pieceIds = setlist.Select(x => x.PieceId).ToList();
+            foreach (var id in savedPieceIds.Where(x => !pieceIds.Contains(x))) await Bands.RemoveEventPieceAsync(EventId, id);
+            for (var i = 0; i < pieceIds.Count; i++)
+                if (!savedPieceIds.Contains(pieceIds[i])) await Bands.AddEventPieceAsync(EventId, pieceIds[i], i);
+            await Bands.SaveEventPieceOrderAsync(EventId, pieceIds);
+
+            if (notifyLists) await Bands.AddEventNoticeAsync(EventId, BandId);
+            await LoadLists();
+        }, "Modifiche salvate.");
+        savingLists = false;
+    }
+}
