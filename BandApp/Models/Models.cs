@@ -179,7 +179,7 @@ public static class ShareModes
 
     public static readonly (string Key, string Label)[] Options =
     {
-        (Events, "Collegato a un evento futuro"),
+        (Events, "Collegato a un evento (fino alla sua conclusione)"),
         (All, "Tutti i membri"),
         (None, "Solo chi gestisce il repertorio"),
     };

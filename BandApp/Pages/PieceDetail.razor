@@ -5,6 +5,7 @@
 @inject IJSRuntime JS
 @inject PendingPdf Pending
 @inject PdfTools Pdf
+@inject BrowserTime Time
 
 <PageTitle>@(string.IsNullOrWhiteSpace(f.Title) ? "Brano" : f.Title) - BandApp</PageTitle>
 
@@ -80,7 +81,7 @@ else
                                 <select id="pshare" class="form-select" @bind="f.Share" disabled="@(!canEdit)">
                                     @foreach (var (key, label) in ShareModes.Options) { <option value="@key">@label</option> }
                                 </select>
-                                <div class="form-text">La visibilità in base agli eventi si attiverà quando gli eventi saranno disponibili.</div>
+                                <div class="form-text">Con «Collegato a un evento» membri e rinforzi vedono il brano solo se sono convocati a un evento che lo ha in scaletta, fino alla fine dell'evento. «Solo chi gestisce» non lo mostra mai a loro, nemmeno in scaletta.</div>
                             </div>
                         </div>
                         <div class="col-md-6">
@@ -104,7 +105,19 @@ else
             <div class="card h-100">
                 <div class="card-body">
                     <h2 class="h6">Prossimi eventi</h2>
-                    <p class="text-muted small mb-0">Qui compariranno gli eventi a cui il brano è collegato, quando gli eventi saranno disponibili.</p>
+                    @if (upcoming.Count == 0)
+                    {
+                        <p class="text-muted small mb-0">Nessun evento in programma ha questo brano in scaletta.</p>
+                    }
+                    else
+                    {
+                        <ul class="list-unstyled small mb-0">
+                            @foreach (var ev in upcoming)
+                            {
+                                <li><a href="bande/@BandId/eventi/@ev.Id">@ev.Title</a> <span class="text-muted">· @upcomingLocal.GetValueOrDefault(ev.Id).ToString("ddd d MMM, HH:mm", new System.Globalization.CultureInfo("it-IT"))</span></li>
+                            }
+                        </ul>
+                    }
                 </div>
             </div>
         </div>
@@ -307,6 +320,8 @@ else
     private List<Instrument> instruments = new();
     private string newTag = "";
     private bool restricted => !canEdit;
+    private List<BandEvent> upcoming = new();
+    private Dictionary<Guid, DateTime> upcomingLocal = new();
     private bool requesting;
     private HashSet<Guid> myInstrumentIds = new();
     private List<PartRequest> requests = new();
@@ -345,6 +360,9 @@ else
         files = await Bands.GetPieceFilesAsync(PieceId);
         parts = await Bands.GetPiecePartsAsync(PieceId);
         requests = await Bands.GetPartRequestsAsync(PieceId);
+        upcoming = await Bands.GetUpcomingEventsOfPieceAsync(PieceId);
+        upcomingLocal = new();
+        foreach (var u in upcoming) upcomingLocal[u.Id] = await Time.ToLocalAsync(u.StartsAt);
         if (restricted)
         {
             // chi non gestisce il repertorio vede solo le parti dei propri strumenti

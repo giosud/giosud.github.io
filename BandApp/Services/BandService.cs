@@ -382,6 +382,17 @@ public class BandService
         (await _db.From<EventPiece>().Filter("event_id", Operator.Equals, eventId.ToString())
             .Order("position", Ordering.Ascending).Get()).Models;
 
+    /// <summary>Eventi non ancora conclusi che hanno il brano in scaletta (quelli che l'utente può vedere).</summary>
+    public async Task<List<BandEvent>> GetUpcomingEventsOfPieceAsync(Guid pieceId)
+    {
+        var links = (await _db.From<EventPiece>().Filter("piece_id", Operator.Equals, pieceId.ToString()).Get()).Models;
+        var ids = links.Select(x => x.EventId.ToString()).ToList();
+        if (ids.Count == 0) return new();
+        var evs = (await _db.From<BandEvent>().Filter("id", Operator.In, ids).Get()).Models;
+        var now = DateTimeOffset.UtcNow;
+        return evs.Where(e => e.EndsAt > now).OrderBy(e => e.StartsAt).ToList();
+    }
+
     public Task AddEventPieceAsync(Guid eventId, Guid pieceId, int position) =>
         _db.From<EventPiece>().Insert(new EventPiece { EventId = eventId, PieceId = pieceId, Position = position });
 
