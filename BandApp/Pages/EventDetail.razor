@@ -96,6 +96,18 @@ else
                             <textarea id="notes" class="form-control" rows="3" placeholder="@(canEdit ? "Scrivi qui (opzionale)" : "")" @bind="notes" @bind:event="oninput" disabled="@(!canEdit)"></textarea>
                         </div>
 
+                        @if (canEdit)
+                        {
+                        <div class="mb-3">
+                            <label class="form-label text-uppercase small fw-semibold">Promemoria automatici</label>
+                            <ReminderPicker @bind-Selected="reminders" />
+                            <div class="form-text">
+                                @if (reminders.Count == 0) { <text>Nessun promemoria: scegli quando avvisare i partecipanti.</text> }
+                                else { <text>Ai partecipanti arriva una notifica (nell'app e push) @ReminderPicker.Describe(reminders).ToLowerInvariant().</text> }
+                            </div>
+                        </div>
+                        }
+
                         @if (canEdit && !IsNew)
                         {
                             <div class="text-end">
@@ -367,6 +379,7 @@ else
     private string kind = EventKinds.Rehearsal, title = "", location = "", notes = "";
     private DateTime start, end, lastStart, now = DateTime.Now, evStart, evEnd;
     private bool notify, saving, confirmOpen, canEdit;
+    private List<int> reminders = new();
     private List<Guid> savedMemberIds = new(), savedPieceIds = new();
 
     private Guid myMemberId;
@@ -393,7 +406,7 @@ else
             ev = null;
             var d = now.Date.AddDays(1).AddHours(21);
             kind = EventKinds.Rehearsal; title = "Prova"; start = lastStart = d; end = d.AddHours(2);
-            location = Band!.RehearsalAddress ?? ""; notes = ""; notify = false;
+            location = Band!.RehearsalAddress ?? ""; notes = ""; notify = false; reminders = new() { 1440, 180 };
             return;
         }
 
@@ -419,7 +432,7 @@ else
     private void ResetForm()
     {
         kind = ev!.Kind; title = ev.Title; start = lastStart = evStart; end = evEnd;
-        location = ev.Location ?? ""; notes = ev.Notes ?? ""; notify = false;
+        location = ev.Location ?? ""; notes = ev.Notes ?? ""; notify = false; reminders = ev.Reminders.OrderByDescending(x => x).ToList();
     }
 
     private async Task LoadLists()
@@ -444,6 +457,7 @@ else
         if (evStart.TimeOfDay != start.TimeOfDay || evEnd.TimeOfDay != end.TimeOfDay || (evEnd - evStart) != (end - start)) list.Add("orario");
         if ((ev.Location ?? "") != (N(location) ?? "")) list.Add("luogo");
         if ((ev.Notes ?? "") != (N(notes) ?? "")) list.Add("note");
+        if (!ev.Reminders.OrderBy(x => x).SequenceEqual(reminders.OrderBy(x => x))) list.Add("promemoria");
         return list;
     }
 
@@ -469,7 +483,7 @@ else
             {
                 Id = ev?.Id ?? Guid.Empty, BandId = BandId, Kind = kind, Title = title.Trim(),
                 StartsAt = await Time.FromLocalAsync(start), EndsAt = await Time.FromLocalAsync(end),
-                Location = N(location), Notes = N(notes), SeriesId = ev?.SeriesId
+                Location = N(location), Notes = N(notes), SeriesId = ev?.SeriesId, Reminders = reminders.ToList()
             };
 
             if (IsNew)

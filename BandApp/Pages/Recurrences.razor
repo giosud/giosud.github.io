@@ -97,6 +97,11 @@ else
                         </div>
                     }
                 </div>
+                <div class="mb-3">
+                    <label class="form-label">Promemoria automatici</label>
+                    <ReminderPicker @bind-Selected="reminders" />
+                    <div class="form-text">Valgono per ogni evento creato da queste ricorrenze: ai partecipanti arriva una notifica (nell'app e push).</div>
+                </div>
                 <button class="btn btn-primary" disabled="@(busy || !CanCreate)" @onclick="Create">@(busy ? "Creazione..." : "Crea ricorrenze ed eventi")</button>
             </div>
         </div>
@@ -112,6 +117,7 @@ else
     private readonly Slot[] slots = Enumerable.Range(0, 7).Select(_ => new Slot()).ToArray();
     private string kind = EventKinds.Rehearsal, title = "Prova", location = "";
     private bool busy;
+    private List<int> reminders = new() { 1440, 180 };
 
     private bool CanCreate => !string.IsNullOrWhiteSpace(title) && slots.Any(s => s.On) && slots.Where(s => s.On).All(s => s.End != s.Start);
 
@@ -146,7 +152,7 @@ else
                 var s = await Bands.AddSeriesAsync(new EventSeries
                 {
                     BandId = BandId, Kind = kind, Title = title.Trim(), Location = string.IsNullOrWhiteSpace(location) ? null : location.Trim(),
-                    Weekday = i + 1, StartTime = slots[i].Start.ToString("HH:mm"), EndTime = slots[i].End.ToString("HH:mm"), Tz = tz, Active = true
+                    Weekday = i + 1, StartTime = slots[i].Start.ToString("HH:mm"), EndTime = slots[i].End.ToString("HH:mm"), Tz = tz, Active = true, Reminders = reminders.ToList()
                 });
                 created++;
                 events += await Bands.GenerateSeriesEventsAsync(s.Id);

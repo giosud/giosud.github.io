@@ -403,6 +403,8 @@ public class BandEvent : BaseModel
     [Column("location")] public string? Location { get; set; }
     [Column("notes")] public string? Notes { get; set; }
     [Column("series_id")] public Guid? SeriesId { get; set; }
+    /// <summary>Anticipi dei promemoria automatici, in minuti prima dell'inizio.</summary>
+    [Column("reminders")] public List<int> Reminders { get; set; } = new();
 }
 
 [Table("event_members")]
@@ -455,6 +457,7 @@ public class EventSeries : BaseModel
     [Column("end_time")] public string EndTime { get; set; } = "23:00";
     [Column("tz")] public string Tz { get; set; } = "Europe/Rome";
     [Column("active")] public bool Active { get; set; } = true;
+    [Column("reminders")] public List<int> Reminders { get; set; } = new();
 
     public string Range => $"{StartTime[..5]}–{EndTime[..5]}";
 }
