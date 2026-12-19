@@ -14,7 +14,7 @@
 {
     <p class="text-muted">Caricamento...</p>
 }
-else if (Band is null || !CanRead(Features.Repertoire) || (isNew && !canEdit))
+else if (Band is null || !(CanRead(Features.Repertoire) || CanRead(Features.Events)) || (isNew && !canEdit))
 {
     <p>Brano non disponibile. <a href="bande/@BandId/repertorio">Torna al repertorio</a>.</p>
 }
@@ -110,14 +110,85 @@ else
         </div>
     </div>
 
+    @if (canEdit && OpenRequests.Count > 0)
+    {
+        <div class="card border-warning mb-3">
+            <div class="card-body">
+                <h2 class="h5">Richieste di parti</h2>
+                <p class="text-muted small">Chi non ha la parte del proprio strumento l'ha richiesta. Quando aggiungi la parte la richiesta si chiude da sola e chi l'ha chiesta viene avvisato.</p>
+                <div class="list-group">
+                    @foreach (var r in OpenRequests)
+                    {
+                        <div class="list-group-item d-flex flex-wrap align-items-center gap-2">
+                            <span class="flex-grow-1">
+                                <strong>@(memberNames.GetValueOrDefault(r.MemberId) is { Length: > 0 } nm ? nm : "Un membro")</strong>
+                                chiede la parte di <strong>@(instruments.FirstOrDefault(i => i.Id == r.InstrumentId)?.Name ?? "uno strumento")</strong>
+                                <span class="small text-muted"> · @r.CreatedAt.ToString("d MMM", new System.Globalization.CultureInfo("it-IT"))</span>
+                            </span>
+                            @if (files.Count > 0) { <a class="btn btn-sm btn-outline-primary" href="bande/@BandId/repertorio/@PieceId/sezioni?file=@EditorFile(null)">Aggiungi la parte</a> }
+                            <button class="btn btn-sm btn-outline-success" disabled="@requesting" @onclick='() => ResolveRequest(r, "done")'>Fatto</button>
+                            <button class="btn btn-sm btn-outline-secondary" disabled="@requesting" @onclick='() => ResolveRequest(r, "dismissed")'>Chiudi senza parte</button>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+
     <div class="card">
         <div class="card-body">
             <div class="row g-4">
-                <div class="col-lg-8">
-                    <h2 class="h5">Sezioni</h2>
+                <div class="@(restricted ? "col-12" : "col-lg-8")">
+                    <h2 class="h5">@(restricted ? "Le tue parti" : "Sezioni")</h2>
                     @if (isNew)
                     {
                         <p class="text-muted small mb-0">Salva il brano per aggiungere i file e le sezioni dei vari strumenti.</p>
+                    }
+                    else if (restricted)
+                    {
+                        <p class="text-muted small">Le parti dei tuoi strumenti per questo brano.</p>
+                        @if (myInstrumentIds.Count == 0)
+                        {
+                            <p class="text-muted mb-0">Non hai ancora indicato i tuoi strumenti: aggiungili dal tuo profilo per vedere le parti.</p>
+                        }
+                        else
+                        {
+                            <div class="row g-3">
+                                @foreach (var iid in MyInstruments)
+                                {
+                                    var inst = instruments.FirstOrDefault(i => i.Id == iid);
+                                    var g = Groups.FirstOrDefault(x => x.Instrument?.Id == iid && HasPages(x));
+                                    var req = requests.FirstOrDefault(r => r.InstrumentId == iid && r.Status == "open");
+                                    <div class="col-md-6" @key="iid">
+                                        <div class="border rounded p-3 h-100">
+                                            <div class="d-flex align-items-center gap-2 pb-2 mb-2 border-bottom">
+                                                <InstrumentIcon Icon="@inst?.Icon" Size="24" />
+                                                <strong class="flex-grow-1 text-truncate">@(inst?.Name ?? "Strumento")</strong>
+                                            </div>
+                                            @if (g is not null)
+                                            {
+                                                <div class="text-break">@g.File!.Name</div>
+                                                <div class="small text-muted mb-2">Pag. @g.Ranges</div>
+                                                <button class="btn btn-primary btn-sm" disabled="@downloading" @onclick="() => DownloadGroup(g)">@(downloading ? "Preparazione..." : "⬇ Scarica la parte")</button>
+                                            }
+                                            else
+                                            {
+                                                <div class="text-muted small mb-2">Nessuna parte disponibile per questo brano.</div>
+                                                @if (req is not null)
+                                                {
+                                                    <span class="badge text-bg-warning">Richiesta inviata</span>
+                                                    <div class="small text-muted mt-1">Chi gestisce il repertorio è stato avvisato: riceverai una notifica quando la parte sarà disponibile.</div>
+                                                }
+                                                else
+                                                {
+                                                    <button class="btn btn-outline-primary btn-sm" disabled="@requesting" @onclick="() => RequestPart(iid)">Richiedi la parte</button>
+                                                }
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
                     }
                     else
                     {
@@ -152,6 +223,11 @@ else
                                         <div class="d-flex align-items-center gap-2 pb-2 mb-2 border-bottom">
                                             <InstrumentIcon Icon="@g.Instrument?.Icon" Size="24" />
                                             <strong class="flex-grow-1 text-truncate">@(g.Instrument?.Name ?? "Strumento eliminato")</strong>
+                                            @if (g.Instrument is { } gi && memberCounts is not null)
+                                            {
+                                                var n = memberCounts.GetValueOrDefault(gi.Id);
+                                                <span class="small text-muted text-nowrap" title="Persone della banda con questo strumento">@n @(n == 1 ? "membro" : "membri")</span>
+                                            }
                                             <div class="position-relative">
                                                 <button class="btn btn-sm" type="button" aria-label="Azioni per @g.Instrument?.Name" aria-haspopup="menu" aria-expanded="@(openMenu == g.Key)"
                                                         @onclick="() => openMenu = openMenu == g.Key ? null : g.Key" @onclick:stopPropagation="true">⋮</button>
@@ -180,6 +256,8 @@ else
                         </div>
                     }
                 </div>
+                @if (!restricted)
+                {
                 <div class="col-lg-4">
                     <h2 class="h5">Carica file</h2>
                     <p class="text-muted small">Spartiti in PDF.</p>
@@ -211,6 +289,7 @@ else
                         </ul>
                     }
                 </div>
+                }
             </div>
         </div>
     </div>
@@ -227,6 +306,15 @@ else
     private List<PiecePart> parts = new();
     private List<Instrument> instruments = new();
     private string newTag = "";
+    private bool restricted => !canEdit;
+    private bool requesting;
+    private HashSet<Guid> myInstrumentIds = new();
+    private List<PartRequest> requests = new();
+    private Dictionary<Guid, string> memberNames = new();
+    private Dictionary<Guid, int>? memberCounts;   // solo per chi gestisce il repertorio
+    private List<PartRequest> OpenRequests => requests.Where(r => r.Status == "open").ToList();
+    private IEnumerable<Guid> MyInstruments =>
+        myInstrumentIds.OrderBy(i => instruments.FirstOrDefault(x => x.Id == i)?.Name ?? "", Comparer<string>.Create(InstrumentSort.Compare));
     private Form f = new();
     private Form orig = new();
 
@@ -249,14 +337,48 @@ else
     protected override async Task LoadAsync()
     {
         canEdit = CanManage(Features.Repertoire);
-        if (!CanRead(Features.Repertoire)) return;
+        if (!(CanRead(Features.Repertoire) || CanRead(Features.Events))) return;
         instruments = await Bands.GetInstrumentsAsync(BandId);
         if (isNew) { piece = null; f = new Form(); orig = new Form(); return; }
         piece = await Bands.GetPieceAsync(PieceId);
         if (piece is null || piece.BandId != BandId) { piece = null; return; }
         files = await Bands.GetPieceFilesAsync(PieceId);
         parts = await Bands.GetPiecePartsAsync(PieceId);
+        requests = await Bands.GetPartRequestsAsync(PieceId);
+        if (restricted)
+        {
+            // chi non gestisce il repertorio vede solo le parti dei propri strumenti
+            var me = (await Bands.GetMyBandsAsync()).FirstOrDefault(b => b.Id == BandId)?.MemberId ?? Guid.Empty;
+            myInstrumentIds = me == Guid.Empty ? new() : (await Bands.GetMemberInstrumentsAsync(me)).Select(x => x.InstrumentId).ToHashSet();
+        }
+        else if (CanRead(Features.Members))
+        {
+            memberNames = (await Bands.GetMembersAsync(BandId)).ToDictionary(m => m.Id, m => m.FullName);
+            memberCounts = await Bands.GetInstrumentMemberCountsAsync(instruments.Select(i => i.Id));
+        }
         FillForm();
+    }
+
+    private async Task RequestPart(Guid instrumentId)
+    {
+        requesting = true;
+        await Run(async () =>
+        {
+            await Bands.RequestPartAsync(PieceId, instrumentId, BandId);
+            requests = await Bands.GetPartRequestsAsync(PieceId);
+        }, "Richiesta inviata: chi gestisce il repertorio è stato avvisato.");
+        requesting = false;
+    }
+
+    private async Task ResolveRequest(PartRequest r, string status)
+    {
+        requesting = true;
+        await Run(async () =>
+        {
+            await Bands.ResolvePartRequestAsync(r, status);
+            requests = await Bands.GetPartRequestsAsync(PieceId);
+        }, status == "done" ? "Richiesta chiusa: chi l'ha fatta è stato avvisato." : "Richiesta chiusa senza parte.");
+        requesting = false;
     }
 
     private void FillForm()

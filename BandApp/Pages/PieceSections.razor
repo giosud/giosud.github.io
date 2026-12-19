@@ -14,7 +14,7 @@
 {
     <p class="text-muted">Caricamento...</p>
 }
-else if (Band is null || !CanRead(Features.Repertoire) || piece is null)
+else if (Band is null || !(CanRead(Features.Repertoire) || CanRead(Features.Events)) || piece is null)
 {
     <p>Brano non disponibile. <a href="bande/@BandId/repertorio">Torna al repertorio</a>.</p>
 }
@@ -183,7 +183,7 @@ else
         if (started) return;
         started = true;
         canEdit = CanManage(Features.Repertoire);
-        if (!CanRead(Features.Repertoire)) return;
+        if (!(CanRead(Features.Repertoire) || CanRead(Features.Events))) return;
         instruments = await Bands.GetInstrumentsAsync(BandId);
         piece = await Bands.GetPieceAsync(PieceId);
         if (piece is null || piece.BandId != BandId) { piece = null; return; }

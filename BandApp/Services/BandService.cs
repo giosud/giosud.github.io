@@ -227,6 +227,15 @@ public class BandService
         return r.Models;
     }
 
+    /// <summary>Quante persone della banda hanno ciascuno strumento associato.</summary>
+    public async Task<Dictionary<Guid, int>> GetInstrumentMemberCountsAsync(IEnumerable<Guid> instrumentIds)
+    {
+        var ids = instrumentIds.Select(x => x.ToString()).ToList();
+        if (ids.Count == 0) return new();
+        var r = await _db.From<MemberInstrument>().Filter("instrument_id", Operator.In, ids).Get();
+        return r.Models.GroupBy(x => x.InstrumentId).ToDictionary(g => g.Key, g => g.Count());
+    }
+
     public Task SetMemberInstrumentsAsync(Guid memberId, IEnumerable<InstrumentChoice> choices, Guid? primaryId) =>
         _db.Rpc("set_member_instruments", new Dictionary<string, object?>
         {
@@ -406,6 +415,26 @@ public class BandService
 
     public Task DeleteNotificationAsync(Guid id) =>
         _db.From<AppNotification>().Filter("id", Operator.Equals, id.ToString()).Delete();
+
+    // ---------- Richieste di parti mancanti ----------
+
+    public async Task<List<PartRequest>> GetPartRequestsAsync(Guid pieceId) =>
+        (await _db.From<PartRequest>().Filter("piece_id", Operator.Equals, pieceId.ToString())
+            .Order("created_at", Ordering.Ascending).Get()).Models;
+
+    public async Task<List<PartRequest>> GetOpenPartRequestsAsync(Guid bandId) =>
+        (await _db.From<PartRequest>().Filter("band_id", Operator.Equals, bandId.ToString())
+            .Filter("status", Operator.Equals, "open").Get()).Models;
+
+    /// <summary>Chiede la parte di uno strumento (banda e richiedente li imposta il database).</summary>
+    public async Task RequestPartAsync(Guid pieceId, Guid instrumentId, Guid bandId) =>
+        await _db.From<PartRequest>().Insert(new PartRequest { PieceId = pieceId, InstrumentId = instrumentId, BandId = bandId });
+
+    public async Task ResolvePartRequestAsync(PartRequest r, string status)
+    {
+        r.Status = status;
+        await _db.From<PartRequest>().Update(r);
+    }
 
     // ---------- Notifiche push ----------
 

@@ -31,6 +31,7 @@ builder.Services.AddSingleton<PendingPdf>();
 builder.Services.AddSingleton<PendingRecovery>();
 builder.Services.AddScoped<PdfTools>();
 builder.Services.AddScoped<BrowserTime>();
+builder.Services.AddScoped<PushService>();
 
 var host = builder.Build();
 

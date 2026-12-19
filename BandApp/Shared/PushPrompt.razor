@@ -1,0 +1,44 @@
+@* Avviso per attivare le notifiche push su questo dispositivo, mostrato una volta dopo l'accesso *@
+@inject PushService Push
+
+@if (show)
+{
+    <div class="alert alert-info d-flex flex-wrap align-items-center gap-2 mx-3 mt-3 mb-0" role="alert">
+        <span class="flex-grow-1">🔔 Vuoi ricevere le notifiche (eventi, avvisi, richieste) su questo dispositivo, anche ad app chiusa? Puoi disattivarle quando vuoi dalla pagina Notifiche.</span>
+        <button class="btn btn-primary btn-sm" disabled="@busy" @onclick="Enable">Attiva</button>
+        <button class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="NotNow">Non ora</button>
+    </div>
+}
+
+@code {
+    private bool show, busy;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var s = await Push.GetStateAsync();
+        if (!s.Configured || !s.Supported) return;
+        // permesso già dato: ci si iscrive in automatico, senza chiedere
+        await Push.AutoSyncAsync(s);
+        // altrimenti si propone una volta (il permesso del browser si può chiedere solo dopo un tocco)
+        if (s.Permission == "default" && !s.OptedOut && !s.Postponed)
+        {
+            show = true;
+            StateHasChanged();
+        }
+    }
+
+    private async Task Enable()
+    {
+        busy = true;
+        try { await Push.EnableAsync(); } catch { }
+        busy = false;
+        show = false;
+    }
+
+    private async Task NotNow()
+    {
+        await Push.PostponeAsync();
+        show = false;
+    }
+}

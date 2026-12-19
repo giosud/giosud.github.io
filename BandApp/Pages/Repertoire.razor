@@ -33,6 +33,20 @@ else
         }
     </div>
 
+    @if (canEdit && openRequests.Count > 0)
+    {
+        <div class="alert alert-warning">
+            <strong>@openRequests.Count @(openRequests.Count == 1 ? "richiesta di parte da gestire" : "richieste di parti da gestire")</strong>
+            <ul class="mb-0">
+                @foreach (var g in openRequests.GroupBy(r => r.PieceId))
+                {
+                    <li><a href="bande/@BandId/repertorio/@g.Key">@(pieces.FirstOrDefault(p => p.Id == g.Key)?.Title ?? "Brano")</a>:
+                        @string.Join(", ", g.Select(r => instrumentNames.GetValueOrDefault(r.InstrumentId) ?? "strumento").Distinct())</li>
+                }
+            </ul>
+        </div>
+    }
+
     <div class="row g-3">
         <div class="col-lg-8 order-2 order-lg-1">
             <div class="card">
@@ -148,6 +162,8 @@ else
     private const long MaxPdf = 25 * 1024 * 1024;
 
     private List<Piece> pieces = new();
+    private List<PartRequest> openRequests = new();
+    private Dictionary<Guid, string> instrumentNames = new();
     private bool canEdit, addOpen, busy, desc = true;
     private string search = "", sortBy = "date";
     private string? activeTag;
@@ -156,6 +172,11 @@ else
     {
         canEdit = CanManage(Features.Repertoire);
         if (CanRead(Features.Repertoire)) pieces = await Bands.GetPiecesAsync(BandId);
+        if (canEdit)
+        {
+            openRequests = await Bands.GetOpenPartRequestsAsync(BandId);
+            if (openRequests.Count > 0) instrumentNames = (await Bands.GetInstrumentsAsync(BandId)).ToDictionary(i => i.Id, i => i.Name);
+        }
     }
 
     private List<(string Tag, int N)> AllTags =>

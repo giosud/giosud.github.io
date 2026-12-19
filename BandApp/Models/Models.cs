@@ -473,6 +473,7 @@ public class AppNotification : BaseModel
     [PrimaryKey("id", false)] public Guid Id { get; set; }
     [Column("band_id")] public Guid BandId { get; set; }
     [Column("event_id")] public Guid? EventId { get; set; }
+    [Column("piece_id")] public Guid? PieceId { get; set; }
     [Column("title")] public string Title { get; set; } = "";
     [Column("body")] public string? Body { get; set; }
     [Column("created_at")] public DateTimeOffset CreatedAt { get; set; }
@@ -484,4 +485,16 @@ public class PushSubscriptionRow : BaseModel
 {
     [PrimaryKey("id", false)] public Guid Id { get; set; }
     [Column("endpoint")] public string Endpoint { get; set; } = "";
+}
+
+[Table("part_requests")]
+public class PartRequest : BaseModel
+{
+    [PrimaryKey("id", false)] public Guid Id { get; set; }
+    [Column("band_id", ignoreOnUpdate: true)] public Guid BandId { get; set; }
+    [Column("piece_id", ignoreOnUpdate: true)] public Guid PieceId { get; set; }
+    [Column("instrument_id", ignoreOnUpdate: true)] public Guid InstrumentId { get; set; }
+    [Column("member_id", ignoreOnUpdate: true)] public Guid MemberId { get; set; }
+    [Column("status")] public string Status { get; set; } = "open";
+    [Column("created_at", ignoreOnInsert: true, ignoreOnUpdate: true)] public DateTimeOffset CreatedAt { get; set; }
 }

@@ -3,8 +3,7 @@
 @inject BandService Bands
 @inject BrowserTime Time
 @inject NavigationManager Nav
-@inject IJSRuntime JS
-@inject IConfiguration Config
+@inject PushService Push
 
 <PageTitle>Notifiche - BandApp</PageTitle>
 
@@ -52,7 +51,7 @@
             {
                 var wasUnread = unreadIds.Contains(n.Id);
                 <div class="list-group-item d-flex align-items-start gap-2 @(wasUnread ? "border-start border-primary border-3" : "")">
-                    <a class="flex-grow-1 text-decoration-none text-reset" href="@(n.EventId is { } e ? $"bande/{n.BandId}/eventi/{e}" : $"bande/{n.BandId}/agenda")">
+                    <a class="flex-grow-1 text-decoration-none text-reset" href="@(n.EventId is { } e ? $"bande/{n.BandId}/eventi/{e}" : n.PieceId is { } pc ? $"bande/{n.BandId}/repertorio/{pc}" : $"bande/{n.BandId}/agenda")">
                         <div class="@(wasUnread ? "fw-semibold" : "")">@n.Title</div>
                         <div class="small text-muted">@n.Body</div>
                         <div class="small text-muted">@when[n.Id]</div>
@@ -70,7 +69,6 @@
     private Dictionary<Guid, string> when = new();
     private string? error;
     private bool pushReady, pushOn, pushDenied, pushBusy, pushNeedsInstall;
-    private string? vapidKey;
 
     protected override async Task OnInitializedAsync()
     {
@@ -96,22 +94,12 @@
 @code {
     private async Task InitPush()
     {
-        vapidKey = Config["Push:VapidPublicKey"];
-        if (string.IsNullOrWhiteSpace(vapidKey)) return;
-        try
-        {
-            await using var m = await JS.InvokeAsync<IJSObjectReference>("import", "./js/push.js");
-            if (!await m.InvokeAsync<bool>("supported"))
-            {
-                var ua = await JS.InvokeAsync<string>("eval", "navigator.userAgent");
-                pushNeedsInstall = ua.Contains("iPhone") || ua.Contains("iPad");
-                return;
-            }
-            pushDenied = await m.InvokeAsync<string>("permission") == "denied";
-            pushOn = await m.InvokeAsync<System.Text.Json.JsonElement?>("current") is not null;
-            pushReady = true;
-        }
-        catch { /* push non disponibile su questo dispositivo */ }
+        var st = await Push.GetStateAsync();
+        pushNeedsInstall = st.Configured && !st.Supported && st.NeedsInstall;
+        if (!st.Configured || !st.Supported) return;
+        pushDenied = st.Denied;
+        pushOn = st.Subscribed;
+        pushReady = true;
     }
 
     private async Task EnablePush()
@@ -119,10 +107,8 @@
         pushBusy = true; error = null;
         try
         {
-            await using var m = await JS.InvokeAsync<IJSObjectReference>("import", "./js/push.js");
-            var sub = await m.InvokeAsync<PushSub?>("subscribe", vapidKey);
-            if (sub is null) pushDenied = await m.InvokeAsync<string>("permission") == "denied";
-            else { await Bands.SavePushSubscriptionAsync(sub.Endpoint, sub.P256dh, sub.Auth); pushOn = true; }
+            pushOn = await Push.EnableAsync();
+            if (!pushOn) pushDenied = (await Push.GetStateAsync()).Denied;
         }
         catch (Exception ex) { error = BandService.ErrorText(ex); }
         pushBusy = false;
@@ -131,19 +117,8 @@
     private async Task DisablePush()
     {
         pushBusy = true; error = null;
-        try
-        {
-            await using var m = await JS.InvokeAsync<IJSObjectReference>("import", "./js/push.js");
-            var endpoint = await m.InvokeAsync<string?>("unsubscribe");
-            if (endpoint is not null) await Bands.DeletePushSubscriptionAsync(endpoint);
-            pushOn = false;
-        }
+        try { await Push.DisableAsync(); pushOn = false; }
         catch (Exception ex) { error = BandService.ErrorText(ex); }
         pushBusy = false;
     }
-
-    private record PushSub(
-        [property: System.Text.Json.Serialization.JsonPropertyName("endpoint")] string Endpoint,
-        [property: System.Text.Json.Serialization.JsonPropertyName("p256dh")] string P256dh,
-        [property: System.Text.Json.Serialization.JsonPropertyName("auth")] string Auth);
 }

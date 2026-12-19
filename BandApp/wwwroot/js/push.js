@@ -40,3 +40,7 @@ export async function unsubscribe() {
     await s.unsubscribe();
     return endpoint;
 }
+
+// Preferenze sul dispositivo: "off" = l'utente ha disattivato a mano, "later" = ha detto «Non ora»
+export function getFlag(name) { return localStorage.getItem("push-" + name); }
+export function setFlag(name, value) { value ? localStorage.setItem("push-" + name, value) : localStorage.removeItem("push-" + name); }
