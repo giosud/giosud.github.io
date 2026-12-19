@@ -18,7 +18,7 @@ else
         @if (series.Count == 0) { <p class="empty">Nessuna ricorrenza.</p> }
         @foreach (var s in series)
         {
-            <ListRow @key="s.Id" Title="@($"{s.Title} · {s.Range}")" Sub="@(EventKinds.Label(s.Kind) + (string.IsNullOrWhiteSpace(s.Location) ? "" : " · " + s.Location))" OnClick="() => open = s">
+            <ListRow @key="s.Id" Title="@($"{s.Title} · {s.TimeRange()}")" Sub="@(EventKinds.Label(s.Kind) + (string.IsNullOrWhiteSpace(s.Location) ? "" : " · " + s.Location))" OnClick="() => open = s">
                 <Left><span class="date"><b>@Days[s.Weekday - 1][..3]</b><span>ogni</span></span></Left>
                 <Right>@if (!s.Active) { <span class="tag grey low">in pausa</span> }</Right>
             </ListRow>
@@ -55,7 +55,7 @@ else
     </div>
     <ActionBar><button type="button" class="bt bt-primary" disabled="@(busy || !CanCreate)" @onclick="Create">@(busy ? "Creazione..." : !slots.Any(s => s.On) ? "Scegli almeno un giorno" : "Crea ricorrenze ed eventi")</button></ActionBar>
 
-    <ActionSheet Open="@(open is not null)" OpenChanged="_ => open = null" Title="@(open is null ? "" : $"{Days[open.Weekday - 1]} {open.Range}")">
+    <ActionSheet Open="@(open is not null)" OpenChanged="_ => open = null" Title="@(open is null ? "" : $"{Days[open.Weekday - 1]} {open.TimeRange()}")">
         @if (open is { } s)
         {
             @if (s.Reminders.Count > 0) { <p class="sub">Promemoria: @ReminderPicker.Describe(s.Reminders).ToLowerInvariant()</p> }

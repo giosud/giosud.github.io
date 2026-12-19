@@ -460,7 +460,8 @@ public class EventSeries : BaseModel
     [Column("active")] public bool Active { get; set; } = true;
     [Column("reminders")] public List<int> Reminders { get; set; } = new();
 
-    public string Range => $"{StartTime[..5]}–{EndTime[..5]}";
+    /// <summary>Orario da mostrare. È un metodo perché le proprietà dei modelli vengono inviate a Supabase come colonne.</summary>
+    public string TimeRange() => $"{StartTime[..5]}–{EndTime[..5]}";
 }
 
 public class CheckInResult
