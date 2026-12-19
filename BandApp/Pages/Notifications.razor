@@ -3,6 +3,8 @@
 @inject BandService Bands
 @inject BrowserTime Time
 @inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject IConfiguration Config
 
 <PageTitle>Notifiche - BandApp</PageTitle>
 
@@ -10,6 +12,31 @@
 
 <div style="max-width: 640px">
     <h1 class="h3 mb-3">Notifiche</h1>
+
+    @if (pushReady)
+    {
+        <div class="card mb-3">
+            <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+                <span class="flex-grow-1 small">
+                    @if (pushOn) { <span>🔔 Le notifiche arrivano su questo dispositivo anche ad app chiusa.</span> }
+                    else if (pushDenied) { <span>Le notifiche sono bloccate nelle impostazioni del browser per questo sito.</span> }
+                    else { <span>Ricevi le notifiche anche ad app chiusa, su questo dispositivo.</span> }
+                </span>
+                @if (pushOn)
+                {
+                    <button class="btn btn-outline-secondary btn-sm" disabled="@pushBusy" @onclick="DisablePush">Disattiva</button>
+                }
+                else if (!pushDenied)
+                {
+                    <button class="btn btn-primary btn-sm" disabled="@pushBusy" @onclick="EnablePush">Attiva notifiche sul telefono</button>
+                }
+            </div>
+        </div>
+    }
+    else if (pushNeedsInstall)
+    {
+        <p class="small text-muted">Per ricevere le notifiche ad app chiusa su iPhone, aggiungi prima l'app alla schermata Home (Condividi → Aggiungi alla schermata Home).</p>
+    }
     @if (items is null)
     {
         <p class="text-muted">Caricamento...</p>
@@ -42,9 +69,12 @@
     private HashSet<Guid> unreadIds = new();
     private Dictionary<Guid, string> when = new();
     private string? error;
+    private bool pushReady, pushOn, pushDenied, pushBusy, pushNeedsInstall;
+    private string? vapidKey;
 
     protected override async Task OnInitializedAsync()
     {
+        await InitPush();
         try
         {
             items = await Bands.GetNotificationsAsync();
@@ -61,4 +91,59 @@
         try { await Bands.DeleteNotificationAsync(n.Id); items!.Remove(n); }
         catch (Exception ex) { error = BandService.ErrorText(ex); }
     }
+}
+
+@code {
+    private async Task InitPush()
+    {
+        vapidKey = Config["Push:VapidPublicKey"];
+        if (string.IsNullOrWhiteSpace(vapidKey)) return;
+        try
+        {
+            await using var m = await JS.InvokeAsync<IJSObjectReference>("import", "./js/push.js");
+            if (!await m.InvokeAsync<bool>("supported"))
+            {
+                var ua = await JS.InvokeAsync<string>("eval", "navigator.userAgent");
+                pushNeedsInstall = ua.Contains("iPhone") || ua.Contains("iPad");
+                return;
+            }
+            pushDenied = await m.InvokeAsync<string>("permission") == "denied";
+            pushOn = await m.InvokeAsync<System.Text.Json.JsonElement?>("current") is not null;
+            pushReady = true;
+        }
+        catch { /* push non disponibile su questo dispositivo */ }
+    }
+
+    private async Task EnablePush()
+    {
+        pushBusy = true; error = null;
+        try
+        {
+            await using var m = await JS.InvokeAsync<IJSObjectReference>("import", "./js/push.js");
+            var sub = await m.InvokeAsync<PushSub?>("subscribe", vapidKey);
+            if (sub is null) pushDenied = await m.InvokeAsync<string>("permission") == "denied";
+            else { await Bands.SavePushSubscriptionAsync(sub.Endpoint, sub.P256dh, sub.Auth); pushOn = true; }
+        }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+        pushBusy = false;
+    }
+
+    private async Task DisablePush()
+    {
+        pushBusy = true; error = null;
+        try
+        {
+            await using var m = await JS.InvokeAsync<IJSObjectReference>("import", "./js/push.js");
+            var endpoint = await m.InvokeAsync<string?>("unsubscribe");
+            if (endpoint is not null) await Bands.DeletePushSubscriptionAsync(endpoint);
+            pushOn = false;
+        }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+        pushBusy = false;
+    }
+
+    private record PushSub(
+        [property: System.Text.Json.Serialization.JsonPropertyName("endpoint")] string Endpoint,
+        [property: System.Text.Json.Serialization.JsonPropertyName("p256dh")] string P256dh,
+        [property: System.Text.Json.Serialization.JsonPropertyName("auth")] string Auth);
 }

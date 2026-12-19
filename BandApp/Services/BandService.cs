@@ -403,6 +403,14 @@ public class BandService
     public Task DeleteNotificationAsync(Guid id) =>
         _db.From<AppNotification>().Filter("id", Operator.Equals, id.ToString()).Delete();
 
+    // ---------- Notifiche push ----------
+
+    public async Task SavePushSubscriptionAsync(string endpoint, string p256dh, string auth) =>
+        await _db.Rpc("save_push_subscription", new Dictionary<string, object?> { ["p_endpoint"] = endpoint, ["p_p256dh"] = p256dh, ["p_auth"] = auth });
+
+    public Task DeletePushSubscriptionAsync(string endpoint) =>
+        _db.From<PushSubscriptionRow>().Filter("endpoint", Operator.Equals, endpoint).Delete();
+
     // ---------- Appello e presenze ----------
 
     /// <summary>Segna a mano la presenza (true), l'assenza (false) o toglie il segno (null).</summary>

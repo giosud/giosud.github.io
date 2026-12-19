@@ -475,3 +475,10 @@ public class AppNotification : BaseModel
     [Column("created_at")] public DateTimeOffset CreatedAt { get; set; }
     [Column("read_at")] public DateTimeOffset? ReadAt { get; set; }
 }
+
+[Table("push_subscriptions")]
+public class PushSubscriptionRow : BaseModel
+{
+    [PrimaryKey("id", false)] public Guid Id { get; set; }
+    [Column("endpoint")] public string Endpoint { get; set; } = "";
+}

@@ -1,0 +1,35 @@
+// Invia la notifica push ai dispositivi dell'utente a cui e' stata creata una riga in "notifications".
+// Viene chiamata da un Database Webhook (tabella notifications, evento INSERT). Vedi README.md.
+import { createClient } from "npm:@supabase/supabase-js@2";
+import webpush from "npm:web-push@3.6.7";
+
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+webpush.setVapidDetails(
+  Deno.env.get("VAPID_SUBJECT") ?? "mailto:admin@example.com",
+  Deno.env.get("VAPID_PUBLIC_KEY")!,
+  Deno.env.get("VAPID_PRIVATE_KEY")!,
+);
+
+Deno.serve(async (req) => {
+  const payload = await req.json();
+  const n = payload.record;
+  if (!n?.user_id) return new Response("nessuna notifica", { status: 400 });
+
+  const { data: subs } = await admin.from("push_subscriptions").select("*").eq("user_id", n.user_id);
+  const url = n.event_id ? `bande/${n.band_id}/eventi/${n.event_id}` : `bande/${n.band_id}/agenda`;
+  const message = JSON.stringify({ title: n.title, body: n.body ?? "", url });
+
+  let sent = 0;
+  for (const s of subs ?? []) {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, message);
+      sent++;
+    } catch (e) {
+      // dispositivo non piu' valido (app disinstallata o permesso revocato): lo togliamo
+      if (e.statusCode === 404 || e.statusCode === 410) await admin.from("push_subscriptions").delete().eq("id", s.id);
+      else console.error("push fallita", e.statusCode, e.body);
+    }
+  }
+  return new Response(JSON.stringify({ sent }), { headers: { "Content-Type": "application/json" } });
+});
