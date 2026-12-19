@@ -329,19 +329,23 @@ public class BandService
         (await _db.From<BandEvent>().Filter("id", Operator.Equals, id.ToString()).Get()).Models.FirstOrDefault();
 
     /// <summary>Crea (alla creazione tutti i membri diventano partecipanti) o aggiorna l'evento; se richiesto registra l'avviso ai membri.</summary>
-    public async Task<BandEvent> SaveEventAsync(BandEvent e, bool isNew, bool notify)
+    public async Task<BandEvent> SaveEventAsync(BandEvent e, bool isNew, bool notify, string? changes = null)
     {
         var saved = isNew
             ? (await _db.From<BandEvent>().Insert(e)).Models.First()
             : (await _db.From<BandEvent>().Update(e)).Models.FirstOrDefault() ?? e;
         if (notify)
-            await _db.From<EventNotice>().Insert(new EventNotice { EventId = saved.Id, BandId = saved.BandId, Kind = isNew ? "created" : "updated" });
+            await _db.From<EventNotice>().Insert(new EventNotice { EventId = saved.Id, BandId = saved.BandId, Kind = isNew ? "created" : "updated", Changes = changes });
         return saved;
     }
 
     /// <summary>Registra la richiesta di avvisare i membri dell'evento di una modifica.</summary>
-    public async Task AddEventNoticeAsync(Guid eventId, Guid bandId) =>
-        await _db.From<EventNotice>().Insert(new EventNotice { EventId = eventId, BandId = bandId, Kind = "updated" });
+    public async Task AddEventNoticeAsync(Guid eventId, Guid bandId, string? changes = null) =>
+        await _db.From<EventNotice>().Insert(new EventNotice { EventId = eventId, BandId = bandId, Kind = "updated", Changes = changes });
+
+    /// <summary>Avviso solo a chi è stato aggiunto ("added") o tolto ("removed") dai partecipanti.</summary>
+    public async Task AddEventMemberNoticeAsync(Guid eventId, Guid bandId, string audience, List<Guid> memberIds) =>
+        await _db.From<EventNotice>().Insert(new EventNotice { EventId = eventId, BandId = bandId, Kind = "updated", Audience = audience, TargetMembers = memberIds });
 
     public Task DeleteEventAsync(Guid id) =>
         _db.From<BandEvent>().Filter("id", Operator.Equals, id.ToString()).Delete();

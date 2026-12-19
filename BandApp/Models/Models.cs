@@ -434,6 +434,9 @@ public class EventNotice : BaseModel
     [Column("event_id")] public Guid EventId { get; set; }
     [Column("band_id")] public Guid BandId { get; set; }
     [Column("kind")] public string Kind { get; set; } = "updated";
+    [Column("changes")] public string? Changes { get; set; }
+    [Column("audience")] public string Audience { get; set; } = "all";
+    [Column("target_members")] public List<Guid>? TargetMembers { get; set; }
 }
 
 [Table("event_series")]

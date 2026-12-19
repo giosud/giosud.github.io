@@ -16,7 +16,8 @@ Deno.serve(async (req) => {
   const n = payload.record;
   if (!n?.user_id) return new Response("nessuna notifica", { status: 400 });
 
-  const { data: subs } = await admin.from("push_subscriptions").select("*").eq("user_id", n.user_id);
+  const { data: subs, error } = await admin.from("push_subscriptions").select("*").eq("user_id", n.user_id);
+  if (error) console.error("lettura iscrizioni fallita", error.message);
   const url = n.event_id ? `bande/${n.band_id}/eventi/${n.event_id}` : `bande/${n.band_id}/agenda`;
   const message = JSON.stringify({ title: n.title, body: n.body ?? "", url });
 

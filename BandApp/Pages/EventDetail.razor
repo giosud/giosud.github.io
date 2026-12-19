@@ -119,7 +119,7 @@ else
                     <div class="form-check mb-3">
                         <input id="notify" class="form-check-input" type="checkbox" @bind="notify" />
                         <label class="form-check-label" for="notify">Avvisa i membri dell'evento</label>
-                        <div class="form-text">La richiesta viene registrata; l'invio delle notifiche arriverà più avanti.</div>
+                        <div class="form-text">Ricevono una notifica nell'app (e sul telefono, se attivata) con ciò che è cambiato.</div>
                     </div>
                     <div class="d-flex flex-wrap gap-2">
                         <button class="btn btn-primary" disabled="@(saving || !CanSave)" @onclick="Save">@(saving ? "Salvataggio..." : IsNew ? "Crea evento" : "Salva")</button>
@@ -370,7 +370,9 @@ else
                 StartsAt = await Time.FromLocalAsync(start), EndsAt = await Time.FromLocalAsync(end),
                 Location = N(location), Notes = N(notes), SeriesId = ev?.SeriesId
             };
-            saved = await Bands.SaveEventAsync(e, IsNew, notify);
+            var changes = IsNew || ev is null ? null : ChangesFrom(ev, e);
+            // se si salva senza cambiare nulla, non c'e' niente da comunicare
+            saved = await Bands.SaveEventAsync(e, IsNew, notify && (IsNew || changes != ""), changes);
         }, "Evento salvato.");
         saving = false;
         if (Error is not null || saved is null) return;
@@ -380,6 +382,19 @@ else
             ev = saved;
             evStart = start; evEnd = end; lastStart = start; notify = false;
         }
+    }
+
+    /// <summary>Elenco di cosa è cambiato rispetto all'evento salvato (per la notifica ai membri).</summary>
+    private string ChangesFrom(BandEvent old, BandEvent now)
+    {
+        var list = new List<string>();
+        if (old.Kind != now.Kind) list.Add("tipo");
+        if (old.Title != now.Title) list.Add("titolo");
+        if (evStart.Date != start.Date) list.Add("data");
+        if (evStart.TimeOfDay != start.TimeOfDay || evEnd.TimeOfDay != end.TimeOfDay) list.Add("orario");
+        if ((old.Location ?? "") != (now.Location ?? "")) list.Add("luogo");
+        if ((old.Notes ?? "") != (now.Notes ?? "")) list.Add("note");
+        return string.Join(", ", list);
     }
 
     private async Task Delete()
@@ -430,7 +445,11 @@ else
         savingLists = true;
         await Run(async () =>
         {
+            var changed = new List<string>();
+            if (!setlist.Select(x => x.PieceId).SequenceEqual(savedPieceIds)) changed.Add("scaletta");
             var members = participants.Select(x => x.MemberId).ToHashSet();
+            var addedIds = members.Where(x => !savedMemberIds.Contains(x)).ToList();
+            var removedIds = savedMemberIds.Where(x => !members.Contains(x)).ToList();
             foreach (var id in savedMemberIds.Where(x => !members.Contains(x))) await Bands.RemoveEventMemberAsync(EventId, id);
             foreach (var id in members.Where(x => !savedMemberIds.Contains(x))) await Bands.AddEventMemberAsync(EventId, id);
 
@@ -440,7 +459,13 @@ else
                 if (!savedPieceIds.Contains(pieceIds[i])) await Bands.AddEventPieceAsync(EventId, pieceIds[i], i);
             await Bands.SaveEventPieceOrderAsync(EventId, pieceIds);
 
-            if (notifyLists) await Bands.AddEventNoticeAsync(EventId, BandId);
+            if (notifyLists)
+            {
+                // scaletta: a tutti i partecipanti; elenco partecipanti: solo a chi è stato aggiunto o tolto
+                if (changed.Count > 0) await Bands.AddEventNoticeAsync(EventId, BandId, string.Join(", ", changed));
+                if (addedIds.Count > 0) await Bands.AddEventMemberNoticeAsync(EventId, BandId, "added", addedIds);
+                if (removedIds.Count > 0) await Bands.AddEventMemberNoticeAsync(EventId, BandId, "removed", removedIds);
+            }
             await LoadLists();
         }, "Modifiche salvate.");
         savingLists = false;

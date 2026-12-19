@@ -19,6 +19,8 @@ alter table public.push_subscriptions enable row level security;
 create policy push_select on public.push_subscriptions for select to authenticated using (user_id = auth.uid());
 create policy push_delete on public.push_subscriptions for delete to authenticated using (user_id = auth.uid());
 grant select, delete on public.push_subscriptions to authenticated;
+-- la funzione di invio (send-push) legge e ripulisce le iscrizioni con il ruolo service_role
+grant select, delete on public.push_subscriptions to service_role;
 
 -- Iscrive il dispositivo corrente per l'utente che ha fatto l'accesso
 -- (se lo stesso dispositivo era iscritto per un altro utente, passa a quello attuale)
