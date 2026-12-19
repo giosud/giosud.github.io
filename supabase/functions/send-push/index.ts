@@ -20,6 +20,7 @@ Deno.serve(async (req) => {
   const url = n.event_id ? `bande/${n.band_id}/eventi/${n.event_id}` : `bande/${n.band_id}/agenda`;
   const message = JSON.stringify({ title: n.title, body: n.body ?? "", url });
 
+  console.log(`notifica ${n.id} per utente ${n.user_id}: ${subs?.length ?? 0} dispositivi iscritti`);
   let sent = 0;
   for (const s of subs ?? []) {
     try {
@@ -28,8 +29,9 @@ Deno.serve(async (req) => {
     } catch (e) {
       // dispositivo non piu' valido (app disinstallata o permesso revocato): lo togliamo
       if (e.statusCode === 404 || e.statusCode === 410) await admin.from("push_subscriptions").delete().eq("id", s.id);
-      else console.error("push fallita", e.statusCode, e.body);
+      else console.error("push fallita", e.statusCode, e.body ?? e.message);
     }
   }
+  console.log(`inviate ${sent}`);
   return new Response(JSON.stringify({ sent }), { headers: { "Content-Type": "application/json" } });
 });
