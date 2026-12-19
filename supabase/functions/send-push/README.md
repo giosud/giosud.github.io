@@ -3,7 +3,7 @@
 Fai questi passi una sola volta. Le chiavi si inseriscono solo nel pannello Supabase e nel file `appsettings.json` (la chiave pubblica): la chiave privata non va mai nel codice né in chat.
 
 1. **Chiavi VAPID.** Da un terminale: `npx web-push generate-vapid-keys`. Ottieni una chiave pubblica e una privata.
-2. **Script SQL.** Esegui `20261216000017_push.sql` nello SQL Editor.
+2. **Script SQL.** Esegui la parte «notifiche push» di `supabase/migrations/02_fase2.sql` nello SQL Editor (già inclusa se hai eseguito tutto il file).
 3. **Segreti della funzione.** Supabase → Edge Functions → Secrets, aggiungi:
    - `VAPID_PUBLIC_KEY` = la chiave pubblica
    - `VAPID_PRIVATE_KEY` = la chiave privata
