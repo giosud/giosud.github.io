@@ -1,0 +1,81 @@
+using BandApp.Models;
+using Microsoft.JSInterop;
+
+namespace BandApp.Services;
+
+/// <summary>
+/// Banda in uso e permessi di chi ha fatto l'accesso, condivisi tra le pagine, la barra superiore e quella in basso.
+/// L'ultima banda aperta viene ricordata su questo dispositivo.
+/// </summary>
+public class BandContext
+{
+    private const string StorageKey = "bandapp.band";
+    private readonly BandService _bands;
+    private readonly IJSRuntime _js;
+
+    public BandContext(BandService bands, IJSRuntime js) => (_bands, _js) = (bands, js);
+
+    public List<MyBand> Bands { get; private set; } = new();
+    public MyBand? Current { get; private set; }
+    public Dictionary<string, int> Perms { get; private set; } = new();
+    public Profile? Me { get; private set; }
+    public int Unread { get; private set; }
+
+    public event Action? Changed;
+
+    public bool IsReinforcement => Current?.Role == Roles.Reinforcement;
+    public bool CanRead(string feature) => Perms.TryGetValue(feature, out var l) && l >= 1;
+    public bool CanManage(string feature) => Perms.TryGetValue(feature, out var l) && l >= 2;
+
+    /// <summary>Almeno una voce del pulsante + è disponibile.</summary>
+    public bool CanAddSomething => new[] { Features.Board, Features.Events, Features.Attendance, Features.Repertoire, Features.Members }.Any(CanManage);
+
+    /// <summary>Carica le bande e sceglie quella in uso: l'ultima aperta o, se non c'è più, la prima dell'elenco.</summary>
+    public async Task LoadAsync()
+    {
+        Bands = BandService.SortForMenu(await _bands.GetMyBandsAsync());
+        string? saved = null;
+        try { saved = await _js.InvokeAsync<string?>("localStorage.getItem", StorageKey); } catch { }
+        var band = (Guid.TryParse(saved, out var id) ? Bands.FirstOrDefault(b => b.Id == id) : null) ?? Bands.FirstOrDefault();
+        Perms = band is null ? new() : await _bands.GetMyPermissionsAsync(band.Id);
+        Current = band;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Chiamato dalle pagine di una banda, che hanno già letto bande e permessi.</summary>
+    public async Task SetAsync(Guid bandId, List<MyBand> bands, Dictionary<string, int> perms)
+    {
+        Bands = BandService.SortForMenu(bands);
+        Current = Bands.FirstOrDefault(b => b.Id == bandId);
+        Perms = perms;
+        if (Current is not null) await RememberAsync(bandId);
+        Changed?.Invoke();
+    }
+
+    public async Task RememberAsync(Guid bandId)
+    {
+        try { await _js.InvokeVoidAsync("localStorage.setItem", StorageKey, bandId.ToString()); } catch { }
+    }
+
+    /// <summary>Aggiorna il numero di notifiche non lette e, la prima volta, il profilo per l'avatar.</summary>
+    public async Task RefreshMeAsync()
+    {
+        if (_bands.CurrentUserId is not { } uid) { Clear(); return; }
+        try
+        {
+            if (Me is null || Me.Id != uid) Me = await _bands.GetMyProfileAsync();
+            Unread = await _bands.CountUnreadNotificationsAsync();
+        }
+        catch { /* la campanella resta com'è: gli errori compaiono nelle pagine */ }
+        Changed?.Invoke();
+    }
+
+    public void SetUnread(int n) { Unread = n; Changed?.Invoke(); }
+
+    public void SetMe(Profile? p) { Me = p; Changed?.Invoke(); }
+
+    public void Clear()
+    {
+        Bands = new(); Current = null; Perms = new(); Me = null; Unread = 0;
+    }
+}

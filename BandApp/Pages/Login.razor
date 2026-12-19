@@ -6,76 +6,43 @@
 
 <PageTitle>Accesso - BandApp</PageTitle>
 
-<div class="mx-auto" style="max-width: 420px">
-    <h1 class="h3 mb-3">@(forgot ? "Recupera la password" : register ? "Crea un account" : "Accedi")</h1>
+<div class="center">
+    <img class="app-mark" src="icon-192.png" alt="" />
+    <h1>@(forgot ? "Recupera la password" : register ? "Crea un account" : "BandApp")</h1>
+    @if (!forgot && !register) { <p class="sub">La tua banda, in tasca</p> }
 
-    @if (!string.IsNullOrEmpty(info))
-    {
-        <div class="alert alert-success">@info</div>
-    }
-    @if (!string.IsNullOrEmpty(error))
-    {
-        <div class="alert alert-danger">@error</div>
-    }
+    @if (!string.IsNullOrEmpty(info)) { <section class="panel tint-green" role="status">@info</section> }
+    @if (!string.IsNullOrEmpty(error)) { <section class="panel tint-red" role="alert">@error</section> }
 
     <form @onsubmit="Submit" @onsubmit:preventDefault>
-        @if (register)
-        {
-            <div class="mb-3">
-                <label class="form-label" for="name">Nome e cognome</label>
-                <input id="name" class="form-control" @bind="fullName" autocomplete="name" required />
-            </div>
-        }
-        <div class="mb-3">
-            <label class="form-label" for="email">Email</label>
-            <input id="email" type="email" class="form-control" @bind="email" autocomplete="username" name="username" required />
-        </div>
+        @if (register) { <FieldBox Label="Nome e cognome"><input id="name" @bind="fullName" autocomplete="name" required /></FieldBox> }
+        <FieldBox Label="Email"><input id="email" type="email" @bind="email" autocomplete="username" name="username" required /></FieldBox>
         @if (forgot)
         {
-            <p class="text-muted small">Inserisci l'email dell'account: ti invieremo un link per scegliere una nuova password.</p>
+            <p class="note">Inserisci l'email dell'account: ti invieremo un link per scegliere una nuova password.</p>
         }
         else
         {
-            <div class="mb-1">
-                <label class="form-label" for="pwd">Password</label>
-                <div class="input-group">
-                    <input id="pwd" type="@(showPwd ? "text" : "password")" class="form-control" @bind="password"
-                           autocomplete="@(register ? "new-password" : "current-password")" minlength="6" required />
-                    <button type="button" class="btn btn-outline-secondary" @onclick="() => showPwd = !showPwd"
-                            aria-label="@(showPwd ? "Nascondi la password" : "Mostra la password")" aria-pressed="@showPwd"
-                            title="@(showPwd ? "Nascondi la password" : "Mostra la password")">@(showPwd ? "🙈" : "👁")</button>
-                </div>
+            <div class="fb">
+                <label class="fb-l" for="pwd">Password</label>
+                <span class="fb-v">
+                    <input id="pwd" type="@(showPwd ? "text" : "password")" @bind="password" autocomplete="@(register ? "new-password" : "current-password")" minlength="6" required />
+                    <button type="button" class="ibtn" aria-label="@(showPwd ? "Nascondi la password" : "Mostra la password")" aria-pressed="@(showPwd ? "true" : "false")" @onclick="() => showPwd = !showPwd"><Icon Name="@(showPwd ? "eye-off" : "eye")" Size="18" /></button>
+                </span>
             </div>
             @if (!register)
             {
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <div class="form-check mb-0">
-                        <input id="remember" class="form-check-input" type="checkbox" @bind="remember" />
-                        <label class="form-check-label small" for="remember">Ricorda la password su questo dispositivo</label>
-                    </div>
-                    <button type="button" class="btn btn-link btn-sm p-0" @onclick="() => Forgot(true)">Password dimenticata?</button>
-                </div>
+                <div class="d-flex align-items-center gap-2"><Check @bind-Value="remember" Label="Ricorda la password su questo dispositivo" /><span>Ricorda su questo dispositivo</span></div>
+                <button type="button" class="bt bt-link p-0 align-self-start" @onclick="() => Forgot(true)">Password dimenticata?</button>
             }
-            else { <div class="mb-3"></div> }
         }
-        <button class="btn btn-primary w-100" type="submit" disabled="@busy">
-            @(forgot ? "Invia il link" : register ? "Registrati" : "Accedi")
-        </button>
+        <button class="bt bt-primary bt-block" type="submit" disabled="@busy">@(busy ? "Attendi..." : forgot ? "Invia il link" : register ? "Registrati" : "Accedi")</button>
     </form>
 
-    <p class="mt-3 text-center">
-        @if (forgot)
-        {
-            <button class="btn btn-link p-0" @onclick="() => Forgot(false)">Torna all'accesso</button>
-        }
-        else if (register)
-        {
-            <span>Hai già un account? </span><button class="btn btn-link p-0" @onclick="() => Switch(false)">Accedi</button>
-        }
-        else
-        {
-            <span>Non hai un account? </span><button class="btn btn-link p-0" @onclick="() => Switch(true)">Registrati</button>
-        }
+    <p class="sub">
+        @if (forgot) { <button type="button" class="bt bt-link" @onclick="() => Forgot(false)">Torna all'accesso</button> }
+        else if (register) { <span>Hai già un account?</span> <button type="button" class="bt bt-link" @onclick="() => Switch(false)">Accedi</button> }
+        else { <span>Non hai un account?</span> <button type="button" class="bt bt-link" @onclick="() => Switch(true)">Registrati</button> }
     </p>
 </div>
 

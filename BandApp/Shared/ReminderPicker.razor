@@ -1,19 +1,19 @@
 @* Scelta dei promemoria automatici (anticipi rispetto all'inizio), anche più di uno *@
-<div class="d-flex flex-wrap gap-2">
-    @foreach (var (min, label) in Options)
+<div class="fchips wrap">
+    @foreach (var (min, label, brief) in Options)
     {
         var m = min;
         var on = Selected.Contains(m);
-        <button type="button" class="btn btn-sm @(on ? "btn-primary" : "btn-outline-secondary")" disabled="@Disabled" aria-pressed="@on" @onclick="() => Toggle(m)">@label</button>
+        <button type="button" class="fchip @(on ? "on" : "")" disabled="@Disabled" aria-pressed="@(on ? "true" : "false")" aria-label="@label" title="@label" @onclick="() => Toggle(m)">@brief</button>
     }
 </div>
 
 @code {
-    /// <summary>Anticipi ammessi (minuti prima dell'inizio) con la loro etichetta.</summary>
-    public static readonly (int Min, string Label)[] Options =
+    /// <summary>Anticipi ammessi (minuti prima dell'inizio) con la loro etichetta, per esteso e breve.</summary>
+    public static readonly (int Min, string Label, string Brief)[] Options =
     {
-        (20160, "2 settimane prima"), (10080, "1 settimana prima"), (4320, "3 giorni prima"), (1440, "1 giorno prima"),
-        (720, "12 ore prima"), (360, "6 ore prima"), (180, "3 ore prima"), (60, "1 ora prima")
+        (20160, "2 settimane prima", "2 sett."), (10080, "1 settimana prima", "1 sett."), (4320, "3 giorni prima", "3 gg"), (1440, "1 giorno prima", "1 g"),
+        (720, "12 ore prima", "12 h"), (360, "6 ore prima", "6 h"), (180, "3 ore prima", "3 h"), (60, "1 ora prima", "1 h")
     };
 
     [Parameter] public List<int> Selected { get; set; } = new();

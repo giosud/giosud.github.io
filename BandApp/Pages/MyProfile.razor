@@ -1,67 +1,67 @@
 @page "/profilo"
 @attribute [Authorize]
 @inject BandService Bands
+@inject BandContext Ctx
+@inject Supabase.Client Db
+@inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>Il mio profilo - BandApp</PageTitle>
-
-<h1 class="h3 mb-3">Il mio profilo</h1>
-
 <StatusMessages Error="@error" Info="@info" />
 
+<AppTopBar Title="Il mio profilo" Back="@(Ctx.Current is { } cur ? $"bande/{cur.Id}/home" : "")" Detail="true" />
 @if (profile is null)
 {
-    <p class="text-muted">Caricamento...</p>
+    <p class="loading"><span class="spin"></span></p>
 }
 else
 {
-    <div class="d-flex align-items-center gap-3 mb-3">
-        <BandLogo Url="@profile.AvatarUrl" Name="@profile.FullName" Size="96" />
-        <div>
-            <label class="btn btn-outline-secondary btn-sm mb-1 @(uploading ? "disabled" : "")" for="foto">
-                @(uploading ? "Caricamento..." : string.IsNullOrEmpty(profile.AvatarUrl) ? "Carica la foto" : "Cambia foto")
-            </label>
-            <InputFile id="foto" class="d-none" accept="image/png,image/jpeg,image/webp" OnChange="UploadPhoto" disabled="@uploading" />
-            @if (!string.IsNullOrEmpty(profile.AvatarUrl))
-            {
-                <button class="btn btn-link btn-sm text-danger mb-1" type="button" @onclick="RemovePhoto">Rimuovi</button>
-            }
+    <div class="page">
+        <div class="d-flex align-items-center gap-3">
+            <Avatar Url="@profile.AvatarUrl" Name="@profile.FullName" Size="76" Me="true" />
+            <div class="d-flex flex-wrap gap-2">
+                <label class="bt bt-soft bt-sm @(uploading ? "disabled" : "")"><Icon Name="camera" Size="17" /> @(uploading ? "Caricamento..." : string.IsNullOrEmpty(profile.AvatarUrl) ? "Carica la foto" : "Cambia foto")<InputFile id="foto" class="d-none" accept="image/png,image/jpeg,image/webp" OnChange="UploadPhoto" disabled="@uploading" /></label>
+                @if (!string.IsNullOrEmpty(profile.AvatarUrl)) { <button type="button" class="bt bt-link bt-sm" @onclick="RemovePhoto">Rimuovi</button> }
+            </div>
         </div>
+        <FieldBox Label="Nome e cognome" Required="true"><input autocomplete="name" @bind="profile.FullName" @bind:event="oninput" /></FieldBox>
+        <FieldBox Label="Telefono"><input type="tel" autocomplete="tel" @bind="profile.Phone" @bind:event="oninput" /></FieldBox>
+        @if (Dirty) { <button type="button" class="bt bt-primary" disabled="@string.IsNullOrWhiteSpace(profile.FullName)" @onclick="Save">Salva</button> }
+
+        <span class="eyebrow">I miei strumenti</span>
+        @if (bandList is { Count: 0 }) { <p class="sub">Non fai ancora parte di nessuna banda.</p> }
+        @foreach (var b in bandList ?? new()) { <MyBandInstruments Band="b" @key="b.Id" /> }
+
+        <span class="eyebrow">Aspetto</span>
+        <Segmented Items="Themes" Value="@theme" ValueChanged="SetTheme" />
+        <Toggle Value="@large" ValueChanged="SetLarge" Title="Testo più grande" />
+
+        <ListRow Href="notifiche" Title="Notifiche" Sub="attiva o disattiva quelle sul telefono"><Left><span class="sq"><Icon Name="bell" /></span></Left></ListRow>
+        <button type="button" class="bt bt-outline mt-3" @onclick="Logout"><Icon Name="logout" Size="18" /> Esci dall'app</button>
     </div>
-
-    <form @onsubmit="Save" @onsubmit:preventDefault style="max-width: 480px">
-        <div class="mb-3">
-            <label class="form-label" for="name">Nome e cognome</label>
-            <input id="name" class="form-control" @bind="profile.FullName" required />
-        </div>
-        <div class="mb-3">
-            <label class="form-label" for="phone">Telefono</label>
-            <input id="phone" type="tel" class="form-control" @bind="profile.Phone" />
-        </div>
-        <button class="btn btn-primary" type="submit">Salva</button>
-    </form>
-
-    <h2 class="h5 mt-4 mb-3">I miei strumenti</h2>
-    @if (bandList is null)
-    {
-        <p class="text-muted">Caricamento...</p>
-    }
-    else if (bandList.Count == 0)
-    {
-        <p class="text-muted">Non fai ancora parte di nessuna banda.</p>
-    }
-    else
-    {
-        @foreach (var b in bandList)
-        {
-            <MyBandInstruments Band="b" @key="b.Id" />
-        }
-    }
 }
+<BottomTabBar />
 
 @code {
     private Profile? profile;
     private List<MyBand>? bandList;
-    private bool uploading;
+    private bool uploading, large;
+    private string theme = "auto", savedKey = "";
+    private static readonly (string, string)[] Themes = { ("light", "Chiaro"), ("dark", "Scuro"), ("auto", "Automatico") };
+
+    private string Key => profile?.FullName.Trim() + "|" + profile?.Phone?.Trim();
+    private bool Dirty => Key != savedKey;
+
+    private async Task SetTheme(string t) { theme = t; await JS.InvokeVoidAsync("bandappTema.set", t); }
+
+    private async Task SetLarge(bool on) { large = on; await JS.InvokeVoidAsync("bandappTema.setLarge", on); }
+
+    private async Task Logout()
+    {
+        try { await Db.Auth.SignOut(); } catch { }
+        Ctx.Clear();
+        Nav.NavigateTo("accesso", replace: true);
+    }
 
     private async Task UploadPhoto(InputFileChangeEventArgs e)
     {
@@ -75,6 +75,7 @@ else
             using var ms = new MemoryStream();
             await stream.CopyToAsync(ms);
             await Bands.UploadAvatarAsync(profile!, ms.ToArray(), "image/png");
+            Ctx.SetMe(profile);
             info = "Foto aggiornata.";
         }
         catch (Exception ex) { error = BandService.ErrorText(ex); }
@@ -84,14 +85,22 @@ else
     private async Task RemovePhoto()
     {
         error = info = null;
-        try { await Bands.RemoveAvatarAsync(profile!); info = "Foto rimossa."; }
+        try { await Bands.RemoveAvatarAsync(profile!); Ctx.SetMe(profile); info = "Foto rimossa."; }
         catch (Exception ex) { error = BandService.ErrorText(ex); }
     }
     private string? error, info;
 
     protected override async Task OnInitializedAsync()
     {
-        try { profile = await Bands.GetMyProfileAsync(); bandList = await Bands.GetMyBandsAsync(); }
+        try
+        {
+            theme = await JS.InvokeAsync<string>("bandappTema.get");
+            large = await JS.InvokeAsync<bool>("bandappTema.getLarge");
+            profile = await Bands.GetMyProfileAsync();
+            savedKey = Key;
+            bandList = await Bands.GetMyBandsAsync();
+            if (Ctx.Current is null) await Ctx.LoadAsync();
+        }
         catch (Exception ex) { error = BandService.ErrorText(ex); }
     }
 
@@ -100,7 +109,10 @@ else
         error = info = null;
         try
         {
-            await Bands.SaveProfileAsync(profile!);
+            profile!.FullName = profile.FullName.Trim();
+            await Bands.SaveProfileAsync(profile);
+            savedKey = Key;
+            Ctx.SetMe(profile);
             info = "Profilo salvato.";
         }
         catch (Exception ex) { error = BandService.ErrorText(ex); }

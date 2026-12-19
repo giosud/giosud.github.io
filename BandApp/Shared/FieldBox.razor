@@ -1,0 +1,19 @@
+@* Campo in un riquadro: etichetta piccola sopra il valore *@
+@if (Static)
+{
+    <div class="fb @Class"><span class="fb-l">@Label</span><span class="fb-v">@ChildContent</span></div>
+}
+else
+{
+    <label class="fb @Class @(Bad ? "bad" : "")"><span class="fb-l">@Label@if (Required) { <span class="red"> *</span> }</span><span class="fb-v">@ChildContent</span></label>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    /// <summary>Solo testo, senza un campo da compilare.</summary>
+    [Parameter] public bool Static { get; set; }
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public bool Bad { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

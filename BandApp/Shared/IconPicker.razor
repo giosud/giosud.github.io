@@ -1,31 +1,14 @@
-@* Scelta dell'icona di uno strumento: mostra quella attuale e, al tocco, la griglia di tutte le icone *@
-<div class="icon-picker">
-    <button type="button" class="btn btn-outline-secondary icon-current" @onclick="() => open = !open" aria-label="Cambia icona" title="Cambia icona">
-        <InstrumentIcon Icon="@Value" Size="48" />
-    </button>
-    @if (open)
+@* Scelta dell'icona di uno strumento: griglia di tutte le icone *@
+<div class="icon-grid" role="listbox" aria-label="Icone">
+    @foreach (var (key, label) in InstrumentIcons.All)
     {
-        <div class="icon-grid" role="listbox" aria-label="Icone">
-            @foreach (var (key, label) in InstrumentIcons.All)
-            {
-                <button type="button" class="icon-option @(key == Value ? "selected" : "")" title="@label" aria-label="@label" @onclick="() => Pick(key)">
-                    <InstrumentIcon Icon="@key" Size="40" />
-                </button>
-            }
-        </div>
+        <button type="button" class="icon-option @(key == Value ? "selected" : "")" role="option" aria-selected="@(key == Value ? "true" : "false")" title="@label" aria-label="@label" @onclick="() => ValueChanged.InvokeAsync(key)">
+            <InstrumentIcon Icon="@key" Size="40" />
+        </button>
     }
 </div>
 
 @code {
     [Parameter] public string? Value { get; set; }
     [Parameter] public EventCallback<string?> ValueChanged { get; set; }
-
-    private bool open;
-
-    private async Task Pick(string key)
-    {
-        open = false;
-        Value = key;
-        await ValueChanged.InvokeAsync(key);
-    }
 }

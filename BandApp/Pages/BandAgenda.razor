@@ -1,55 +1,29 @@
 @page "/bande/{BandId:guid}/agenda"
 @attribute [Authorize]
 @inherits BandPageBase
-@inject IJSRuntime JS
+@inject BandFeed Feed
 @inject BrowserTime Time
 
 <PageTitle>Agenda - BandApp</PageTitle>
-
 <StatusMessages Error="@Error" />
 
-@if (!Loaded)
+@if (!Loaded || Band is null)
 {
-    <p class="text-muted">Caricamento...</p>
-}
-else if (Band is null)
-{
-    <p>Banda non trovata o non ne fai parte. <a href="">Torna alle tue bande</a>.</p>
+    <PageState Loaded="Loaded" Title="Agenda" Message="Banda non trovata o non ne fai parte." />
 }
 else
 {
-    <div class="d-flex align-items-center gap-2 mb-3">
-        <BandLogo Url="@Band.LogoUrl" Name="@Band.Name" Size="48" />
-        <div class="flex-grow-1">
-            <h1 class="h4 mb-0">@Band.Name</h1>
-            <span class="badge @Pages.Home.RoleBadge(MyRole ?? "")">@Roles.Label(MyRole ?? "")</span>
-        </div>
-        @if (IsAdmin)
-        {
-            <a class="btn btn-outline-primary btn-sm" href="bande/@BandId">Gestisci banda</a>
-        }
-        else
-        {
-            <button class="btn btn-outline-danger btn-sm" @onclick="Leave">Esci dalla banda</button>
-        }
-    </div>
-    <div style="max-width: 640px">
-        <AgendaView Events="events" BandId="BandId" Now="now" CanCreate="@CanManage(Features.Events)" CanStats="@(CanRead(Features.Attendance) && CanRead(Features.Members))" />
+    <AppTopBar Title="Agenda" />
+    <div class="page">
+        <AgendaView Events="events" BandId="BandId" Now="now" CanCreate="@CanManage(Features.Events)" CanCheckIn="@CanManage(Features.Attendance)" CanStats="@(CanRead(Features.Attendance) && CanRead(Features.Members))" />
     </div>
 }
+<BottomTabBar Active="agenda" />
 
 @code {
     private List<AgendaEvent> events = new();
     private DateTime now = DateTime.Now;
 
-    private async Task Leave()
-    {
-        if (!await JS.InvokeAsync<bool>("confirm", $"Vuoi davvero uscire da {Band!.Name}? Per rientrare servirà un nuovo invito.")) return;
-        var me = (await Bands.GetMyBandsAsync()).FirstOrDefault(b => b.Id == BandId);
-        if (me is null) return;
-        await Run(() => Bands.RemoveMemberAsync(me.MemberId));
-        if (Error is null) Nav.NavigateTo("");
-    }
 
     /// <summary>Rete di sicurezza: se la creazione programmata del database non è attiva, la fa chi gestisce gli eventi aprendo l'agenda.</summary>
     private async Task GenerateRecurringAsync()
@@ -67,17 +41,6 @@ else
         now = await Time.NowAsync();
         if (!CanRead(Features.Events) && !CanRead(Features.Attendance)) { events = new(); return; }
         if (CanManage(Features.Events)) await GenerateRecurringAsync();
-        var list = await Bands.GetEventsAsync(BandId);
-        var members = await Bands.GetBandEventMembersAsync(BandId);
-        var me = (await Bands.GetMyBandsAsync()).FirstOrDefault(b => b.Id == BandId)?.MemberId;
-        var starts = await Time.ToLocalAsync(list.Select(e => e.StartsAt));
-        var ends = await Time.ToLocalAsync(list.Select(e => e.EndsAt));
-        events = list.Select((e, i) =>
-        {
-            var m = members.Where(x => x.EventId == e.Id).ToList();
-            return new AgendaEvent(e.Id, e.BandId, Band!.Name, e.Kind, e.Title, starts[i], ends[i], e.Location,
-                m.Count(x => x.Response == EventResponses.Going), m.Count,
-                m.FirstOrDefault(x => x.MemberId == me)?.Response);
-        }).ToList();
+        events = await Feed.AgendaAsync(Band!, MyMemberId);
     }
 }

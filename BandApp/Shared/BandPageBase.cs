@@ -8,6 +8,7 @@ namespace BandApp.Shared;
 public abstract class BandPageBase : ComponentBase
 {
     [Inject] protected BandService Bands { get; set; } = default!;
+    [Inject] protected BandContext Ctx { get; set; } = default!;
     [Inject] protected NavigationManager Nav { get; set; } = default!;
 
     [Parameter] public Guid BandId { get; set; }
@@ -19,6 +20,7 @@ public abstract class BandPageBase : ComponentBase
 
     protected bool IsAdmin => MyRole == Roles.Admin;
     protected string? MyRole;
+    protected Guid MyMemberId;
 
     protected bool CanRead(string feature) => Perms.TryGetValue(feature, out var l) && l >= 1;
     protected bool CanManage(string feature) => Perms.TryGetValue(feature, out var l) && l >= 2;
@@ -32,7 +34,11 @@ public abstract class BandPageBase : ComponentBase
             if (Band is not null)
             {
                 Perms = await Bands.GetMyPermissionsAsync(BandId);
-                MyRole = (await Bands.GetMyBandsAsync()).FirstOrDefault(b => b.Id == BandId)?.Role;
+                var mine = await Bands.GetMyBandsAsync();
+                var me = mine.FirstOrDefault(b => b.Id == BandId);
+                MyRole = me?.Role;
+                MyMemberId = me?.MemberId ?? Guid.Empty;
+                await Ctx.SetAsync(BandId, mine, Perms);
                 await LoadAsync();
             }
         }

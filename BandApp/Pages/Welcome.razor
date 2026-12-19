@@ -3,35 +3,36 @@
 @inherits BandPageBase
 
 <PageTitle>Benvenuto - BandApp</PageTitle>
-
 <StatusMessages Error="@Error" />
 
-@if (!Loaded)
+@if (!Loaded || Band is null)
 {
-    <p class="text-muted">Caricamento...</p>
-}
-else if (Band is null)
-{
-    <p>Banda non trovata.</p>
+    <PageState Loaded="Loaded" Title="Benvenuto!" Message="Banda non trovata." />
 }
 else
 {
-    <div style="max-width: 560px">
-        <h1 class="h3">Benvenuto in @Band.Name!</h1>
-
-        @if (Band.LockMemberInstruments && !IsAdmin && selected.Count > 0)
+    <AppTopBar Title="Benvenuto!" />
+    <div class="page">
+        @if (Locked)
         {
+            <h2 class="h-sm">@Band.Name</h2>
             <p>Hai già scelto i tuoi strumenti. In questa banda ora li può cambiare solo l'amministratore.</p>
-            <a class="btn btn-primary" href="bande/@BandId">Vai alla banda</a>
         }
         else
         {
-            <p class="text-muted">Scegli gli strumenti che suoni (es. Clarinetto 2) e quello principale. Potrai cambiarli quando vuoi dalla tua scheda.</p>
-            <InstrumentPicker Instruments="instruments" Selected="selected" @bind-Primary="primary" />
-            <button class="btn btn-primary" @onclick="Save" disabled="@(selected.Count == 0)">Salva e continua</button>
-            <a class="btn btn-link" href="bande/@BandId">Lo farò dopo</a>
+            <h2 class="h-sm">Cosa suoni?</h2>
+            <p class="sub">Scegli gli strumenti che suoni in @Band.Name (es. Tromba 2) e quello principale: servono per ricevere le parti giuste. Potrai cambiarli dal tuo profilo.</p>
+            <section class="panel stack"><InstrumentPicker Instruments="instruments" Selected="selected" @bind-Primary="primary" /></section>
         }
     </div>
+    <ActionBar>
+        @if (Locked) { <a class="bt bt-primary" href="bande/@BandId/home">Vai alla banda</a> }
+        else
+        {
+            <a class="bt bt-outline" href="bande/@BandId/home">Lo farò dopo</a>
+            <button type="button" class="bt bt-primary" @onclick="Save" disabled="@(selected.Count == 0)">Salva e continua</button>
+        }
+    </ActionBar>
 }
 
 @code {
@@ -39,6 +40,8 @@ else
     private Dictionary<Guid, int?> selected = new();
     private Guid? primary;
     private Guid memberId;
+    private bool locked;
+    private bool Locked => locked && !IsAdmin;
 
     protected override async Task LoadAsync()
     {
@@ -47,11 +50,12 @@ else
         var mine = await Bands.GetMemberInstrumentsAsync(memberId);
         selected = mine.ToDictionary(x => x.InstrumentId, x => x.Part);
         primary = mine.FirstOrDefault(x => x.IsPrimary)?.InstrumentId;
+        locked = Band!.LockMemberInstruments && selected.Count > 0;
     }
 
     private async Task Save()
     {
         await Run(() => Bands.SetMemberInstrumentsAsync(memberId, InstrumentPicker.ToChoices(selected), primary));
-        if (Error is null) Nav.NavigateTo($"bande/{BandId}");
+        if (Error is null) Nav.NavigateTo($"bande/{BandId}/home");
     }
 }

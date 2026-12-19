@@ -2,86 +2,64 @@
 @attribute [Authorize]
 @inherits BandPageBase
 @inject IJSRuntime JS
+@implements IDisposable
 @inject BrowserTime Time
 
 <PageTitle>Appello - BandApp</PageTitle>
-
 <StatusMessages Error="@Error" Info="@Info" />
 
-@if (!Loaded)
+@if (!Loaded || Band is null || ev is null || !CanRead(Features.Attendance))
 {
-    <p class="text-muted">Caricamento...</p>
-}
-else if (Band is null || ev is null)
-{
-    <p>Evento non trovato. <a href="bande/@BandId/agenda">Torna all'agenda</a>.</p>
-}
-else if (!CanRead(Features.Attendance))
-{
-    <p>Non hai il permesso di vedere le presenze. <a href="bande/@BandId/eventi/@EventId">Torna all'evento</a>.</p>
+    <PageState Loaded="Loaded" Title="Appello" Back="@($"bande/{BandId}/agenda")" Message="@(ev is null ? "Evento non trovato." : "Non hai il permesso di vedere le presenze.")" />
 }
 else
 {
-    <div style="max-width: 720px">
-        <a class="small" href="bande/@BandId/eventi/@EventId">← @ev.Title</a>
-        <h1 class="h3 mt-2 mb-1">Appello</h1>
-        <p class="text-muted">@ev.Title · @EventKinds.Label(ev.Kind) · @When()</p>
+    <AppTopBar Title="@(manage ? "Appello" : "Presenze")" Back="@($"bande/{BandId}/eventi/{EventId}")" Detail="true">
+        <Chips><span class="chip">@ev.Title</span><span class="chip">@Dates.Short(evStart) · @evStart.ToString("HH:mm")</span></Chips>
+        <Actions>
+            <button type="button" class="tb-btn" disabled="@busy" aria-label="Aggiorna" title="Aggiorna" @onclick="Refresh"><Icon Name="refresh" /></button>
+            @if (manage) { <button type="button" class="tb-btn" disabled="@(busy || rows.Count == 0)" aria-label="Scarica Excel" title="Scarica Excel" @onclick="Download"><Icon Name="table" /></button> }
+        </Actions>
+    </AppTopBar>
+    <div class="page">
+        @if (manage) { <Segmented Items="Tabs" @bind-Value="tab" /> }
+        <section class="panel">
+            <div class="d-flex align-items-baseline gap-2"><span class="num">@present</span><span>@(present == 1 ? "presente" : "presenti") su @rows.Count</span><span class="sub ms-auto">@absent assenti · @unmarked da segnare</span></div>
+            <div class="bar mt-2"><i style="width:@(rows.Count == 0 ? 0 : present * 100 / rows.Count)%"></i></div>
+        </section>
 
-        <div class="d-flex flex-wrap gap-2 mb-3">
-            <span class="badge text-bg-success fs-6">Presenti @present</span>
-            <span class="badge text-bg-danger fs-6">Assenti @absent</span>
-            <span class="badge text-bg-secondary fs-6">Da segnare @unmarked</span>
-            <span class="text-muted small align-self-center">su @rows.Count partecipanti</span>
-        </div>
-
-        <div class="d-flex flex-wrap gap-2 mb-3">
-            <button class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="Refresh">Aggiorna</button>
-            @if (CanManage(Features.Attendance))
-            {
-                <a class="btn btn-outline-primary btn-sm" href="bande/@BandId/appello-qr">QR code per la presenza</a>
-                <button class="btn btn-outline-success btn-sm" disabled="@(busy || rows.Count == 0)" @onclick="Download">Scarica Excel</button>
-            }
-        </div>
-
-        @if (rows.Count == 0)
+        @if (manage && tab == "qr")
         {
-            <p class="text-muted">Nessun partecipante: aggiungili dalla pagina dell'evento.</p>
+            <section class="panel text-center stack"><PresenceQr BandId="BandId" /><p class="sub">Ognuno lo inquadra con la fotocamera del telefono. L'elenco si aggiorna da solo.</p></section>
+            <a class="bt bt-link" href="bande/@BandId/appello-qr"><Icon Name="printer" Size="17" /> Stampa o rigenera il codice</a>
+        }
+        else if (rows.Count == 0)
+        {
+            <p class="empty">Nessun partecipante: aggiungili dalla pagina dell'evento.</p>
         }
         else
         {
-            <div class="list-group">
+            <section class="panel py-1">
                 @foreach (var r in rows)
                 {
-                    <div class="list-group-item d-flex flex-wrap align-items-center gap-2">
-                        <span class="flex-grow-1">
-                            @r.Name
-                            @if (r.Role == Roles.Reinforcement) { <span class="badge text-bg-warning ms-1">Rinforzo</span> }
-                            @if (!string.IsNullOrEmpty(r.Instrument)) { <span class="small text-muted"> · @r.Instrument</span> }
-                            <span class="d-block small text-muted">
-                                @(r.Member.Response == EventResponses.Declined ? "Aveva indicato che non partecipa" : "Prevedeva di partecipare")
-                                @if (r.Member.Attended is not null) { <span> · @(r.Member.CheckIn == "qr" ? "con QR code" : "segnato a mano")</span> }
-                            </span>
+                    <div class="lrow flat" @key="r.Member.MemberId">
+                        <Avatar Url="@r.Photo" Name="@r.Name" />
+                        <span class="body">
+                            <span class="t">@r.Name</span>
+                            <span class="s">@Note(r)</span>
                         </span>
-                        @if (CanManage(Features.Attendance))
+                        @if (manage)
                         {
-                            <div class="btn-group btn-group-sm" role="group" aria-label="Presenza di @r.Name">
-                                <button class="btn @(r.Member.Attended == true ? "btn-success" : "btn-outline-success")" disabled="@busy" @onclick="() => Mark(r, true)">Presente</button>
-                                <button class="btn @(r.Member.Attended == false ? "btn-danger" : "btn-outline-danger")" disabled="@busy" @onclick="() => Mark(r, false)">Assente</button>
+                            <div class="rsvp small" role="group" aria-label="Presenza di @r.Name">
+                                <button type="button" class="yes @(r.Member.Attended == true ? "on" : "")" disabled="@busy" aria-pressed="@(r.Member.Attended == true ? "true" : "false")" aria-label="Presente" title="Presente" @onclick="() => Mark(r, true)"><Icon Name="check" Size="17" /></button>
+                                <button type="button" class="no @(r.Member.Attended == false ? "on" : "")" disabled="@busy" aria-pressed="@(r.Member.Attended == false ? "true" : "false")" aria-label="Assente" title="Assente" @onclick="() => Mark(r, false)"><Icon Name="x" Size="17" /></button>
                             </div>
                         }
-                        else
-                        {
-                            <span class="badge @(r.Member.Attended == true ? "text-bg-success" : r.Member.Attended == false ? "text-bg-danger" : "text-bg-secondary")">
-                                @(r.Member.Attended == true ? "Presente" : r.Member.Attended == false ? "Assente" : "Non segnato")
-                            </span>
-                        }
+                        else { <span class="tag low @(r.Member.Attended == true ? "green" : r.Member.Attended == false ? "red" : "grey")">@(r.Member.Attended == true ? "Presente" : r.Member.Attended == false ? "Assente" : "Non segnato")</span> }
                     </div>
                 }
-            </div>
-            @if (CanManage(Features.Attendance))
-            {
-                <p class="small text-muted mt-2">Tocca di nuovo il pulsante attivo per togliere il segno. Le presenze con QR code arrivano da sole: premi «Aggiorna» per vederle.</p>
-            }
+            </section>
+            @if (manage) { <p class="note">Tocca di nuovo il pulsante attivo per togliere il segno. Le presenze con QR code compaiono da sole.</p> }
         }
     </div>
 }
@@ -89,10 +67,22 @@ else
 @code {
     [Parameter] public Guid EventId { get; set; }
 
-    private record Row(EventMember Member, string Name, string Role, string? Instrument);
+    private record Row(EventMember Member, string Name, string Role, string? Instrument, string? Photo);
+
+    private static readonly (string, string)[] Tabs = { ("elenco", "Elenco"), ("qr", "QR code") };
+    private string tab = "elenco";
+    private bool manage => CanManage(Features.Attendance);
+    private CancellationTokenSource? poll;
+
+    private static string Note(Row r) => string.Join(" · ", new[]
+    {
+        r.Role == Roles.Reinforcement ? "Rinforzo" : "", r.Instrument,
+        r.Member.Attended is not null ? (r.Member.CheckIn == "qr" ? "con QR code" : "segnato a mano")
+            : r.Member.Response == EventResponses.Declined ? "aveva avvisato che non viene" : ""
+    }.Where(s => !string.IsNullOrEmpty(s)));
 
     private BandEvent? ev;
-    private DateTime evStart, evEnd;
+    private DateTime evStart;
     private List<Row> rows = new();
     private Guid myMemberId;
     private bool busy;
@@ -107,9 +97,34 @@ else
         ev = await Bands.GetEventAsync(EventId);
         if (ev is null || ev.BandId != BandId) { ev = null; return; }
         evStart = await Time.ToLocalAsync(ev.StartsAt);
-        evEnd = await Time.ToLocalAsync(ev.EndsAt);
+
         await LoadRows();
+        poll ??= StartPolling();
     }
+
+    /// <summary>Mentre la pagina è aperta, ogni 15 secondi rilegge le presenze arrivate con il QR code.</summary>
+    private CancellationTokenSource StartPolling()
+    {
+        var cts = new CancellationTokenSource();
+        _ = Loop();
+        return cts;
+        async Task Loop()
+        {
+            try
+            {
+                using var t = new PeriodicTimer(TimeSpan.FromSeconds(15));
+                while (await t.WaitForNextTickAsync(cts.Token))
+                {
+                    if (busy) continue;
+                    try { await LoadRows(); } catch { continue; /* rete assente: riprova al prossimo giro */ }
+                    StateHasChanged();
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+    }
+
+    public void Dispose() => poll?.Cancel();
 
     private async Task LoadRows()
     {
@@ -118,15 +133,10 @@ else
         rows = members.Select(m =>
         {
             people.TryGetValue(m.MemberId, out var p);
-            return new Row(m, string.IsNullOrWhiteSpace(p?.FullName) ? "Membro della banda" : p!.FullName, p?.Role ?? Roles.Member, p?.PrimaryInstrument);
+            return new Row(m, string.IsNullOrWhiteSpace(p?.FullName) ? "Membro della banda" : p!.FullName, p?.Role ?? Roles.Member, p?.PrimaryInstrument, p?.AvatarUrl);
         }).OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
-    private string When()
-    {
-        var culture = new System.Globalization.CultureInfo("it-IT");
-        return $"{culture.TextInfo.ToTitleCase(evStart.ToString("dddd d MMMM yyyy", culture))}, {evStart:HH:mm}–{evEnd:HH:mm}";
-    }
 
     private async Task Refresh()
     {

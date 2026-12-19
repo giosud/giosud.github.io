@@ -482,6 +482,45 @@ public class BandService
         return JsonSerializer.Deserialize<CheckInResult>(r.Content!)!;
     }
 
+    // ---------- Bacheca ----------
+
+    private async Task<List<T>> RpcList<T>(string function, Dictionary<string, object?> args)
+    {
+        var r = await _db.Rpc(function, args);
+        return string.IsNullOrEmpty(r.Content) ? new() : JsonSerializer.Deserialize<List<T>>(r.Content) ?? new();
+    }
+
+    /// <summary>Messaggi della bacheca che l'utente può vedere: prima quelli in evidenza, poi i più recenti.</summary>
+    public Task<List<BoardItem>> GetBoardAsync(Guid bandId, int limit, int offset = 0) =>
+        RpcList<BoardItem>("board_feed", new() { ["p_band_id"] = bandId, ["p_limit"] = limit, ["p_offset"] = offset });
+
+    public async Task<BoardItem?> GetBoardItemAsync(Guid bandId, Guid postId) =>
+        (await RpcList<BoardItem>("board_feed", new() { ["p_band_id"] = bandId, ["p_limit"] = 1, ["p_offset"] = 0, ["p_post_id"] = postId })).FirstOrDefault();
+
+    public Task MarkBoardReadAsync(IEnumerable<Guid> postIds) =>
+        _db.Rpc("mark_board_read", new Dictionary<string, object?> { ["p_post_ids"] = postIds.ToArray() });
+
+    /// <summary>Destinatari dell'avviso, con la data di lettura per chi l'ha visto.</summary>
+    public Task<List<BoardReader>> GetBoardReadersAsync(Guid postId) =>
+        RpcList<BoardReader>("board_post_readers", new() { ["p_post_id"] = postId });
+
+    /// <summary>Nuova notifica a chi non ha ancora letto l'avviso; restituisce a quante persone.</summary>
+    public async Task<int> RemindBoardPostAsync(Guid postId)
+    {
+        var r = await _db.Rpc("remind_board_post", new Dictionary<string, object?> { ["p_post_id"] = postId });
+        return int.TryParse(r.Content, out var n) ? n : 0;
+    }
+
+    public async Task<BoardPost?> GetBoardPostAsync(Guid id) =>
+        (await _db.From<BoardPost>().Filter("id", Operator.Equals, id.ToString()).Get()).Models.FirstOrDefault();
+
+    public async Task AddBoardPostAsync(BoardPost p) => await _db.From<BoardPost>().Insert(p);
+
+    public async Task UpdateBoardPostAsync(BoardPost p) => await _db.From<BoardPost>().Update(p);
+
+    public Task DeleteBoardPostAsync(Guid id) =>
+        _db.From<BoardPost>().Filter("id", Operator.Equals, id.ToString()).Delete();
+
     // ---------- Eventi ricorrenti ----------
 
     public async Task<List<EventSeries>> GetSeriesAsync(Guid bandId) =>
@@ -565,6 +604,20 @@ public class BandService
         (await _db.From<PiecePart>().Filter("piece_id", Operator.Equals, pieceId.ToString()).Get()).Models;
 
     /// <summary>Carica un PDF nello Storage (cartella banda/brano) e lo collega al brano.</summary>
+    /// <summary>Strumento e pagine delle parti di tutti i brani della banda visibili all'utente (a blocchi: il server ne dà al massimo 1000 per volta).</summary>
+    public async Task<List<PiecePart>> GetBandPartsAsync(Guid bandId)
+    {
+        const int size = 1000;
+        var all = new List<PiecePart>();
+        while (true)
+        {
+            var page = (await _db.From<PiecePart>().Filter("band_id", Operator.Equals, bandId.ToString())
+                .Order("id", Ordering.Ascending).Range(all.Count, all.Count + size - 1).Get()).Models;
+            all.AddRange(page);
+            if (page.Count < size) return all;
+        }
+    }
+
     public async Task<PieceFile> UploadPieceFileAsync(Piece piece, string fileName, byte[] bytes)
     {
         var path = $"{piece.BandId}/{piece.Id}/{Guid.NewGuid():N}.pdf";

@@ -1,0 +1,55 @@
+@* Biglietto del prossimo evento. Grande: titolo, data, orario, luogo e risposta. Ridotto: una riga sola.
+   Chi gestisce gli eventi vede i conteggi; per i rinforzi il biglietto è bordeaux. *@
+@if (Mini)
+{
+    <div class="ticket-mini @(Guest ? "guest" : "")">
+        <DateBadge Date="Event.Start" />
+        <a class="body" href="@Href">
+            <span class="eyebrow">@Dates.Until(Event.Start, Event.End, Now)</span>
+            <span class="t">@Event.Title</span>
+            <span class="s">@Event.Start.ToString("HH:mm") · @(Counts ? $"{Event.Going} ci sono · {Event.Total - Event.Going} no" : Event.Place)</span>
+        </a>
+        @if (!Counts && Event.MyResponse is not null) { <Rsvp Small="true" Response="@Event.MyResponse" OnSet="OnRespond" /> }
+        else { <a class="tb-btn" href="@Href" aria-label="Apri l'evento"><Icon Name="right" Size="20" /></a> }
+    </div>
+}
+else
+{
+    <section class="ticket @(Guest ? "guest" : "")">
+        <a href="@Href">
+            <span class="eyebrow">@(Guest ? "Il tuo evento" : "Prossimo") · @Dates.Until(Event.Start, Event.End, Now)</span>
+            <h2>@Event.Title</h2>
+        </a>
+        <div class="cut"></div>
+        <div class="meta">
+            <span><Icon Name="calendar" Size="16" /> @Dates.Short(Event.Start)</span>
+            <span><Icon Name="clock" Size="16" /> @Event.Start.ToString("HH:mm")–@Event.End.ToString("HH:mm")</span>
+            @if (!string.IsNullOrWhiteSpace(Event.Place)) { <span><Icon Name="pin" Size="16" /> @Event.Place</span> }
+        </div>
+        @if (Counts)
+        {
+            <div class="counts">
+                <div><b>@Event.Going</b>ci sono</div>
+                <div><b>@(Event.Total - Event.Going)</b>non vengono</div>
+                <div><b>@Event.Total</b>convocati</div>
+            </div>
+        }
+        @if (Event.MyResponse is not null)
+        {
+            <Rsvp Response="@Event.MyResponse" OnSet="OnRespond" />
+            <p class="hint">@(Event.MyResponse == EventResponses.Declined ? "Hai avvisato che non vieni: se cambi idea, tocca Ci sono" : "Sei già segnato presente: avvisa solo se non vieni")</p>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public AgendaEvent Event { get; set; } = default!;
+    [Parameter] public DateTime Now { get; set; }
+    [Parameter] public bool Mini { get; set; }
+    [Parameter] public bool Guest { get; set; }
+    /// <summary>Mostra i conteggi delle risposte (chi gestisce gli eventi).</summary>
+    [Parameter] public bool Counts { get; set; }
+    [Parameter] public EventCallback<string> OnRespond { get; set; }
+
+    private string Href => $"bande/{Event.BandId}/eventi/{Event.Id}";
+}

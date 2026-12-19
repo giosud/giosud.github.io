@@ -1,0 +1,34 @@
+@* QR code della presenza della banda, sempre nero su bianco *@
+@using QRCoder
+@inject BandService Bands
+@inject NavigationManager Nav
+
+@if (error is not null) { <p class="err">@error</p> }
+else if (svg is null) { <p class="loading"><span class="spin"></span></p> }
+else { <div class="qr">@((MarkupString)svg)</div> }
+
+@code {
+    [Parameter, EditorRequired] public Guid BandId { get; set; }
+
+    private string? svg, error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { Draw(await Bands.GetCheckinTokenAsync(BandId)); }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+    }
+
+    /// <summary>Nuovo codice: quello stampato in precedenza smette di funzionare.</summary>
+    public async Task RegenerateAsync()
+    {
+        Draw(await Bands.RegenerateCheckinTokenAsync(BandId));
+        StateHasChanged();
+    }
+
+    private void Draw(string token)
+    {
+        using var gen = new QRCodeGenerator();
+        using var data = gen.CreateQrCode(Nav.BaseUri + "presenza/" + token, QRCodeGenerator.ECCLevel.M);
+        svg = new SvgQRCode(data).GetGraphic(new System.Drawing.Size(320, 320), "#000000", "#ffffff", true, SvgQRCode.SizingMode.ViewBoxAttribute);
+    }
+}

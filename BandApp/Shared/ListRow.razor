@@ -1,0 +1,45 @@
+@* Riga di elenco: a sinistra data o icona, titolo e sottotitolo, a destra stato o azioni.
+   Con Actions i pulsanti restano fuori dal collegamento. *@
+@if (Actions is not null)
+{
+    <div class="lrow @Css">
+        @Left
+        @if (Href is not null) { <a class="body" href="@Href">@Text</a> } else { <span class="body">@Text</span> }
+        @Actions
+    </div>
+}
+else if (Href is not null)
+{
+    <a class="lrow @Css" href="@Href">@Left<span class="body">@Text</span>@Right@if (Chevron) { <Icon Name="right" Size="18" /> }</a>
+}
+else if (OnClick.HasDelegate)
+{
+    <button type="button" class="lrow @Css" @onclick="OnClick">@Left<span class="body">@Text</span>@Right@if (Chevron) { <Icon Name="right" Size="18" /> }</button>
+}
+else
+{
+    <div class="lrow @Css">@Left<span class="body">@Text</span>@Right</div>
+}
+
+@code {
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Sub { get; set; }
+    [Parameter] public string? Tags { get; set; }
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+    [Parameter] public RenderFragment? Left { get; set; }
+    [Parameter] public RenderFragment? Right { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public bool Chevron { get; set; } = true;
+    /// <summary>Senza riquadro, separata da una linea (dentro pannelli e schede).</summary>
+    [Parameter] public bool Flat { get; set; }
+    /// <summary>Testo su più righe invece che tagliato.</summary>
+    [Parameter] public bool Wrap { get; set; }
+    [Parameter] public bool Unread { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    private string Css => $"{(Flat ? "flat" : "")} {(Unread ? "unread" : "")} {Class}";
+
+    private RenderFragment Text =>
+        @<text><span class="t @(Wrap ? "wrap" : "")">@Title</span>@if (!string.IsNullOrEmpty(Sub)) { <span class="s @(Wrap ? "wrap" : "")">@Sub</span> }@if (!string.IsNullOrEmpty(Tags)) { <span class="tags">@Tags</span> }</text>;
+}

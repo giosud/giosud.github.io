@@ -4,16 +4,18 @@
 @inject NavigationManager Nav
 
 <PageTitle>Nuova banda - BandApp</PageTitle>
-
-<h1 class="h3 mb-3">Nuova banda</h1>
-<p class="text-muted">Ne diventerai l'amministratore. Troverai già un elenco di strumenti e i profili di permessi predefiniti, che potrai modificare.</p>
-
 <StatusMessages Error="@error" />
 
-<form @onsubmit="Save" @onsubmit:preventDefault style="max-width: 720px">
-    <BandFields Band="band" />
-    <button class="btn btn-primary" type="submit" disabled="@busy">Crea banda</button>
-    <a class="btn btn-link" href="">Annulla</a>
+<AppTopBar Title="Nuova banda" Back="" Close="true" Detail="true" />
+<form @onsubmit="Save" @onsubmit:preventDefault>
+    <div class="page">
+        <p class="note">Ne diventerai l'amministratore. Troverai già un elenco di strumenti e i profili di permessi predefiniti, che potrai modificare.</p>
+        <BandFields Band="band" />
+    </div>
+    <ActionBar>
+        <a class="bt bt-outline" href="">Annulla</a>
+        <button class="bt bt-primary" type="submit" disabled="@busy">@(busy ? "Creazione..." : "Crea banda")</button>
+    </ActionBar>
 </form>
 
 @code {

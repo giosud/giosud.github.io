@@ -1,0 +1,19 @@
+@* Attesa, pagina non trovata o permesso mancante: stesso aspetto in tutte le pagine della banda *@
+@if (!Loaded)
+{
+    <AppTopBar Title="@Title" Back="@Back" Detail="@(Back is not null)" />
+    <p class="loading"><span class="spin"></span></p>
+}
+else
+{
+    <AppTopBar Title="@Title" Back="@Back" Detail="@(Back is not null)" />
+    <div class="page"><p class="empty">@Message</p>@ChildContent</div>
+}
+
+@code {
+    [Parameter] public bool Loaded { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Back { get; set; }
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

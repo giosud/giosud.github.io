@@ -1,0 +1,17 @@
+@* Finestra di conferma al centro dello schermo *@
+@if (Open)
+{
+    <div class="veil top"></div>
+    <div class="dialog" role="dialog" aria-modal="true" aria-label="@Title">
+        <h2>@Title</h2>
+        @ChildContent
+        <div class="feet">@Buttons</div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Buttons { get; set; }
+}

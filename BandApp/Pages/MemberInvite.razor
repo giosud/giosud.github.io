@@ -1,0 +1,104 @@
+@page "/bande/{BandId:guid}/membri/invita"
+@attribute [Authorize]
+@inherits BandPageBase
+@inject IJSRuntime JS
+
+<PageTitle>Invita nella banda - BandApp</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || Band is null || codes is null)
+{
+    <PageState Loaded="Loaded" Title="Invita nella banda" Back="@($"bande/{BandId}/membri")" Message="@(Band is null ? "Banda non trovata." : "Non hai il permesso di invitare persone.")" />
+}
+else
+{
+    <AppTopBar Title="Invita nella banda" Back="@($"bande/{BandId}/membri")" Detail="true" />
+    <div class="page">
+        <span class="eyebrow">Come</span>
+        <Segmented Items="InviteRoles" Value="@inviteRole" ValueChanged="v => { inviteRole = v; copied = false; }" />
+        <FieldBox Label="Email (facoltativa)"><input type="email" placeholder="nome@esempio.it" @bind="inviteEmail" @bind:event="oninput" /></FieldBox>
+        <div class="two">
+            <a class="bt bt-outline" href="@MailtoUrl"><Icon Name="mail" Size="18" /> Email</a>
+            <a class="bt bt-ok" href="@WhatsAppUrl" target="_blank" rel="noopener"><Icon Name="send" Size="18" /> WhatsApp</a>
+        </div>
+        <button type="button" class="bt bt-soft" @onclick="CopyLink"><Icon Name="@(copied ? "check" : "copy")" Size="18" /> @(copied ? "Link copiato" : "Copia il link")</button>
+        <p class="note">Chi apre il link si registra (o accede) ed entra subito nella banda come @Roles.Label(inviteRole).ToLowerInvariant(). Il messaggio include anche le istruzioni per installare l'app su Android e iPhone.</p>
+
+        <span class="eyebrow">Codici invito</span>
+        <div class="two">
+            <FieldBox Label="Membri" Static="true"><span class="code">@codes.MemberCode</span></FieldBox>
+            <FieldBox Label="Rinforzi" Static="true"><span class="code">@codes.ReinforcementCode</span></FieldBox>
+        </div>
+        <p class="note">Chi si registra all'app entra nella banda con uno di questi codici, oppure dal link dell'invito. Il ruolo dipende dal codice.</p>
+        <button type="button" class="bt bt-link align-self-start" @onclick="Regenerate"><Icon Name="refresh" Size="17" /> Genera nuovi codici</button>
+
+        @if (IsAdmin)
+        {
+            <Toggle Value="@Band.LockMemberInstruments" ValueChanged="SetLock" Disabled="@savingLock" Title="Strumenti decisi dall'amministratore" Sub="se spento, ognuno sceglie i propri strumenti" />
+        }
+    </div>
+}
+
+@code {
+    private static readonly (string, string)[] InviteRoles = { (Roles.Member, "Membro"), (Roles.Reinforcement, "Rinforzo") };
+
+    private BandCodes? codes;
+    private bool savingLock, copied;
+    private string inviteRole = Roles.Member;
+    private string? inviteEmail;
+
+    protected override async Task LoadAsync() =>
+        codes = CanManage(Features.Members) ? await Bands.GetBandCodesAsync(BandId) : null;
+
+    private async Task SetLock(bool on)
+    {
+        savingLock = true;
+        await Run(async () =>
+        {
+            Band!.LockMemberInstruments = on;
+            try { await Bands.UpdateBandAsync(Band); }
+            catch { Band.LockMemberInstruments = !on; throw; }
+        }, on ? "Ora gli strumenti li imposta solo l'amministratore." : "Ora ogni membro sceglie i propri strumenti.");
+        savingLock = false;
+    }
+
+    private async Task Regenerate()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "I codici attuali smetteranno di funzionare, anche nei link già inviati. Continuare?")) return;
+        await Run(async () =>
+        {
+            await Bands.RegenerateCodesAsync(BandId);
+            codes = await Bands.GetBandCodesAsync(BandId);
+            copied = false;
+        }, "Nuovi codici generati.");
+    }
+
+    private string InviteLink => Nav.BaseUri + "invito/" +
+        (inviteRole == Roles.Reinforcement ? codes!.ReinforcementCode : codes!.MemberCode);
+
+    private string InviteText =>
+        $"Ciao! Ti invito a unirti a {Band!.Name} su BandApp" +
+        (inviteRole == Roles.Reinforcement ? " come rinforzo" : "") +
+        $".\n\nApri questo link per entrare (ti registri o accedi e entri subito nella banda):\n{InviteLink}" +
+        "\n\nCome installare l'app sul telefono (non serve nessuno store):" +
+        "\n\nANDROID (Chrome)" +
+        "\n1. Apri il link con Chrome." +
+        "\n2. Tocca il menu ⋮ in alto a destra." +
+        "\n3. Scegli \"Installa app\" (oppure \"Aggiungi a schermata Home\") e conferma." +
+        "\n\niPHONE / iPAD (Safari)" +
+        "\n1. Apri il link con Safari." +
+        "\n2. Tocca il pulsante Condividi (il quadrato con la freccia verso l'alto)." +
+        "\n3. Scegli \"Aggiungi alla schermata Home\" e tocca \"Aggiungi\"." +
+        "\n\nL'icona di BandApp comparirà tra le tue app.";
+
+    private string MailtoUrl =>
+        $"mailto:{Uri.EscapeDataString(inviteEmail?.Trim() ?? "")}?subject={Uri.EscapeDataString($"Invito in {Band!.Name}")}&body={Uri.EscapeDataString(InviteText)}";
+
+    private string WhatsAppUrl => "https://wa.me/?text=" + Uri.EscapeDataString(InviteText);
+
+    private async Task CopyLink()
+    {
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", InviteLink);
+        copied = true;
+    }
+}

@@ -1,18 +1,41 @@
 <!DOCTYPE html>
-<html lang="it" data-bs-theme="dark">
+<html lang="it" data-theme="light" data-bs-theme="light">
 
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#03173d" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#F4F1EA" />
+    <script>
+        // Tema (chiaro / scuro / automatico) e dimensione del testo: applicati prima
+        // che Blazor parta, per evitare il lampo bianco.
+        window.bandappTema = (() => {
+            const dark = matchMedia('(prefers-color-scheme: dark)');
+            const read = k => { try { return localStorage.getItem(k); } catch { return null; } };
+            const write = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { } };
+            const get = () => { const t = read('bandapp.theme'); return t === 'light' || t === 'dark' ? t : 'auto'; };
+            const getLarge = () => read('bandapp.text') === 'lg';
+            const apply = () => {
+                const t = get(), on = t === 'auto' ? (dark.matches ? 'dark' : 'light') : t, h = document.documentElement;
+                h.dataset.theme = on;
+                h.dataset.bsTheme = on;
+                h.classList.toggle('text-lg', getLarge());
+                document.querySelector('meta[name="theme-color"]').content = on === 'dark' ? '#081028' : '#F4F1EA';
+            };
+            dark.addEventListener('change', apply);
+            apply();
+            return {
+                get, getLarge,
+                set: t => { write('bandapp.theme', t === 'auto' ? null : t); apply(); },
+                setLarge: on => { write('bandapp.text', on ? 'lg' : null); apply(); }
+            };
+        })();
+    </script>
     <title>BandApp</title>
     <base href="/" />
     <link rel="preload" id="webassembly" />
     <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="css/app.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
-    <link href="BandApp.styles.css" rel="stylesheet" />
     <link href="manifest.webmanifest" rel="manifest" />
     <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />

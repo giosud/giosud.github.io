@@ -1,0 +1,5 @@
+<span class="date"><b>@Date.Day</b><span>@Date.ToString("MMM", Dates.It)</span></span>
+
+@code {
+    [Parameter, EditorRequired] public DateTime Date { get; set; }
+}

@@ -1,0 +1,5 @@
+<span class="tag low @(Role switch { Roles.Admin => "", Roles.Reinforcement => "red", _ => "grey" })">@(Role == Roles.Admin ? "Admin" : Roles.Label(Role))</span>
+
+@code {
+    [Parameter, EditorRequired] public string Role { get; set; } = "";
+}

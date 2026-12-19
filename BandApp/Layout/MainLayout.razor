@@ -1,20 +1,8 @@
+@* Colonna unica: ogni pagina mette la propria barra superiore e, in basso, le schede o le azioni *@
 @inherits LayoutComponentBase
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
-
-    <main>
-        <div class="top-row px-4 auth">
-            <LoginDisplay />
-        </div>
-
-        <AuthorizeView>
-            <Authorized><BandApp.Shared.PushPrompt /></Authorized>
-        </AuthorizeView>
-
-        <article class="content px-4 pb-5">
-            @Body
-        </article>
-    </main>
+<div class="app">
+    <AuthorizeView>
+        <Authorized><PushPrompt /></Authorized>
+    </AuthorizeView>
+    <main>@Body</main>
 </div>

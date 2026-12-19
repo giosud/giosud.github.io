@@ -1,0 +1,6 @@
+@* Etichetta del permesso che serve per una voce *@
+<span class="tag gold low">@(Features.All.FirstOrDefault(f => f.Key == Feature).Label ?? Feature)</span>
+
+@code {
+    [Parameter, EditorRequired] public string Feature { get; set; } = "";
+}

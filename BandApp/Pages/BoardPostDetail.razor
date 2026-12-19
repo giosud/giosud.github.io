@@ -1,0 +1,117 @@
+@page "/bande/{BandId:guid}/bacheca/{PostId:guid}"
+@attribute [Authorize]
+@inherits BandPageBase
+@inject BandFeed Feed
+@inject BrowserTime Time
+@inject IJSRuntime JS
+
+<PageTitle>Avviso - BandApp</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || Band is null || post is null)
+{
+    <PageState Loaded="Loaded" Title="Avviso" Back="@BackUrl" Message="Questo messaggio non c'è più, oppure non è rivolto a te." />
+}
+else
+{
+    <AppTopBar Title="@(post.Kind == PostKinds.Notice ? "Avviso" : "Messaggio")" Back="@BackUrl" Detail="true">
+        <Chips>
+            <span class="chip">@Audience</span>
+            @if (post.Push) { <span class="chip"><Icon Name="bell" Size="14" /> con notifica</span> }
+        </Chips>
+        <Actions>
+            @if (Manager)
+            {
+                <a class="tb-btn" href="bande/@BandId/bacheca/@PostId/modifica" aria-label="Modifica l'avviso" title="Modifica"><Icon Name="edit" /></a>
+                <button type="button" class="tb-btn" aria-label="Elimina l'avviso" title="Elimina" @onclick="Delete"><Icon Name="trash" /></button>
+            }
+        </Actions>
+    </AppTopBar>
+    <div class="page">
+        <BoardPostCard Post="post" Now="now" Full="true" OnRespond="Respond" />
+
+        @if (Manager)
+        {
+            <section class="panel">
+                <div class="d-flex align-items-baseline gap-2"><span class="num">@Seen.Count</span><span>@(Seen.Count == 1 ? "persona ha" : "persone hanno") visto l'avviso, su @readers.Count</span></div>
+                <div class="bar mt-2"><i style="width:@(readers.Count == 0 ? 0 : Seen.Count * 100 / readers.Count)%"></i></div>
+            </section>
+            <Segmented Items="Tabs" @bind-Value="tab" />
+            <section class="panel py-1">
+                @foreach (var r in tab == "no" ? Missing : Seen)
+                {
+                    <ListRow Flat="true" @key="r.MemberId" Title="@(string.IsNullOrWhiteSpace(r.FullName) ? "(senza nome)" : r.FullName)" Sub="@(r.ReadAt is { } at ? "visto " + Dates.AgoLong(at) : "non ancora visto")">
+                        <Left><Avatar Url="@r.AvatarUrl" Name="@r.FullName" /></Left>
+                        <Right>@if (r.ReadAt is not null) { <span class="st ok"><Icon Name="check" Size="15" /></span> }</Right>
+                    </ListRow>
+                }
+                @if ((tab == "no" ? Missing : Seen).Count == 0) { <p class="empty">@(tab == "no" ? "L'hanno visto tutti." : "Ancora nessuno.")</p> }
+            </section>
+        }
+    </div>
+    @if (Manager)
+    {
+        <ActionBar>
+            <button type="button" class="bt bt-primary" disabled="@(busy || Missing.Count == 0)" @onclick="Remind"><Icon Name="bell" Size="18" /> @(busy ? "Invio..." : $"Ricorda a chi non l'ha visto ({Missing.Count})")</button>
+        </ActionBar>
+    }
+}
+
+@code {
+    [Parameter] public Guid PostId { get; set; }
+
+    private BoardItem? post;
+    private List<BoardReader> readers = new();
+    private DateTime now = DateTime.Now;
+    private string tab = "no";
+    private bool busy;
+
+    private string BackUrl => $"bande/{BandId}/bacheca";
+    private bool Manager => post?.Kind == PostKinds.Notice && CanManage(Features.Board);
+    private List<BoardReader> Seen => readers.Where(r => r.ReadAt is not null).ToList();
+    private List<BoardReader> Missing => readers.Where(r => r.ReadAt is null).ToList();
+    private (string, string)[] Tabs => new[] { ("no", $"Non ancora · {Missing.Count}"), ("si", $"Visto · {Seen.Count}") };
+
+    private string Audience => post!.Audience switch
+    {
+        Audiences.All => "Tutti",
+        Audiences.Event => "Convocati",
+        Audiences.Section => $"Sezione {post.AudienceSection}",
+        _ => "Per te"
+    };
+
+
+    protected override async Task LoadAsync()
+    {
+        now = await Time.NowAsync();
+        post = null; readers = new();
+        if (!CanRead(Features.Board)) return;
+        post = await Feed.PostAsync(BandId, PostId);
+        if (post is null) return;
+        if (!post.IsRead) { await Bands.MarkBoardReadAsync(new[] { PostId }); post.IsRead = true; }
+        if (Manager) readers = await Bands.GetBoardReadersAsync(PostId);
+    }
+
+    private Task Respond(string response) => Run(async () =>
+    {
+        await Bands.SetEventResponseAsync(post!.EventId!.Value, MyMemberId, response);
+        post.MyResponse = response;
+    });
+
+    private async Task Remind()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Mandare un promemoria a {Missing.Count} {(Missing.Count == 1 ? "persona" : "persone")}?")) return;
+        busy = true;
+        var n = 0;
+        await Run(async () => n = await Bands.RemindBoardPostAsync(PostId));
+        if (Error is null) Info = $"Promemoria inviato a {n} {(n == 1 ? "persona" : "persone")}.";
+        busy = false;
+    }
+
+    private async Task Delete()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Eliminare l'avviso per tutti? Non si può annullare.")) return;
+        await Run(() => Bands.DeleteBoardPostAsync(PostId));
+        if (Error is null) Nav.NavigateTo(BackUrl);
+    }
+}

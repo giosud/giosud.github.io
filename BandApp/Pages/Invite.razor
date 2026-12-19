@@ -5,37 +5,37 @@
 @inject NavigationManager Nav
 
 <PageTitle>Invito - BandApp</PageTitle>
+<StatusMessages Error="@error" />
 
-<div class="mx-auto text-center" style="max-width: 460px">
-    <StatusMessages Error="@error" />
-
+<div class="center">
     @if (loading)
     {
-        <p class="text-muted">Caricamento...</p>
+        <p class="loading"><span class="spin"></span></p>
     }
     else if (info is null)
     {
-        <h1 class="h4">Invito non valido</h1>
-        <p>Il codice <code>@Code</code> non corrisponde a nessuna banda. Forse è stato rigenerato: chiedi un nuovo invito.</p>
+        <img class="app-mark" src="icon-192.png" alt="" />
+        <h1>Invito non valido</h1>
+        <p>Il codice <b class="code">@Code</b> non corrisponde a nessuna banda. Forse è stato rigenerato: chiedi un nuovo invito.</p>
+        <a class="bt bt-outline bt-block" href="">Vai all'app</a>
     }
     else
     {
-        <InstrumentIcon Icon="tromba" Size="72" />
-        <h1 class="h4 mt-2">Sei stato invitato in <strong>@info.BandName</strong></h1>
-        <p class="text-muted">Entrerai come @Roles.Label(info.Role).ToLowerInvariant().</p>
+        <img class="app-mark" src="icon-192.png" alt="" />
+        <h1>Sei stato invitato in</h1>
+        <p><b>@info.BandName</b><br /><span class="sub">come @Roles.Label(info.Role).ToLowerInvariant()</span></p>
 
         @if (Db.Auth.CurrentSession is not null)
         {
-            <button class="btn btn-primary btn-lg" @onclick="Join" disabled="@busy">Entra nella banda</button>
-            <div><button class="btn btn-link mt-2" @onclick="Decline">No, grazie</button></div>
+            <button type="button" class="bt bt-primary bt-block" @onclick="Join" disabled="@busy">Entra nella banda</button>
+            <button type="button" class="bt bt-link" @onclick="Decline">No, grazie</button>
         }
         else
         {
-            <p>Per entrare crea il tuo account, oppure accedi se ne hai già uno.</p>
-            <div class="d-grid gap-2">
-                <a class="btn btn-primary btn-lg" href="accesso?registrati=1">Crea il mio account</a>
-                <a class="btn btn-outline-primary" href="accesso">Ho già un account</a>
-            </div>
+            <a class="bt bt-primary bt-block" href="accesso?registrati=1">Crea il mio account</a>
+            <a class="bt bt-outline bt-block" href="accesso">Ho già un account</a>
+            <button type="button" class="bt bt-link" @onclick="Decline">No, grazie</button>
+            <p class="sub">Dopo l'accesso entri subito nella banda e scegli i tuoi strumenti.</p>
         }
     }
 </div>

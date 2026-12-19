@@ -1,13 +1,21 @@
-@if (!string.IsNullOrEmpty(Error))
+@* Esito dell'ultima azione, in un riquadro sopra la barra in basso. Gli errori restano finché non si chiudono. *@
+@if (!string.IsNullOrEmpty(Error) && Error != closed)
 {
-    <div class="alert alert-danger" role="alert">@Error</div>
+    <div class="status err-box" role="alert">
+        <Icon Name="alert" /><span class="flex-grow-1">@Error</span>
+        <button type="button" class="ibtn" style="color:#fff" aria-label="Chiudi" @onclick="() => closed = Error"><Icon Name="x" Size="18" /></button>
+    </div>
 }
-@if (!string.IsNullOrEmpty(Info))
+else if (!string.IsNullOrEmpty(Info))
 {
-    <div class="alert alert-success" role="status">@Info</div>
+    <div class="status ok-box" role="status" @key="Info"><Icon Name="check" /><span>@Info</span></div>
 }
 
 @code {
     [Parameter] public string? Error { get; set; }
     [Parameter] public string? Info { get; set; }
+
+    private string? closed;
+
+    protected override void OnParametersSet() { if (string.IsNullOrEmpty(Error)) closed = null; }
 }

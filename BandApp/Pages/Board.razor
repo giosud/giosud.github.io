@@ -1,0 +1,54 @@
+@page "/bande/{BandId:guid}/bacheca"
+@attribute [Authorize]
+@inherits BandPageBase
+@inject BandFeed Feed
+@inject BrowserTime Time
+
+<PageTitle>Bacheca - BandApp</PageTitle>
+<StatusMessages Error="@Error" />
+
+@if (!Loaded || Band is null || !CanRead(Features.Board))
+{
+    <PageState Loaded="Loaded" Title="Bacheca" Back="@($"bande/{BandId}/home")" Message="@(Band is null ? "Banda non trovata." : "Non hai il permesso di vedere la bacheca.")" />
+}
+else
+{
+    <AppTopBar Title="Bacheca" Back="@($"bande/{BandId}/home")" Detail="true">
+        <Actions>
+            @if (CanManage(Features.Board)) { <a class="tb-btn" href="bande/@BandId/bacheca/nuovo" aria-label="Nuovo avviso" title="Nuovo avviso"><Icon Name="edit" /></a> }
+        </Actions>
+    </AppTopBar>
+    <div class="page">
+        @if (posts.Count == 0 && Error is null) { <p class="empty">Ancora nessun messaggio.</p> }
+        <BoardPosts Items="posts" Now="now" MemberId="MyMemberId" OnError="e => Error = e" />
+        @if (more) { <button type="button" class="bt bt-outline bt-block" disabled="@busy" @onclick="More">@(busy ? "Caricamento..." : "Mostra altri")</button> }
+    </div>
+}
+<BottomTabBar Active="home" />
+
+@code {
+    private const int Size = 20;
+    private List<BoardItem> posts = new();
+    private DateTime now = DateTime.Now;
+    private bool more, busy;
+
+    protected override async Task LoadAsync()
+    {
+        posts = new();
+        if (!CanRead(Features.Board)) return;
+        now = await Time.NowAsync();
+        await More();
+    }
+
+    private async Task More()
+    {
+        busy = true;
+        await Run(async () =>
+        {
+            var page = await Feed.BoardAsync(BandId, Size, posts.Count);
+            more = page.Count == Size;
+            posts.AddRange(page.Where(p => posts.All(x => x.Id != p.Id)));
+        });
+        busy = false;
+    }
+}

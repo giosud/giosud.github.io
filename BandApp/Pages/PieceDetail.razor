@@ -8,304 +8,197 @@
 @inject BrowserTime Time
 
 <PageTitle>@(string.IsNullOrWhiteSpace(f.Title) ? "Brano" : f.Title) - BandApp</PageTitle>
-
 <StatusMessages Error="@Error" Info="@Info" />
 
-@if (!Loaded)
+@if (!Loaded || Band is null || !(CanRead(Features.Repertoire) || CanRead(Features.Events)) || (isNew && !canEdit) || (!isNew && piece is null))
 {
-    <p class="text-muted">Caricamento...</p>
-}
-else if (Band is null || !(CanRead(Features.Repertoire) || CanRead(Features.Events)) || (isNew && !canEdit))
-{
-    <p>Brano non disponibile. <a href="bande/@BandId/repertorio">Torna al repertorio</a>.</p>
-}
-else if (!isNew && piece is null)
-{
-    <p>Brano non trovato. <a href="bande/@BandId/repertorio">Torna al repertorio</a>.</p>
+    <PageState Loaded="Loaded" Title="Brano" Back="@ListUrl" Message="@(isNew ? "Non hai il permesso di aggiungere brani." : "Brano non trovato o non disponibile.")" />
 }
 else
 {
-    <div class="d-flex align-items-center gap-2 mb-3">
-        <a class="btn btn-outline-secondary btn-sm" href="bande/@BandId/repertorio" aria-label="Torna al repertorio" title="Torna al repertorio">←</a>
-        <h1 class="h4 mb-0 flex-grow-1 text-truncate">@(isNew ? "Nuovo brano" : piece!.Title)</h1>
-        @if (canEdit)
-        {
+    <AppTopBar Title="@(isNew ? "Nuovo brano" : piece!.Title)" Back="@ListUrl" Detail="true">
+        <Chips>
             @if (!isNew)
             {
-                <div class="dropdown">
-                    <button class="btn btn-outline-secondary btn-sm" type="button" @onclick="() => menuOpen = !menuOpen">Azioni ▾</button>
-                    @if (menuOpen)
+                @if (!string.IsNullOrWhiteSpace(piece!.Composer)) { <span class="chip">@piece.Composer</span> }
+                @if (canEdit) { <span class="chip">@files.Count PDF</span> }
+                else { @foreach (var t in piece.Tags) { <span class="chip">#@t</span> } }
+            }
+        </Chips>
+        <Actions>
+            @if (canEdit && !isNew) { <button type="button" class="tb-btn" aria-label="Elimina brano" title="Elimina brano" @onclick="DeletePiece"><Icon Name="trash" /></button> }
+        </Actions>
+    </AppTopBar>
+
+    <div class="page">
+        @if (restricted)
+        {
+            <span class="eyebrow">Le parti dei tuoi strumenti</span>
+            @if (myInstrumentIds.Count == 0)
+            {
+                <p class="empty">Non hai ancora indicato i tuoi strumenti: aggiungili dal <a href="profilo">tuo profilo</a> per vedere le parti.</p>
+            }
+            @foreach (var iid in MyInstruments)
+            {
+                var inst = instruments.FirstOrDefault(i => i.Id == iid);
+                var mineGroups = Groups.Where(x => x.Instrument?.Id == iid && x.HasPages).ToList();
+                @foreach (var g in mineGroups)
+                {
+                    <ListRow @key="g.Key" Title="@(inst?.Name ?? "Strumento")" Sub="@($"Pag. {g.Ranges} · {g.File!.Name}")">
+                        <Left><InstrumentIcon Icon="@inst?.Icon" Size="38" /></Left>
+                        <Actions><button type="button" class="ibtn red" disabled="@downloading" aria-label="Scarica la parte di @inst?.Name" title="Scarica la parte" @onclick="() => DownloadGroup(g)">@if (downloading) { <span class="spin"></span> } else { <Icon Name="download" /> }</button></Actions>
+                    </ListRow>
+                }
+                @if (mineGroups.Count == 0)
+                {
+                    @if (requests.Any(r => r.InstrumentId == iid && r.Status == "open"))
                     {
-                        <ul class="dropdown-menu dropdown-menu-end show">
-                            <li><button class="dropdown-item text-danger" @onclick="DeletePiece">Elimina brano</button></li>
-                        </ul>
+                        <section class="panel text-center" @key="iid">
+                            <span class="bigcheck sm"><Icon Name="check" Size="26" /></span>
+                            <div class="serif fs-6">Richiesta inviata</div>
+                            <p class="sub">@inst?.Name: chi gestisce il repertorio è stato avvisato. Riceverai una notifica quando la parte sarà disponibile.</p>
+                        </section>
+                    }
+                    else
+                    {
+                        <ListRow @key="iid" Title="@(inst?.Name ?? "Strumento")" Sub="La parte non c'è ancora">
+                            <Left><InstrumentIcon Icon="@inst?.Icon" Size="38" /></Left>
+                            <Actions><button type="button" class="bt bt-primary bt-sm" disabled="@requesting" @onclick="() => RequestPart(iid)">Chiedi la parte</button></Actions>
+                        </ListRow>
+                    }
+                }
+            }
+            @VideoBox
+            @EventsBox
+        }
+        else
+        {
+            @if (!isNew) { <Segmented Items="Tabs" @bind-Value="tab" /> }
+
+            @if (isNew || tab == "info")
+            {
+                <FieldBox Label="Titolo" Required="true"><input @bind="f.Title" @bind:event="oninput" /></FieldBox>
+                <FieldBox Label="Compositore"><input @bind="f.Composer" @bind:event="oninput" /></FieldBox>
+
+                <span class="eyebrow">Tag</span>
+                <div class="fchips wrap">
+                    @foreach (var t in f.Tags) { <button type="button" class="fchip on" aria-label="Togli @t" title="Togli" @onclick="() => RemoveTag(t)">#@t <Icon Name="x" Size="13" /></button> }
+                    <span class="fchip dash"><Icon Name="plus" Size="13" /><input class="tag-in" aria-label="Nuovo tag" placeholder="tag" enterkeyhint="done" @bind="newTag" @bind:event="oninput" @onkeydown="TagKey" @onblur="AddTag" /></span>
+                </div>
+
+                <span class="eyebrow">Condividi con i membri</span>
+                <div class="share3" role="radiogroup" aria-label="Condividi con i membri">
+                    @foreach (var (key, label) in ShareShort)
+                    {
+                        <button type="button" role="radio" class="@(f.Share == key ? "on" : "")" aria-checked="@(f.Share == key ? "true" : "false")" @onclick="() => f.Share = key">@label</button>
                     }
                 </div>
+                <p class="note">@ShareNote</p>
+
+                <LinkField Id="pyt" Label="Video YouTube" Placeholder="https://www.youtube.com/watch?v=..." @bind-Value="f.Youtube" />
+                @if (YoutubeBad) { <p class="err">Il link non sembra un video di YouTube.</p> }
+                @VideoBox
+                @EventsBox
+                @if (isNew) { <p class="note">Salva il brano per aggiungere i PDF e le parti dei vari strumenti.</p> }
             }
-            <button class="btn btn-primary btn-sm" disabled="@(!CanSave)" @onclick="Save">@(saving ? "Salvataggio..." : "Salva")</button>
+            else
+            {
+                @if (OpenRequests.Count > 0)
+                {
+                    <section class="panel pinned py-2">
+                        <span class="eyebrow">Richieste di parti</span>
+                        @foreach (var r in OpenRequests)
+                        {
+                            <div class="lrow flat flex-wrap" @key="r.Id">
+                                <span class="body w-100" style="flex-basis: 100%"><span class="t wrap">@(instruments.FirstOrDefault(i => i.Id == r.InstrumentId)?.Name ?? "Strumento")</span><span class="s">@(memberNames.GetValueOrDefault(r.MemberId) is { Length: > 0 } nm ? nm : "Un membro") · @Dates.AgoLong(r.CreatedAt)</span></span>
+                                <span class="d-flex gap-1">
+                                    @if (files.Count > 0) { <a class="bt bt-primary bt-sm" href="@Editor(null)">Aggiungi la parte</a> }
+                                    <button type="button" class="bt bt-outline bt-sm" disabled="@requesting" @onclick='() => ResolveRequest(r, "done")'>Fatto</button>
+                                    <button type="button" class="ibtn" disabled="@requesting" aria-label="Chiudi senza parte" title="Chiudi senza parte" @onclick='() => ResolveRequest(r, "dismissed")'><Icon Name="x" Size="18" /></button>
+                                </span>
+                            </div>
+                        }
+                        <p class="note">Quando aggiungi la parte la richiesta si chiude da sola. Chi l'ha chiesta viene avvisato.</p>
+                    </section>
+                }
+
+                <FilterChips Items="PartFilters" @bind-Value="sectionFilter" Label="Strumenti da mostrare" />
+
+                @if (files.Count == 0) { <p class="empty">Nessun PDF: caricane uno e gli strumenti di ogni pagina verranno riconosciuti.</p> }
+                @if (sectionFilter != "without")
+                {
+                    @foreach (var file in files)
+                    {
+                        var inFile = Groups.Where(g => g.File?.Id == file.Id && g.HasPages).ToList();
+                        <section class="panel py-2" @key="file.Id">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="red"><Icon Name="file" /></span>
+                                <button type="button" class="file-name" title="Apri il PDF" @onclick="() => OpenFile(file)">@file.Name@if (file.SizeBytes is { } sz) { <span class="sub fw-normal"> · @FormatSize(sz)</span> }</button>
+                                <a class="ibtn box2" href="bande/@BandId/repertorio/@PieceId/sezioni?file=@file.Id" aria-label="Modifica gli strumenti delle pagine di @file.Name" title="Modifica gli strumenti delle pagine"><Icon Name="edit" Size="17" /></a>
+                                <button type="button" class="ibtn red" aria-label="Elimina @file.Name" title="Elimina il file" @onclick="() => DeleteFile(file)"><Icon Name="trash" Size="17" /></button>
+                            </div>
+                            @if (inFile.Count == 0) { <p class="sub py-2">Nessuno strumento ha ancora pagine in questo file: apri la matita per associarle.</p> }
+                            @foreach (var g in inFile)
+                            {
+                                <ListRow Flat="true" @key="g.Key" Title="@(g.Instrument?.Name ?? "Strumento eliminato")" Sub="@Members(g.Instrument)" OnClick="() => openMenu = g" Chevron="false">
+                                    <Left><InstrumentIcon Icon="@g.Instrument?.Icon" Size="32" /></Left>
+                                    <Right><span class="pages">pag. @g.Ranges</span></Right>
+                                </ListRow>
+                            }
+                        </section>
+                    }
+                }
+                @if (sectionFilter != "with")
+                {
+                    <section class="panel py-2">
+                        <span class="eyebrow">Senza pagine</span>
+                        @if (Without.Count == 0) { <p class="sub py-2">Tutti gli strumenti della banda hanno già le pagine assegnate.</p> }
+                        @foreach (var g in Without)
+                        {
+                            <ListRow Flat="true" @key="g.Key" Title="@(g.Instrument?.Name ?? "Strumento eliminato")" Sub="@(g.File is not null ? g.File.Name : Members(g.Instrument))" OnClick="() => openMenu = g" Chevron="false">
+                                <Left><InstrumentIcon Icon="@g.Instrument?.Icon" Size="32" /></Left>
+                                <Right><span class="tag grey low">da assegnare</span></Right>
+                            </ListRow>
+                        }
+                    </section>
+                }
+            }
         }
     </div>
 
-    <div class="row g-3 mb-3">
-        <div class="col-lg-8">
-            <div class="card h-100">
-                <div class="card-body">
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <div class="mb-3">
-                                <label class="form-label text-uppercase small fw-semibold" for="ptitle"><span class="text-danger">*</span> Titolo</label>
-                                <input id="ptitle" class="form-control" @bind="f.Title" @bind:event="oninput" disabled="@(!canEdit)" />
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label text-uppercase small fw-semibold" for="pcomp">Compositore</label>
-                                <input id="pcomp" class="form-control" @bind="f.Composer" @bind:event="oninput" disabled="@(!canEdit)" />
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label text-uppercase small fw-semibold" for="ptag">Tag</label>
-                                <div class="mb-1">
-                                    @foreach (var t in f.Tags)
-                                    {
-                                        <span class="badge text-bg-secondary me-1">#@t
-                                            @if (canEdit) { <button type="button" class="btn-close btn-close-white ms-1" style="font-size: .55rem" aria-label="Togli @t" @onclick="() => RemoveTag(t)"></button> }
-                                        </span>
-                                    }
-                                </div>
-                                @if (canEdit)
-                                {
-                                    <input id="ptag" class="form-control" placeholder="Scrivi qui e premi Invio (# viene aggiunto in automatico)"
-                                           @bind="newTag" @bind:event="oninput" @onkeydown="TagKey" @onblur="AddTag" />
-                                }
-                            </div>
-                            <div class="mb-0">
-                                <label class="form-label text-uppercase small fw-semibold" for="pshare">Condividi con i membri</label>
-                                <select id="pshare" class="form-select" @bind="f.Share" disabled="@(!canEdit)">
-                                    @foreach (var (key, label) in ShareModes.Options) { <option value="@key">@label</option> }
-                                </select>
-                                <div class="form-text">Con «Collegato a un evento» membri e rinforzi vedono il brano solo se sono convocati a un evento che lo ha in scaletta, fino alla fine dell'evento. «Solo chi gestisce» non lo mostra mai a loro, nemmeno in scaletta.</div>
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <LinkField Id="pyt" Label="Video" Placeholder="https://www.youtube.com/watch?v=..." @bind-Value="f.Youtube" Disabled="@(!canEdit)" />
-                            <div class="form-text mb-2">Inserisci un link video di YouTube.</div>
-                            @if (YoutubeBad) { <div class="text-danger small mb-2">Il link non sembra un video di YouTube.</div> }
-                            @if (Piece.YoutubeId(f.Youtube) is { } vid)
-                            {
-                                <div class="ratio ratio-16x9">
-                                    <iframe src="https://www.youtube.com/embed/@vid" title="Video del brano"
-                                            referrerpolicy="strict-origin-when-cross-origin"
-                                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
-                                </div>
-                            }
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="col-lg-4">
-            <div class="card h-100">
-                <div class="card-body">
-                    <h2 class="h6">Prossimi eventi</h2>
-                    @if (upcoming.Count == 0)
-                    {
-                        <p class="text-muted small mb-0">Nessun evento in programma ha questo brano in scaletta.</p>
-                    }
-                    else
-                    {
-                        <ul class="list-unstyled small mb-0">
-                            @foreach (var ev in upcoming)
-                            {
-                                <li><a href="bande/@BandId/eventi/@ev.Id">@ev.Title</a> <span class="text-muted">· @upcomingLocal.GetValueOrDefault(ev.Id).ToString("ddd d MMM, HH:mm", new System.Globalization.CultureInfo("it-IT"))</span></li>
-                            }
-                        </ul>
-                    }
-                </div>
-            </div>
-        </div>
-    </div>
-
-    @if (canEdit && OpenRequests.Count > 0)
+    @if (restricted) { <BottomTabBar Active="brani" /> }
+    else if (isNew || tab == "info")
     {
-        <div class="card border-warning mb-3">
-            <div class="card-body">
-                <h2 class="h5">Richieste di parti</h2>
-                <p class="text-muted small">Chi non ha la parte del proprio strumento l'ha richiesta. Quando aggiungi la parte la richiesta si chiude da sola e chi l'ha chiesta viene avvisato.</p>
-                <div class="list-group">
-                    @foreach (var r in OpenRequests)
-                    {
-                        <div class="list-group-item d-flex flex-wrap align-items-center gap-2">
-                            <span class="flex-grow-1">
-                                <strong>@(memberNames.GetValueOrDefault(r.MemberId) is { Length: > 0 } nm ? nm : "Un membro")</strong>
-                                chiede la parte di <strong>@(instruments.FirstOrDefault(i => i.Id == r.InstrumentId)?.Name ?? "uno strumento")</strong>
-                                <span class="small text-muted"> · @r.CreatedAt.ToString("d MMM", new System.Globalization.CultureInfo("it-IT"))</span>
-                            </span>
-                            @if (files.Count > 0) { <a class="btn btn-sm btn-outline-primary" href="bande/@BandId/repertorio/@PieceId/sezioni?file=@EditorFile(null)">Aggiungi la parte</a> }
-                            <button class="btn btn-sm btn-outline-success" disabled="@requesting" @onclick='() => ResolveRequest(r, "done")'>Fatto</button>
-                            <button class="btn btn-sm btn-outline-secondary" disabled="@requesting" @onclick='() => ResolveRequest(r, "dismissed")'>Chiudi senza parte</button>
-                        </div>
-                    }
-                </div>
-            </div>
-        </div>
+        @if (Dirty)
+        {
+            <ActionBar>
+                @if (isNew) { <a class="bt bt-outline" href="@ListUrl">Annulla</a> } else { <button type="button" class="bt bt-outline" disabled="@saving" @onclick="FillForm">Annulla</button> }
+                <button type="button" class="bt bt-primary" disabled="@(!CanSave)" @onclick="Save">@(saving ? "Salvataggio..." : "Salva")</button>
+            </ActionBar>
+        }
+        else { <BottomTabBar Active="brani" /> }
+    }
+    else
+    {
+        <ActionBar>
+            <button type="button" class="bt bt-outline" disabled="@(downloading || !Groups.Any(g => g.HasPages))" title="Scarica un file .zip con le parti di tutti gli strumenti" @onclick="DownloadAll"><Icon Name="download" Size="18" /> @(downloading ? "Preparo..." : ".zip")</button>
+            <label class="bt bt-primary @(uploading ? "disabled" : "")"><Icon Name="plus" Size="18" /> @(uploading ? "Caricamento..." : "Carica PDF")<InputFile id="piece-file-input" class="d-none" accept="application/pdf" OnChange="UploadFile" disabled="@uploading" /></label>
+        </ActionBar>
     }
 
-    <div class="card">
-        <div class="card-body">
-            <div class="row g-4">
-                <div class="@(restricted ? "col-12" : "col-lg-8")">
-                    <h2 class="h5">@(restricted ? "Le tue parti" : "Sezioni")</h2>
-                    @if (isNew)
-                    {
-                        <p class="text-muted small mb-0">Salva il brano per aggiungere i file e le sezioni dei vari strumenti.</p>
-                    }
-                    else if (restricted)
-                    {
-                        <p class="text-muted small">Le parti dei tuoi strumenti per questo brano.</p>
-                        @if (myInstrumentIds.Count == 0)
-                        {
-                            <p class="text-muted mb-0">Non hai ancora indicato i tuoi strumenti: aggiungili dal tuo profilo per vedere le parti.</p>
-                        }
-                        else
-                        {
-                            <div class="row g-3">
-                                @foreach (var iid in MyInstruments)
-                                {
-                                    var inst = instruments.FirstOrDefault(i => i.Id == iid);
-                                    var g = Groups.FirstOrDefault(x => x.Instrument?.Id == iid && HasPages(x));
-                                    var req = requests.FirstOrDefault(r => r.InstrumentId == iid && r.Status == "open");
-                                    <div class="col-md-6" @key="iid">
-                                        <div class="border rounded p-3 h-100">
-                                            <div class="d-flex align-items-center gap-2 pb-2 mb-2 border-bottom">
-                                                <InstrumentIcon Icon="@inst?.Icon" Size="24" />
-                                                <strong class="flex-grow-1 text-truncate">@(inst?.Name ?? "Strumento")</strong>
-                                            </div>
-                                            @if (g is not null)
-                                            {
-                                                <div class="text-break">@g.File!.Name</div>
-                                                <div class="small text-muted mb-2">Pag. @g.Ranges</div>
-                                                <button class="btn btn-primary btn-sm" disabled="@downloading" @onclick="() => DownloadGroup(g)">@(downloading ? "Preparazione..." : "⬇ Scarica la parte")</button>
-                                            }
-                                            else
-                                            {
-                                                <div class="text-muted small mb-2">Nessuna parte disponibile per questo brano.</div>
-                                                @if (req is not null)
-                                                {
-                                                    <span class="badge text-bg-warning">Richiesta inviata</span>
-                                                    <div class="small text-muted mt-1">Chi gestisce il repertorio è stato avvisato: riceverai una notifica quando la parte sarà disponibile.</div>
-                                                }
-                                                else
-                                                {
-                                                    <button class="btn btn-outline-primary btn-sm" disabled="@requesting" @onclick="() => RequestPart(iid)">Richiedi la parte</button>
-                                                }
-                                            }
-                                        </div>
-                                    </div>
-                                }
-                            </div>
-                        }
-                    }
-                    else
-                    {
-                        <p class="text-muted small">Caricando le partiture i musicisti potranno accedervi direttamente dai loro dispositivi.</p>
-                        <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
-                            <button class="btn btn-outline-secondary btn-sm" disabled="@(downloading || Groups.Count(g => g.Pages.Count > 0) == 0)" @onclick="DownloadAll" title="Scarica un file .zip con le parti di tutti gli strumenti">
-                                @(downloading ? "Preparazione..." : "⬇ Scarica")
-                            </button>
-                            @if (canEdit && files.Count > 0)
-                            {
-                                <a class="btn btn-outline-secondary btn-sm" href="bande/@BandId/repertorio/@PieceId/sezioni?file=@EditorFile(null)">✎ Modifica sezioni</a>
-                            }
-                        </div>
-                        <div class="d-flex align-items-center gap-2 mb-3">
-                            <label class="small text-muted text-nowrap" for="secfilter">Mostra</label>
-                            <select id="secfilter" class="form-select form-select-sm" @bind="sectionFilter">
-                                <option value="with">Solo strumenti con pagine assegnate</option>
-                                <option value="without">Solo strumenti senza pagine assegnate</option>
-                                <option value="all">Tutti gli strumenti della banda</option>
-                            </select>
-                        </div>
-                        @if (Cards.Count == 0)
-                        {
-                            <p class="text-muted small mb-0">@EmptyText</p>
-                        }
-                        @if (openMenu is not null) { <div class="menu-backdrop" @onclick="() => openMenu = null"></div> }
-                        <div class="row g-3">
-                            @foreach (var g in Cards)
-                            {
-                                <div class="col-md-6" @key="g.Key">
-                                    <div class="border rounded p-3 h-100">
-                                        <div class="d-flex align-items-center gap-2 pb-2 mb-2 border-bottom">
-                                            <InstrumentIcon Icon="@g.Instrument?.Icon" Size="24" />
-                                            <strong class="flex-grow-1 text-truncate">@(g.Instrument?.Name ?? "Strumento eliminato")</strong>
-                                            @if (g.Instrument is { } gi && memberCounts is not null)
-                                            {
-                                                var n = memberCounts.GetValueOrDefault(gi.Id);
-                                                <span class="small text-muted text-nowrap" title="Persone della banda con questo strumento">@n @(n == 1 ? "membro" : "membri")</span>
-                                            }
-                                            <div class="position-relative">
-                                                <button class="btn btn-sm" type="button" aria-label="Azioni per @g.Instrument?.Name" aria-haspopup="menu" aria-expanded="@(openMenu == g.Key)"
-                                                        @onclick="() => openMenu = openMenu == g.Key ? null : g.Key" @onclick:stopPropagation="true">⋮</button>
-                                                @if (openMenu == g.Key)
-                                                {
-                                                    <ul class="dropdown-menu dropdown-menu-end show" style="z-index: 1060">
-                                                        @if (canEdit)
-                                                        {
-                                                            <li><button class="dropdown-item" @onclick="PickFile">Carica file</button></li>
-                                                            <li><a class="dropdown-item" href="bande/@BandId/repertorio/@PieceId/sezioni?file=@EditorFile(g)">Aggiungi pagina</a></li>
-                                                        }
-                                                        <li><button class="dropdown-item" disabled="@(g.Pages.Count == 0 || g.File is null)" @onclick="() => DownloadGroup(g)">Scarica</button></li>
-                                                        @if (canEdit && g.Rows.Count > 0)
-                                                        {
-                                                            <li><button class="dropdown-item text-danger" @onclick="() => DeleteGroup(g)">Elimina</button></li>
-                                                        }
-                                                    </ul>
-                                                }
-                                            </div>
-                                        </div>
-                                        <div class="text-break">@(g.File?.Name ?? "Nessun file")</div>
-                                        <div class="small text-muted">@(g.Pages.Count > 0 ? "Pag. " + g.Ranges : "Pagine non indicate")</div>
-                                    </div>
-                                </div>
-                            }
-                        </div>
-                    }
-                </div>
-                @if (!restricted)
-                {
-                <div class="col-lg-4">
-                    <h2 class="h5">Carica file</h2>
-                    <p class="text-muted small">Spartiti in PDF.</p>
-                    @if (isNew)
-                    {
-                        <p class="text-muted small mb-0">Disponibile dopo il salvataggio.</p>
-                    }
-                    else
-                    {
-                        @if (canEdit)
-                        {
-                            <label class="btn btn-outline-primary w-100 mb-3 @(uploading ? "disabled" : "")">
-                                @(uploading ? "Caricamento..." : "📄 Un file PDF")
-                                <InputFile id="piece-file-input" class="d-none" accept="application/pdf" OnChange="UploadFile" disabled="@uploading" />
-                            </label>
-                        }
-                        <h3 class="h6 text-uppercase text-muted small">File (@files.Count)</h3>
-                        @if (files.Count == 0) { <p class="text-muted small">Nessun file.</p> }
-                        <ul class="list-group">
-                            @foreach (var file in files)
-                            {
-                                <li class="list-group-item d-flex align-items-center gap-2">
-                                    <button class="btn btn-link p-0 text-start flex-grow-1 text-break" @onclick="() => OpenFile(file)" title="Apri il PDF">@file.Name</button>
-                                    @if (file.SizeBytes is { } sz) { <span class="small text-muted text-nowrap">@FormatSize(sz)</span> }
-                                    <a class="btn btn-sm btn-outline-primary text-nowrap" href="bande/@BandId/repertorio/@PieceId/sezioni?file=@file.Id" title="Vedi e modifica gli strumenti di ogni pagina">@(canEdit ? "Sezioni" : "Vedi sezioni")</a>
-                                    @if (canEdit) { <button class="btn btn-sm cestino" title="Elimina il file" aria-label="Elimina @file.Name" @onclick="() => DeleteFile(file)">🗑</button> }
-                                </li>
-                            }
-                        </ul>
-                    }
-                </div>
-                }
-            </div>
-        </div>
-    </div>
+    <ActionSheet Open="@(openMenu is not null)" OpenChanged="_ => openMenu = null" Title="@(openMenu?.Instrument?.Name ?? "Strumento")">
+        @if (openMenu is { } g)
+        {
+            @if (g.HasPages)
+            {
+                <p class="sub">Pag. @g.Ranges di @g.File!.Name</p>
+                <button type="button" class="lrow flat" disabled="@downloading" @onclick="() => DownloadGroup(g)"><span class="sq"><Icon Name="download" /></span><span class="body"><span class="t">Scarica la parte</span></span></button>
+            }
+            @if (files.Count > 0) { <a class="lrow flat" href="@Editor(g)"><span class="sq"><Icon Name="edit" /></span><span class="body"><span class="t">@(g.HasPages ? "Modifica o aggiungi pagine" : "Assegna le pagine")</span><span class="s">scegli le pagine nell'editor</span></span></a> }
+            <button type="button" class="lrow flat" @onclick="PickFile"><span class="sq"><Icon Name="upload" /></span><span class="body"><span class="t">Carica un altro PDF</span></span></button>
+            @if (g.Rows.Count > 0) { <button type="button" class="lrow flat" @onclick="() => DeleteGroup(g)"><span class="sq"><Icon Name="trash" /></span><span class="body"><span class="t">Togli lo strumento da questo file</span><span class="s">il PDF resta caricato</span></span></button> }
+        }
+    </ActionSheet>
 }
 
 @code {
@@ -313,7 +206,41 @@ else
 
     private const long MaxPdf = 25 * 1024 * 1024;
     private bool isNew => PieceId == Guid.Empty;
-    private bool canEdit, saving, uploading, menuOpen;
+    private bool canEdit, saving, uploading, videoOpen;
+    private string tab = "info";
+    private Guid tabFor;
+
+    private string ListUrl => $"bande/{BandId}/repertorio";
+    private IEnumerable<(string, string)> Tabs => new[] { ("info", "Informazioni"), ("parti", OpenRequests.Count > 0 ? $"Parti · {OpenRequests.Count} da gestire" : "Parti") };
+    private IEnumerable<(string, string)> PartFilters => new[] { ("with", "Con pagine"), ("without", $"Senza pagine {Without.Count}"), ("all", "Tutti") };
+
+    private static readonly (string, string)[] ShareShort = { (ShareModes.Events, "Chi è convocato"), (ShareModes.All, "Tutti i membri"), (ShareModes.None, "Solo chi gestisce") };
+    private string ShareNote => f.Share switch
+    {
+        ShareModes.All => "Tutti i membri della banda vedono il brano e le parti dei propri strumenti.",
+        ShareModes.None => "Membri e rinforzi non lo vedono mai, nemmeno in scaletta.",
+        _ => "Membri e rinforzi lo vedono solo se sono convocati a un evento che lo ha in scaletta, fino alla fine dell'evento."
+    };
+
+    private string? Members(Instrument? i) => i is null || memberCounts is null ? null : memberCounts.GetValueOrDefault(i.Id) is var n && n == 1 ? "1 membro" : $"{n} membri";
+    private string Editor(PartGroup? g) => $"bande/{BandId}/repertorio/{PieceId}/sezioni?file={EditorFile(g)}";
+
+    /// <summary>Video: si carica da YouTube solo quando si tocca la riga.</summary>
+    private RenderFragment VideoBox =>
+        @<text>@if (Piece.YoutubeId(f.Youtube) is { } vid)
+        {
+            @if (videoOpen) { <div class="video"><iframe src="https://www.youtube.com/embed/@vid?autoplay=1" title="Video del brano" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div> }
+            else { <ListRow Title="Ascolta su YouTube" Sub="@f.Youtube" Chevron="false" OnClick="() => videoOpen = true"><Left><span class="play"><Icon Name="play" Size="18" /></span></Left></ListRow> }
+        }</text>;
+
+    private RenderFragment EventsBox =>
+        @<text>@if (!isNew)
+        {
+            <span class="eyebrow">Prossimi eventi</span>
+            @if (upcoming.Count == 0) { <p class="sub">Nessun evento in programma ha questo brano in scaletta.</p> }
+            @foreach (var ev in upcoming) { var d = upcomingLocal.GetValueOrDefault(ev.Id); <ListRow @key="ev.Id" Href="@($"bande/{BandId}/eventi/{ev.Id}")" Title="@ev.Title" Sub="@($"{Dates.Short(d)}, {d:HH:mm}")"><Left><DateBadge Date="d" /></Left></ListRow> }
+        }</text>;
+
     private Piece? piece;
     private List<PieceFile> files = new();
     private List<PiecePart> parts = new();
@@ -374,6 +301,8 @@ else
             memberNames = (await Bands.GetMembersAsync(BandId)).ToDictionary(m => m.Id, m => m.FullName);
             memberCounts = await Bands.GetInstrumentMemberCountsAsync(instruments.Select(i => i.Id));
         }
+        // chi ha richieste da gestire trova subito le parti
+        if (tabFor != PieceId) { tabFor = PieceId; videoOpen = false; tab = OpenRequests.Count > 0 ? "parti" : "info"; }
         FillForm();
     }
 
@@ -443,7 +372,7 @@ else
 
     private async Task DeletePiece()
     {
-        menuOpen = false;
+
         if (!await JS.InvokeAsync<bool>("confirm", $"Eliminare «{piece!.Title}» con i suoi file e le sue sezioni? Non si può annullare.")) return;
         await Run(() => Bands.DeletePieceAsync(piece!));
         if (Error is null) Nav.NavigateTo($"bande/{BandId}/repertorio");
@@ -498,78 +427,27 @@ else
 
     // ---------- Sezioni ----------
 
-    private string? openMenu;
+    private PartGroup? openMenu;
     private string sectionFilter = "with";
+    private bool downloading;
 
-    private static bool HasPages(Group g) => g.File is not null && g.Pages.Count > 0;
+    private List<PartGroup> Groups => PartGroup.Build(parts, instruments, files);
 
-    /// <summary>Le schede da mostrare in base al filtro: strumenti con pagine, senza pagine, oppure tutti quelli della banda.</summary>
-    private List<Group> Cards
+    /// <summary>Strumenti della banda che in questo brano non hanno ancora pagine.</summary>
+    private List<PartGroup> Without
     {
         get
         {
             var all = Groups;
-            var withPages = all.Where(HasPages).ToList();
-            if (sectionFilter == "with") return withPages;
-            var havePages = withPages.Select(g => g.Instrument?.Id).ToHashSet();
-            var without = all.Where(g => !HasPages(g) && !havePages.Contains(g.Instrument?.Id)).ToList();
+            var havePages = all.Where(g => g.HasPages).Select(g => g.Instrument?.Id).ToHashSet();
             var listed = all.Select(g => g.Instrument?.Id).ToHashSet();
-            foreach (var i in instruments.Where(i => !listed.Contains(i.Id)))
-                without.Add(new Group("vuoto|" + i.Id, i, null, new List<PiecePart>(), new List<int>()));
-            var result = sectionFilter == "without" ? without : withPages.Concat(without).ToList();
-            return result.OrderBy(g => g.Instrument?.Name.Contains("diretto", StringComparison.OrdinalIgnoreCase) == true ? 0 : 1)
-                         .ThenBy(g => g.Instrument is { } i ? Families.Order(i.Family) : 99)
-                         .ThenBy(g => g.Instrument?.Name ?? "", Comparer<string>.Create(InstrumentSort.Compare))
-                         .ThenBy(g => g.File?.Name ?? "").ToList();
+            return PartGroup.Sort(all.Where(g => !g.HasPages && !havePages.Contains(g.Instrument?.Id))
+                .Concat(instruments.Where(i => !listed.Contains(i.Id)).Select(i => new PartGroup("vuoto|" + i.Id, i, null, new(), new()))));
         }
     }
-
-    private string EmptyText => sectionFilter switch
-    {
-        "without" => "Tutti gli strumenti della banda hanno già le pagine assegnate.",
-        "all" => "Nessuno strumento definito per la banda.",
-        _ => "Nessuno strumento ha ancora pagine assegnate" + (canEdit && files.Count > 0 ? ": carica un PDF oppure apri «Modifica sezioni» per associarle." : "."),
-    };
-    private bool downloading;
-
-    /// <summary>Una scheda per ogni strumento e file, con i gruppi di pagine consecutive.</summary>
-    private sealed record Group(string Key, Instrument? Instrument, PieceFile? File, List<PiecePart> Rows, List<int> Pages)
-    {
-        public string Ranges
-        {
-            get
-            {
-                var runs = new List<string>();
-                for (var i = 0; i < Pages.Count;)
-                {
-                    var j = i;
-                    while (j + 1 < Pages.Count && Pages[j + 1] == Pages[j] + 1) j++;
-                    runs.Add(i == j ? Pages[i].ToString() : $"{Pages[i]}-{Pages[j]}");
-                    i = j + 1;
-                }
-                return string.Join(", ", runs);
-            }
-        }
-    }
-
-    private List<Group> Groups =>
-        parts.GroupBy(p => (p.InstrumentId, p.FileId))
-             .Select(g =>
-             {
-                 var pages = g.Where(p => p.PageFrom is not null)
-                              .SelectMany(p => Enumerable.Range(p.PageFrom!.Value, (p.PageTo ?? p.PageFrom.Value) - p.PageFrom.Value + 1))
-                              .Distinct().OrderBy(x => x).ToList();
-                 return new Group(g.Key.InstrumentId + "|" + g.Key.FileId, instruments.FirstOrDefault(i => i.Id == g.Key.InstrumentId),
-                                  files.FirstOrDefault(f => f.Id == g.Key.FileId), g.ToList(), pages);
-             })
-             .OrderBy(g => g.Instrument?.Name.Contains("diretto", StringComparison.OrdinalIgnoreCase) == true ? 0 : 1)
-             .ThenBy(g => g.Instrument is { } i ? Families.Order(i.Family) : 99)
-             .ThenBy(g => g.Instrument?.Name ?? "", Comparer<string>.Create(InstrumentSort.Compare))
-             .ThenBy(g => g.File?.Name ?? "")
-             .ToList();
 
     /// <summary>File da aprire nell'editor: quello della scheda, altrimenti il primo che ha sezioni, altrimenti il primo.</summary>
-    private Guid? EditorFile(Group? g) =>
+    private Guid? EditorFile(PartGroup? g) =>
         g?.File?.Id ?? parts.Where(p => p.FileId is not null).Select(p => p.FileId).FirstOrDefault() ?? files.FirstOrDefault()?.Id;
 
     private async Task PickFile()
@@ -578,7 +456,7 @@ else
         await JS.InvokeVoidAsync("eval", "document.getElementById('piece-file-input')?.click()");
     }
 
-    private Task DeleteGroup(Group g)
+    private Task DeleteGroup(PartGroup g)
     {
         openMenu = null;
         return Run(async () =>
@@ -590,7 +468,7 @@ else
 
     private static string FileBase(PieceFile f) => Path.GetFileNameWithoutExtension(f.Name);
 
-    private async Task DownloadGroup(Group g)
+    private async Task DownloadGroup(PartGroup g)
     {
         openMenu = null;
         if (g.File is null || g.Pages.Count == 0) return;

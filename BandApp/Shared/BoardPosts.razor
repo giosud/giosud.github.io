@@ -1,0 +1,65 @@
+@* Elenco dei messaggi della bacheca: segna come letti quelli comparsi sullo schermo e registra le risposte agli eventi *@
+@implements IAsyncDisposable
+@inject BandService Bands
+@inject IJSRuntime JS
+
+<div class="stack" @ref="root">
+    @foreach (var p in Items)
+    {
+        <BoardPostCard @key="p.Id" Post="p" Now="Now" OnRespond="r => Respond(p, r)" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<BoardItem> Items { get; set; } = new();
+    [Parameter] public DateTime Now { get; set; }
+    [Parameter] public Guid MemberId { get; set; }
+    [Parameter] public EventCallback<string> OnError { get; set; }
+    /// <summary>Risposta a un evento registrata (evento, risposta).</summary>
+    [Parameter] public EventCallback<(Guid EventId, string Response)> OnResponded { get; set; }
+
+    private ElementReference root;
+    private IJSObjectReference? module, watcher;
+    private DotNetObjectReference<BoardPosts>? self;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/bacheca.js");
+            self = DotNetObjectReference.Create(this);
+            watcher = await module.InvokeAsync<IJSObjectReference>("watchPosts", root, self);
+        }
+        catch { /* senza osservatore i messaggi restano da leggere */ }
+    }
+
+    /// <summary>Il puntino resta finché la pagina è aperta: alla prossima visita il messaggio risulta letto.</summary>
+    [JSInvokable]
+    public async Task OnSeen(Guid[] ids)
+    {
+        try { await Bands.MarkBoardReadAsync(ids); } catch { /* riprova alla prossima visita */ }
+    }
+
+    private async Task Respond(BoardItem p, string response)
+    {
+        try
+        {
+            await Bands.SetEventResponseAsync(p.EventId!.Value, MemberId, response);
+            foreach (var x in Items.Where(x => x.EventId == p.EventId)) x.MyResponse = response;
+            await OnResponded.InvokeAsync((p.EventId.Value, response));
+        }
+        catch (Exception ex) { await OnError.InvokeAsync(BandService.ErrorText(ex)); }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (watcher is not null) { await watcher.InvokeVoidAsync("dispose"); await watcher.DisposeAsync(); }
+            if (module is not null) await module.DisposeAsync();
+        }
+        catch { }
+        self?.Dispose();
+    }
+}

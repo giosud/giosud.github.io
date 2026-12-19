@@ -1,0 +1,21 @@
+@* Risposta all'evento: Ci sono / Non vengo (si salva subito) *@
+<div class="rsvp @(Small ? "small" : "")" role="group" aria-label="La tua presenza">
+    <button type="button" class="yes @(Response == EventResponses.Going ? "on" : "")" aria-pressed="@(Response == EventResponses.Going ? "true" : "false")" aria-label="Ci sono" title="Ci sono" disabled="@busy" @onclick="() => Set(EventResponses.Going)"><Icon Name="check" Size="17" />@if (!Small) { <span>Ci sono</span> }</button>
+    <button type="button" class="no @(Response == EventResponses.Declined ? "on" : "")" aria-pressed="@(Response == EventResponses.Declined ? "true" : "false")" aria-label="Non vengo" title="Non vengo" disabled="@busy" @onclick="() => Set(EventResponses.Declined)"><Icon Name="x" Size="17" />@if (!Small) { <span>Non vengo</span> }</button>
+</div>
+
+@code {
+    [Parameter] public string? Response { get; set; }
+    [Parameter] public EventCallback<string> OnSet { get; set; }
+    [Parameter] public bool Small { get; set; }
+
+    private bool busy;
+
+    private async Task Set(string r)
+    {
+        if (r == Response) return;
+        busy = true;
+        await OnSet.InvokeAsync(r);
+        busy = false;
+    }
+}

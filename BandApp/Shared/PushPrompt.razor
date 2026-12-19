@@ -3,10 +3,14 @@
 
 @if (show)
 {
-    <div class="alert alert-info d-flex flex-wrap align-items-center gap-2 mx-3 mt-3 mb-0" role="alert">
-        <span class="flex-grow-1">🔔 Vuoi ricevere le notifiche (eventi, avvisi, richieste) su questo dispositivo, anche ad app chiusa? Puoi disattivarle quando vuoi dalla pagina Notifiche.</span>
-        <button class="btn btn-primary btn-sm" disabled="@busy" @onclick="Enable">Attiva</button>
-        <button class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="NotNow">Non ora</button>
+    <div class="px-3 pt-3 no-print">
+        <section class="panel pinned stack" role="alert">
+            <div class="d-flex gap-2"><span class="red"><Icon Name="bell" /></span><span>Vuoi ricevere eventi, avvisi e richieste su questo dispositivo, anche ad app chiusa? Puoi cambiare idea dalle Notifiche.</span></div>
+            <div class="d-flex gap-2">
+                <button type="button" class="bt bt-primary bt-sm" disabled="@busy" @onclick="Enable">Attiva</button>
+                <button type="button" class="bt bt-outline bt-sm" disabled="@busy" @onclick="NotNow">Non ora</button>
+            </div>
+        </section>
     </div>
 }
 

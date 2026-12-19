@@ -1,0 +1,18 @@
+@* Filtri a pillola, che scorrono in orizzontale (Wrap: vanno a capo) *@
+<div class="fchips @(Wrap ? "wrap" : "")" role="group" aria-label="@Label">
+    @ChildContent
+    @foreach (var (key, label) in Items)
+    {
+        <button type="button" class="fchip @(key == Value ? "on" : "")" aria-pressed="@(key == Value ? "true" : "false")" disabled="@Disabled" @onclick="() => ValueChanged.InvokeAsync(key)">@label</button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<(string Key, string Label)> Items { get; set; } = Array.Empty<(string, string)>();
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public string Label { get; set; } = "Filtri";
+    [Parameter] public bool Wrap { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

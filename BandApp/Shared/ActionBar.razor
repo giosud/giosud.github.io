@@ -1,0 +1,6 @@
+@* Barra fissa in basso con le azioni della pagina (al posto delle schede) *@
+<div class="actionbar no-print">@ChildContent</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}
