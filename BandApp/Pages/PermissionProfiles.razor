@@ -4,99 +4,65 @@
 @inject IJSRuntime JS
 
 <PageTitle>Permessi - BandApp</PageTitle>
-
 <StatusMessages Error="@Error" Info="@Info" />
 
-@if (!Loaded)
+@if (!Loaded || Band is null)
 {
-    <p class="text-muted">Caricamento...</p>
-}
-else if (Band is null)
-{
-    <p>Banda non trovata.</p>
-}
-else if (!IsAdmin)
-{
-    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="@CanRead(Features.Repertoire)" CanReadInstruments="@CanRead(Features.Instruments)" />
-    <p>Solo l'amministratore può gestire i permessi.</p>
+    <PageState Loaded="Loaded" Title="Banda" Message="Banda non trovata." />
 }
 else
 {
-    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="@CanRead(Features.Repertoire)" CanReadInstruments="@CanRead(Features.Instruments)" />
-
-    <p class="text-muted">
-        Ogni funzionalità ha due livelli: <strong>Lettura</strong> e <strong>Gestione</strong> (crea, modifica, elimina).
-        I profili «Membro» e «Rinforzo» valgono in automatico per il ruolo; gli altri profili li assegni ai singoli membri dalla loro scheda.
-    </p>
-
-    <div class="row g-3">
-        @foreach (var p in profiles)
+    <AppTopBar Title="Banda" />
+    <div class="page">
+        <BandNav Active="permessi" />
+        @if (!IsAdmin) { <p class="empty">Solo l'amministratore può gestire i permessi.</p> }
+        else
         {
-            <div class="col-lg-6">
-                <div class="card h-100">
-                    <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <div>
-                                <h2 class="h5 mb-0">@p.Name</h2>
-                                @if (p.DefaultForRole is not null)
-                                {
-                                    <span class="small text-muted">Predefinito per il ruolo @Roles.Label(p.DefaultForRole)</span>
-                                }
-                                else if (!string.IsNullOrEmpty(p.Description))
-                                {
-                                    <span class="small text-muted">@p.Description</span>
-                                }
-                            </div>
-                            @if (p.DefaultForRole is null)
-                            {
-                                <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(p)">Elimina</button>
-                            }
-                        </div>
-                        <table class="table table-sm align-middle mb-0">
-                            <tbody>
-                                @foreach (var (key, label) in Features.All)
-                                {
-                                    <tr>
-                                        <td>@label</td>
-                                        <td style="width: 160px">
-                                            <select class="form-select form-select-sm" value="@Level(p.Id, key)" @onchange="e => SetLevel(p.Id, key, e.Value?.ToString())" aria-label="@label">
-                                                <option value="0">Nessuno</option>
-                                                <option value="1">Lettura</option>
-                                                <option value="2">Gestione</option>
-                                            </select>
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+            <h2 class="h-sm">Profili di permessi</h2>
+            @foreach (var p in profiles)
+            {
+                <section class="panel" @key="p.Id">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="serif fs-5">@p.Name</span>
+                        @if (p.DefaultForRole is not null) { <span class="tag low auto">automatico</span> }
+                        else { <button type="button" class="ibtn red ms-auto" aria-label="Elimina il profilo @p.Name" title="Elimina" @onclick="() => Delete(p)"><Icon Name="trash" Size="17" /></button> }
                     </div>
-                </div>
-            </div>
+                    <p class="sub">@(p.DefaultForRole is { } r ? (r == Roles.Reinforcement ? "vale per tutti i rinforzi" : "vale per tutti i membri") : p.Description)</p>
+                    <div class="perm-grid">
+                        @foreach (var (key, label) in Features.All)
+                        {
+                            <div>
+                                <span>@label</span>
+                                <select class="lvl l@(Level(p.Id, key))" value="@Level(p.Id, key)" @onchange="e => SetLevel(p.Id, key, e.Value?.ToString())" aria-label="@label, profilo @p.Name">
+                                    <option value="0">Nessuno</option>
+                                    <option value="1">Lettura</option>
+                                    <option value="2">Gestione</option>
+                                </select>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+            <button type="button" class="bt bt-link align-self-start" @onclick="() => adding = true"><Icon Name="plus" Size="18" /> Nuovo profilo</button>
+            <p class="note">Tocca un livello per cambiarlo: <b>Lettura</b> o <b>Gestione</b> (crea, modifica, elimina). I profili Membro e Rinforzo valgono in automatico per il ruolo; gli altri si assegnano dalla scheda di ogni membro. L'amministratore ha sempre tutto.</p>
         }
-
-        <div class="col-lg-6">
-            <div class="card h-100 border-dashed">
-                <div class="card-body">
-                    <h2 class="h5">Nuovo profilo</h2>
-                    <form @onsubmit="Create" @onsubmit:preventDefault>
-                        <div class="mb-2">
-                            <input class="form-control" placeholder="Nome, es. Segretario" @bind="newName" required />
-                        </div>
-                        <div class="mb-2">
-                            <input class="form-control" placeholder="Descrizione (facoltativa)" @bind="newDescription" />
-                        </div>
-                        <button class="btn btn-primary btn-sm" type="submit">Crea profilo</button>
-                    </form>
-                </div>
-            </div>
-        </div>
     </div>
+
+    <ActionSheet @bind-Open="adding" Title="Nuovo profilo">
+        <form class="stack" @onsubmit="Create" @onsubmit:preventDefault="true">
+            <FieldBox Label="Nome" Required="true"><input placeholder="Es. Segretario" @bind="newName" @bind:event="oninput" required /></FieldBox>
+            <FieldBox Label="Descrizione (facoltativa)"><input placeholder="Es. eventi, presenze, avvisi" @bind="newDescription" /></FieldBox>
+            <button class="bt bt-primary bt-block" type="submit" disabled="@string.IsNullOrWhiteSpace(newName)">Crea profilo</button>
+        </form>
+    </ActionSheet>
 }
+<BottomTabBar Active="banda" />
 
 @code {
     private List<PermissionProfile> profiles = new();
     private Dictionary<(Guid, string), int> levels = new();
     private string newName = "", newDescription = "";
+    private bool adding;
 
     protected override async Task LoadAsync()
     {
@@ -135,6 +101,7 @@ else
             await Bands.CreatePermissionProfileAsync(BandId, newName,
                 string.IsNullOrWhiteSpace(newDescription) ? null : newDescription.Trim());
             newName = newDescription = "";
+            adding = false;
             await Reload();
         }, "Profilo creato.");
     }

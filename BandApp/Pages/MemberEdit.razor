@@ -4,156 +4,145 @@
 @inject IJSRuntime JS
 
 <PageTitle>Membro - BandApp</PageTitle>
-
 <StatusMessages Error="@Error" Info="@Info" />
 
-@if (!Loaded)
+@if (!Loaded || Band is null || member is null)
 {
-    <p class="text-muted">Caricamento...</p>
-}
-else if (Band is null || member is null)
-{
-    <p>Membro non trovato. <a href="bande/@BandId/membri">Torna ai membri</a>.</p>
+    <PageState Loaded="Loaded" Title="Membro" Back="@($"bande/{BandId}/membri")" Message="Membro non trovato." />
 }
 else
 {
-    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="@CanRead(Features.Repertoire)" CanReadInstruments="@CanRead(Features.Instruments)" />
-
-    <div class="d-flex align-items-center gap-2 mb-3">
-        @if (!string.IsNullOrEmpty(member.AvatarUrl)) { <BandLogo Url="@member.AvatarUrl" Name="@member.FullName" Size="48" /> }
-        <h2 class="h4 mb-0">@(string.IsNullOrEmpty(member.FullName) ? "(senza nome)" : member.FullName)</h2>
-        <span class="badge @Pages.Home.RoleBadge(member.Role)">@Roles.Label(member.Role)</span>
-        @if (IsSelf) { <span class="small text-muted">(sei tu)</span> }
-    </div>
-    @if (!string.IsNullOrEmpty(member.Phone))
-    {
-        <p><a href="tel:@member.Phone">@member.Phone</a></p>
-    }
-
-    <div class="row g-3">
-        <div class="col-lg-6">
-            <div class="card mb-3">
-                <div class="card-body">
-                    <h3 class="h5">Strumenti</h3>
-                    @if (CanEditInstruments)
-                    {
-                        <p class="small text-muted">Spunta gli strumenti suonati e scegli quello principale.</p>
-                        <InstrumentPicker Instruments="instruments" Selected="selected" @bind-Primary="primary" />
-                        <button class="btn btn-primary btn-sm" @onclick="SaveInstruments">Salva strumenti</button>
-                    }
-                    else
-                    {
-                        @if (Band.LockMemberInstruments && IsSelf)
-                        {
-                            <p class="small text-muted">In questa banda gli strumenti li imposta l'amministratore.</p>
-                        }
-                        <div class="d-flex align-items-center gap-2 mb-2">
-                            @if (!string.IsNullOrEmpty(member.PrimaryInstrument))
-                            {
-                                <InstrumentIcon Icon="@member.PrimaryIcon" Size="40" />
-                                <span>Principale: <strong>@member.PrimaryInstrument</strong></span>
-                            }
-                        </div>
-                        <p class="mb-0">@(member.Instruments ?? "Nessuno strumento")</p>
-                    }
-                </div>
-            </div>
-
-            <div class="card mb-3">
-                <div class="card-body">
-                    <h3 class="h5">Ruolo e sezione</h3>
-                    @if (CanManage(Features.Members) && member.Role != Roles.Admin)
-                    {
-                        <div class="mb-2">
-                            <label class="form-label" for="role">Ruolo</label>
-                            <select id="role" class="form-select" @bind="role">
-                                <option value="@Roles.Member">Membro</option>
-                                <option value="@Roles.Reinforcement">Rinforzo</option>
-                            </select>
-                        </div>
-                        <div class="mb-2">
-                            <label class="form-label" for="section">Sezione</label>
-                            <input id="section" class="form-control" placeholder="Es. Legni, Ottoni, Percussioni" @bind="section" />
-                        </div>
-                        <button class="btn btn-primary btn-sm" @onclick="SaveRole">Salva</button>
-                        @if (!IsSelf)
-                        {
-                            <button class="btn btn-outline-danger btn-sm ms-2" @onclick="Remove">Rimuovi dalla banda</button>
-                        }
-                    }
-                    else
-                    {
-                        <p class="mb-0">@Roles.Label(member.Role)@(string.IsNullOrEmpty(member.Section) ? "" : $" · sezione {member.Section}")</p>
-                    }
-                </div>
-            </div>
-        </div>
-
-        <div class="col-lg-6">
-            @if (effective.Count > 0)
+    <AppTopBar Title="@((string.IsNullOrEmpty(member.FullName) ? "(senza nome)" : member.FullName) + (IsSelf ? " (tu)" : ""))" Back="@($"bande/{BandId}/membri")" Detail="true">
+        <Chips>
+            <span class="chip">@Roles.Label(member.Role)</span>
+            @if (!string.IsNullOrEmpty(member.Section)) { <span class="chip">@member.Section</span> }
+        </Chips>
+        <Actions>
+            @if (!string.IsNullOrEmpty(member.Phone)) { <a class="tb-btn" href="tel:@member.Phone" aria-label="Chiama @member.Phone" title="@member.Phone"><Icon Name="phone" /></a> }
+            <Avatar Url="@member.AvatarUrl" Name="@member.FullName" Size="38" />
+        </Actions>
+    </AppTopBar>
+    <div class="page">
+        <span class="eyebrow">Strumenti</span>
+        @if (selected.Count == 0) { <p class="sub">Nessuno strumento.</p> }
+        <div class="fchips wrap">
+            @foreach (var i in Mine)
             {
-                <div class="card">
-                    <div class="card-body">
-                        <h3 class="h5">Permessi</h3>
-                        @if (member.Role == Roles.Admin)
-                        {
-                            <p class="small text-muted">L'amministratore ha sempre la gestione completa di tutto.</p>
-                        }
-                        else if (IsAdmin)
-                        {
-                            <p class="small text-muted">
-                                Il profilo «@(DefaultProfile?.Name ?? Roles.Label(member.Role))» vale in automatico per il ruolo.
-                                Puoi aggiungere altri profili e, per casi singoli, un'eccezione per funzionalità.
-                            </p>
-                            <h4 class="h6">Profili aggiuntivi</h4>
-                            @foreach (var p in profiles.Where(p => p.DefaultForRole is null))
-                            {
-                                <div class="form-check">
-                                    <input class="form-check-input" type="checkbox" id="p-@p.Id" checked="@assigned.Contains(p.Id)"
-                                           @onchange="e => ToggleProfile(p.Id, (bool)e.Value!)" />
-                                    <label class="form-check-label" for="p-@p.Id">@p.Name</label>
-                                </div>
-                            }
-                            @if (!profiles.Any(p => p.DefaultForRole is null))
-                            {
-                                <p class="small">Nessun profilo personalizzato. <a href="bande/@BandId/permessi">Creane uno</a>.</p>
-                            }
-                        }
-
-                        <table class="table table-sm align-middle mt-3 mb-0">
-                            <thead><tr><th>Funzionalità</th>@if (CanEditPermissions) { <th>Eccezione</th> }<th>Risultato</th></tr></thead>
-                            <tbody>
-                                @foreach (var (key, label) in Features.All)
-                                {
-                                    <tr>
-                                        <td>@label</td>
-                                        @if (CanEditPermissions)
-                                        {
-                                            <td>
-                                                <select class="form-select form-select-sm" value="@OverrideValue(key)" @onchange="e => SetOverride(key, e.Value?.ToString())">
-                                                    <option value="">Dai profili</option>
-                                                    <option value="0">Nessuno</option>
-                                                    <option value="1">Lettura</option>
-                                                    <option value="2">Gestione</option>
-                                                </select>
-                                            </td>
-                                        }
-                                        <td><span class="badge @LevelBadge(effective.GetValueOrDefault(key))">@Features.LevelLabel(effective.GetValueOrDefault(key))</span></td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                <span class="fchip @(i.Id == primary ? "on" : "")"><InstrumentIcon Icon="@i.Icon" Size="22" /> @i.Name @if (i.Id == primary) { <Icon Name="star" Size="14" /> }</span>
             }
+            @if (CanEditInstruments) { <button type="button" class="fchip dash" @onclick="() => pickOpen = true"><Icon Name="edit" Size="14" /> modifica</button> }
         </div>
+        @if (!CanEditInstruments && Band.LockMemberInstruments && IsSelf) { <p class="note">In questa banda gli strumenti li imposta l'amministratore.</p> }
+
+        <span class="eyebrow">Ruolo e sezione</span>
+        @if (CanEditRole)
+        {
+            <div class="two">
+                <FieldBox Label="Ruolo"><select @bind="role"><option value="@Roles.Member">Membro</option><option value="@Roles.Reinforcement">Rinforzo</option></select></FieldBox>
+                <FieldBox Label="Sezione"><input placeholder="Es. Legni" @bind="section" @bind:event="oninput" /></FieldBox>
+            </div>
+        }
+        else
+        {
+            <div class="two">
+                <FieldBox Label="Ruolo" Static="true">@Roles.Label(member.Role)</FieldBox>
+                <FieldBox Label="Sezione" Static="true">@(string.IsNullOrEmpty(member.Section) ? "—" : member.Section)</FieldBox>
+            </div>
+        }
+
+        @if (effective.Count > 0)
+        {
+            <span class="eyebrow">Permessi</span>
+            @if (member.Role == Roles.Admin) { <p class="sub">L'amministratore ha sempre la gestione completa di tutto.</p> }
+            else if (IsAdmin)
+            {
+                <ListRow Title="Profili aggiuntivi" Sub="@(assigned.Count == 0 ? "nessuno" : string.Join(", ", profiles.Where(p => assigned.Contains(p.Id)).Select(p => p.Name)))" OnClick="() => profilesOpen = true"><Left><span class="sq"><Icon Name="shield" /></span></Left></ListRow>
+                <p class="note">Il profilo «@(DefaultProfile?.Name ?? Roles.Label(member.Role))» vale in automatico per il ruolo. Per i casi singoli tocca la colonna Eccezione.</p>
+            }
+            <section class="panel">
+                <div class="perm-table @(CanEditPermissions ? "" : "two-cols")">
+                    <span class="hd">Funzione</span>
+                    @if (CanEditPermissions) { <span class="hd">Dai profili</span><span class="hd">Eccezione</span> }
+                    <span class="hd">Risultato</span>
+                    @foreach (var (key, label) in Features.All)
+                    {
+                        var result = effective.GetValueOrDefault(key);
+                        <b>@label</b>
+                        @if (CanEditPermissions)
+                        {
+                            <span>@Features.LevelLabel(FromProfiles(key))</span>
+                            <select class="lvl @(overrides.TryGetValue(key, out var ov) ? "l" + ov : "")" value="@OverrideValue(key)" @onchange="e => SetOverride(key, e.Value?.ToString())" aria-label="Eccezione per @label">
+                                <option value="">—</option>
+                                <option value="0">Nessuno</option>
+                                <option value="1">Lettura</option>
+                                <option value="2">Gestione</option>
+                            </select>
+                        }
+                        <span class="lvl l@(result)">@Features.LevelLabel(result)</span>
+                    }
+                </div>
+            </section>
+        }
+
+        @if (CanEditRole && !IsSelf)
+        {
+            <button type="button" class="bt bt-danger bt-sm align-self-start mt-3" @onclick="Remove"><Icon Name="trash" Size="16" /> Rimuovi dalla banda</button>
+        }
     </div>
+
+    @if (RoleDirty)
+    {
+        <ActionBar>
+            <button type="button" class="bt bt-outline" @onclick="() => { role = member.Role; section = member.Section; }">Annulla</button>
+            <button type="button" class="bt bt-primary" @onclick="SaveRole">Salva</button>
+        </ActionBar>
+    }
+    else { <BottomTabBar Active="banda" /> }
+
+    <ActionSheet Open="pickOpen" OpenChanged="ClosePicker" Title="Strumenti">
+        <div class="stack">
+            <InstrumentPicker Instruments="instruments" Selected="selected" @bind-Primary="primary" />
+            <button type="button" class="bt bt-primary bt-block" @onclick="SaveInstruments">Salva strumenti</button>
+        </div>
+    </ActionSheet>
+
+    <ActionSheet @bind-Open="profilesOpen" Title="Profili aggiuntivi">
+        @foreach (var p in profiles.Where(p => p.DefaultForRole is null))
+        {
+            <div class="lrow flat" @key="p.Id"><span class="body"><span class="t">@p.Name</span>@if (!string.IsNullOrEmpty(p.Description)) { <span class="s wrap">@p.Description</span> }</span><Toggle Value="@assigned.Contains(p.Id)" ValueChanged="on => ToggleProfile(p.Id, on)" Label="@p.Name" /></div>
+        }
+        @if (!profiles.Any(p => p.DefaultForRole is null)) { <p class="sub">Nessun profilo personalizzato. <a href="bande/@BandId/permessi">Creane uno</a>.</p> }
+    </ActionSheet>
 }
 
 @code {
     [Parameter] public Guid MemberId { get; set; }
 
+    private bool pickOpen, profilesOpen;
+    private Dictionary<(Guid, string), int> profileLevels = new();
     private MemberDetail? member;
+
+    private IEnumerable<Instrument> Mine => instruments.Where(i => selected.ContainsKey(i.Id))
+        .OrderByDescending(i => i.Id == primary).ThenBy(i => i.Name, Comparer<string>.Create(InstrumentSort.Compare));
+    private bool CanEditRole => CanManage(Features.Members) && member!.Role != Roles.Admin;
+    private bool RoleDirty => CanEditRole && (role != member!.Role || (section ?? "").Trim() != (member.Section ?? ""));
+
+    /// <summary>Livello che viene dal profilo del ruolo e da quelli assegnati, senza l'eccezione.</summary>
+    private int FromProfiles(string feature) =>
+        profiles.Where(p => p.DefaultForRole == member!.Role || assigned.Contains(p.Id)).Select(p => profileLevels.GetValueOrDefault((p.Id, feature))).DefaultIfEmpty(0).Max();
+
+    private async Task ClosePicker()
+    {
+        pickOpen = false;
+        await Run(LoadInstruments);   // chiuso senza salvare: si torna a quelli registrati
+    }
+
+    private async Task LoadInstruments()
+    {
+        var mine = await Bands.GetMemberInstrumentsAsync(MemberId);
+        selected = mine.ToDictionary(x => x.InstrumentId, x => x.Part);
+        primary = mine.FirstOrDefault(x => x.IsPrimary)?.InstrumentId;
+    }
     private List<Instrument> instruments = new();
     private Dictionary<Guid, int?> selected = new();
     private Guid? primary;
@@ -177,10 +166,7 @@ else
         section = member.Section;
 
         instruments = await Bands.GetInstrumentsAsync(BandId);
-        var mine = await Bands.GetMemberInstrumentsAsync(MemberId);
-        selected = mine.ToDictionary(x => x.InstrumentId, x => x.Part);
-        primary = mine.FirstOrDefault(x => x.IsPrimary)?.InstrumentId;
-
+        await LoadInstruments();
         await LoadPermissions();
     }
 
@@ -192,6 +178,7 @@ else
             profiles = await Bands.GetPermissionProfilesAsync(BandId);
             assigned = (await Bands.GetMemberProfilesAsync(MemberId)).Select(x => x.ProfileId).ToHashSet();
             overrides = (await Bands.GetMemberOverridesAsync(MemberId)).ToDictionary(x => x.Feature, x => x.Level);
+            profileLevels = (await Bands.GetProfilePermissionsAsync(profiles.Select(p => p.Id))).ToDictionary(x => (x.ProfileId, x.Feature), x => x.Level);
         }
     }
 
@@ -201,6 +188,7 @@ else
         {
             await Bands.SetMemberInstrumentsAsync(MemberId, InstrumentPicker.ToChoices(selected), primary);
             member = await Bands.GetMemberAsync(MemberId);
+            pickOpen = false;
         }, "Strumenti salvati.");
     }
 
@@ -210,6 +198,7 @@ else
         {
             await Bands.UpdateMemberAsync(MemberId, role, section);
             member = await Bands.GetMemberAsync(MemberId);
+            section = member?.Section;
             await LoadPermissions();
         }, "Ruolo e sezione salvati.");
     }
@@ -243,10 +232,4 @@ else
         }, "Permessi aggiornati.");
     }
 
-    public static string LevelBadge(int level) => level switch
-    {
-        2 => "text-bg-success",
-        1 => "text-bg-info",
-        _ => "text-bg-light border"
-    };
 }

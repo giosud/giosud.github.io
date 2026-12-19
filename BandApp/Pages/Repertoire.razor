@@ -4,162 +4,119 @@
 @inject PendingPdf Pending
 @using System.Globalization
 
-<PageTitle>Repertorio - BandApp</PageTitle>
-
+<PageTitle>Brani - BandApp</PageTitle>
 <StatusMessages Error="@Error" Info="@Info" />
 
-@if (!Loaded)
+@if (!Loaded || Band is null || !CanRead(Features.Repertoire))
 {
-    <p class="text-muted">Caricamento...</p>
-}
-else if (Band is null)
-{
-    <p>Banda non trovata.</p>
-}
-else if (!CanRead(Features.Repertoire))
-{
-    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="false" CanReadInstruments="@CanRead(Features.Instruments)" />
-    <p>Non hai il permesso di vedere il repertorio.</p>
+    <PageState Loaded="Loaded" Title="Brani" Message="@(Band is null ? "Banda non trovata." : "Non hai il permesso di vedere il repertorio.")" />
 }
 else
 {
-    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="true" CanReadInstruments="@CanRead(Features.Instruments)" />
+    <AppTopBar Title="Brani" />
+    <div class="page">
+        <div class="search"><Icon Name="search" Size="18" /><input placeholder="Titolo, compositore o #tag" aria-label="Cerca brano" @bind="search" @bind:event="oninput" /></div>
+        <div class="fchips" role="group" aria-label="Ordine e tag">
+            <button type="button" class="fchip" aria-label="Cambia ordine" @onclick="() => sortOpen = true">@Sorts.First(s => s.Key == sortBy).Label <Icon Name="@(desc ? "down" : "up")" Size="14" /></button>
+            @foreach (var (tag, n) in AllTags)
+            {
+                <button type="button" class="fchip @(activeTag == tag ? "on" : "")" aria-pressed="@(activeTag == tag ? "true" : "false")" @onclick="() => ToggleTag(tag)">#@tag <span class="sub">@n</span></button>
+            }
+        </div>
 
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="h4 mb-0">Repertorio</h2>
-        @if (canEdit)
+        @if (canEdit && openRequests.Count > 0)
         {
-            <button class="btn btn-primary" @onclick="() => addOpen = true">Aggiungi brano</button>
-        }
-    </div>
-
-    @if (canEdit && openRequests.Count > 0)
-    {
-        <div class="alert alert-warning">
-            <strong>@openRequests.Count @(openRequests.Count == 1 ? "richiesta di parte da gestire" : "richieste di parti da gestire")</strong>
-            <ul class="mb-0">
+            <section class="panel pinned py-2">
+                <span class="eyebrow">@openRequests.Count @(openRequests.Count == 1 ? "richiesta di parte" : "richieste di parti")</span>
                 @foreach (var g in openRequests.GroupBy(r => r.PieceId))
                 {
-                    <li><a href="bande/@BandId/repertorio/@g.Key">@(pieces.FirstOrDefault(p => p.Id == g.Key)?.Title ?? "Brano")</a>:
-                        @string.Join(", ", g.Select(r => instrumentNames.GetValueOrDefault(r.InstrumentId) ?? "strumento").Distinct())</li>
+                    <ListRow Flat="true" Href="@($"bande/{BandId}/repertorio/{g.Key}")" Title="@(pieces.FirstOrDefault(p => p.Id == g.Key)?.Title ?? "Brano")" Sub="@string.Join(", ", g.Select(r => instrumentNames.GetValueOrDefault(r.InstrumentId) ?? "strumento").Distinct())" />
                 }
-            </ul>
-        </div>
-    }
+            </section>
+        }
 
-    <div class="row g-3">
-        <div class="col-lg-8 order-2 order-lg-1">
-            <div class="card">
-                <div class="card-header d-flex flex-wrap gap-2 align-items-center justify-content-between">
-                    <strong class="small text-uppercase">@Shown.Count @(Shown.Count == 1 ? "brano" : "brani")@(Shown.Count != pieces.Count ? $" su {pieces.Count}" : "")</strong>
-                    <div class="d-flex gap-2">
-                        <select class="form-select form-select-sm" @bind="sortBy" aria-label="Ordina per">
-                            <option value="date">Data</option>
-                            <option value="title">Titolo</option>
-                            <option value="composer">Compositore</option>
-                        </select>
-                        <select class="form-select form-select-sm" @bind="desc" aria-label="Direzione">
-                            <option value="@false">Crescente</option>
-                            <option value="@true">Decrescente</option>
-                        </select>
-                    </div>
-                </div>
-                @if (Shown.Count == 0)
-                {
-                    <div class="card-body text-muted">
-                        @(pieces.Count == 0 ? "Ancora nessun brano." + (canEdit ? " Aggiungine uno con il pulsante in alto." : "") : "Nessun brano corrisponde alla ricerca.")
-                    </div>
-                }
-                else
-                {
-                    <div class="list-group list-group-flush">
-                        @foreach (var p in Shown)
-                        {
-                            <a class="list-group-item list-group-item-action d-flex align-items-center gap-3 py-3" href="bande/@BandId/repertorio/@p.Id">
-                                <div class="flex-grow-1 min-w-0">
-                                    <div>
-                                        <span class="fw-semibold">@p.Title</span>
-                                        @if (!string.IsNullOrWhiteSpace(p.Composer)) { <span class="text-muted small ms-1">@p.Composer</span> }
-                                    </div>
-                                    <div class="text-muted small">Creato il @p.CreatedAt.ToLocalTime().ToString("d MMM yyyy", It)</div>
-                                    @if (p.Tags.Count > 0)
-                                    {
-                                        <div class="mt-1">@foreach (var t in p.Tags) { <span class="badge text-bg-secondary me-1">#@t</span> }</div>
-                                    }
-                                </div>
-                                @if (p.GetThumbnail() is { } th)
-                                {
-                                    <img class="brano-thumb" src="@th" alt="" loading="lazy" />
-                                }
-                                <span class="text-muted" aria-hidden="true">›</span>
-                            </a>
-                        }
-                    </div>
-                }
-            </div>
-        </div>
-
-        <div class="col-lg-4 order-1 order-lg-2">
-            <div class="card">
-                <div class="card-body">
-                    <h3 class="h6">Cerca brano</h3>
-                    <input class="form-control mb-2" placeholder="Cerca per titolo, compositore o tag" aria-label="Cerca brano"
-                           @bind="search" @bind:event="oninput" />
-                    <div class="tag-list">
-                        @if (AllTags.Count == 0)
-                        {
-                            <div class="text-muted small text-center">Ancora nessuna etichetta</div>
-                        }
-                        else
-                        {
-                            @foreach (var (tag, n) in AllTags)
-                            {
-                                <button class="btn btn-sm me-1 mb-1 @(activeTag == tag ? "btn-primary" : "btn-outline-secondary")" @onclick="() => ToggleTag(tag)">#@tag <span class="opacity-75">@n</span></button>
-                            }
-                        }
-                    </div>
-                </div>
-            </div>
-        </div>
+        @if (Shown.Count == 0)
+        {
+            <p class="empty">@(pieces.Count == 0 ? (canEdit ? "Ancora nessun brano: aggiungine uno con il pulsante +." : "Nessun brano per ora: qui compaiono quelli degli eventi a cui sei convocato.") : "Nessun brano corrisponde alla ricerca.")</p>
+        }
+        @foreach (var p in Shown)
+        {
+            <ListRow @key="p.Id" Href="@($"bande/{BandId}/repertorio/{p.Id}")" Title="@p.Title" Sub="@Sub(p)" Tags="@string.Join(" ", p.Tags.Select(t => "#" + t))">
+                <Left>@if (p.GetThumbnail() is { } th) { <img class="thumb" src="@th" alt="" loading="lazy" /> } else { <span class="sq"><Icon Name="music" /></span> }</Left>
+                <Right>@Badge(p)</Right>
+            </ListRow>
+        }
+        @if (pieces.Count > 0) { <p class="note text-center">@Shown.Count @(Shown.Count == 1 ? "brano" : "brani")@(Shown.Count != pieces.Count ? $" su {pieces.Count}" : "")@(canEdit ? "" : " · vedi solo i brani degli eventi a cui sei convocato e quelli aperti a tutti")</p> }
     </div>
 
-    @if (addOpen)
-    {
-        <div class="modal-backdrop fade show"></div>
-        <div class="modal d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="add-title">
-            <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h2 class="modal-title h5" id="add-title">Come vuoi aggiungere il brano?</h2>
-                        <button type="button" class="btn-close" aria-label="Chiudi" @onclick="() => addOpen = false" disabled="@busy"></button>
-                    </div>
-                    <div class="list-group list-group-flush">
-                        <label class="list-group-item list-group-item-action d-flex align-items-center gap-3 py-3" style="cursor: pointer">
-                            <span class="fs-3" aria-hidden="true">📄</span>
-                            <span>
-                                <span class="d-block fw-semibold">Un PDF con tutte le sezioni</span>
-                                <span class="d-block small text-muted">Tutte le sezioni in un solo PDF (massimo 25 MB).</span>
-                            </span>
-                            <InputFile class="d-none" accept="application/pdf" OnChange="AddFromPdf" disabled="@busy" />
-                        </label>
-                        <a class="list-group-item list-group-item-action d-flex align-items-center gap-3 py-3" href="bande/@BandId/repertorio/nuovo">
-                            <span class="fs-3" aria-hidden="true">→</span>
-                            <span>
-                                <span class="d-block fw-semibold">Continua senza caricare file</span>
-                                <span class="d-block small text-muted">Aggiungi i file più tardi.</span>
-                            </span>
-                        </a>
-                    </div>
-                    @if (busy) { <div class="p-3 text-muted small">Caricamento del PDF...</div> }
-                </div>
-            </div>
-        </div>
-    }
+    <ActionSheet @bind-Open="sortOpen" Title="Ordina per">
+        @foreach (var (key, label) in Sorts)
+        {
+            <button type="button" class="lrow flat" @onclick="() => sortBy = key"><span class="body"><span class="t">@label</span></span>@if (sortBy == key) { <span class="st ok"><Icon Name="check" Size="15" /></span> }</button>
+        }
+        <div class="mt-3"><Segmented Items="Directions" Value="@(desc ? "desc" : "asc")" ValueChanged='v => desc = v == "desc"' /></div>
+    </ActionSheet>
+
+    <ActionSheet @bind-Open="addOpen" Title="Come vuoi aggiungere il brano?">
+        @if (busy) { <p class="loading"><span class="spin"></span> Caricamento del PDF...</p> }
+        else
+        {
+            <label class="lrow flat" style="cursor: pointer">
+                <span class="sq"><Icon Name="file" /></span>
+                <span class="body"><span class="t">Un PDF con tutte le sezioni</span><span class="s wrap">gli strumenti di ogni pagina si riconoscono da soli (massimo 25 MB)</span></span>
+                <InputFile class="d-none" accept="application/pdf" OnChange="AddFromPdf" />
+            </label>
+            <a class="lrow flat" href="bande/@BandId/repertorio/nuovo">
+                <span class="sq"><Icon Name="edit" /></span>
+                <span class="body"><span class="t">Continua senza file</span><span class="s wrap">titolo e dati del brano; i PDF si aggiungono dopo</span></span>
+            </a>
+        }
+    </ActionSheet>
 }
+<BottomTabBar Active="brani" />
 
 @code {
-    private static readonly CultureInfo It = new("it-IT");
+    /// <summary>"nuovo=1" (dal pulsante +) apre subito il pannello per aggiungere un brano.</summary>
+    [SupplyParameterFromQuery(Name = "nuovo")] public int? New { get; set; }
+
+    private static readonly CultureInfo It = Dates.It;
     private const long MaxPdf = 25 * 1024 * 1024;
+    private static readonly (string Key, string Label)[] Sorts = { ("date", "Data"), ("title", "Titolo"), ("composer", "Compositore") };
+    private static readonly (string, string)[] Directions = { ("asc", "Crescente"), ("desc", "Decrescente") };
+
+    private bool sortOpen;
+    private int instrumentCount;
+    private ILookup<Guid, PiecePart>? parts;   // arrivano dopo l'elenco: servono solo per le etichette a destra
+
+    private string Sub(Piece p)
+    {
+        var bits = new List<string>();
+        if (!string.IsNullOrWhiteSpace(p.Composer)) bits.Add(p.Composer);
+        if (canEdit && parts is not null && parts[p.Id].Where(x => x.FileId is not null).Select(x => x.FileId).Distinct().Count() is var n and > 0) bits.Add($"{n} PDF");
+        if (sortBy == "date" || bits.Count == 0) bits.Add(p.CreatedAt.ToLocalTime().ToString(p.CreatedAt.Year == DateTime.Now.Year ? "d MMM" : "d MMM yyyy", It));
+        return string.Join(" · ", bits);
+    }
+
+    /// <summary>Chi gestisce vede richieste e strumenti senza pagine; gli altri se la loro parte c'è.</summary>
+    private RenderFragment? Badge(Piece p)
+    {
+        if (parts is null) return null;
+        var with = parts[p.Id].Where(x => x.PageFrom is not null && x.FileId is not null).Select(x => x.InstrumentId).Distinct().Count();
+        if (!canEdit)
+            return with > 0 ? @<span class="st ok" title="La tua parte è disponibile" role="img" aria-label="La tua parte è disponibile"><Icon Name="download" Size="14" /></span>
+                            : @<span class="tag red low">Chiedi</span>;
+        var asked = openRequests.Count(r => r.PieceId == p.Id);
+        if (asked > 0) return @<span class="tag hot low">@asked @(asked == 1 ? "richiesta" : "richieste")</span>;
+        var without = Math.Max(0, instrumentCount - with);
+        return without == 0 ? @<span class="st ok" title="Tutti gli strumenti hanno le pagine" role="img" aria-label="Completo"><Icon Name="check" Size="15" /></span>
+                            : @<span class="tag grey low">@without senza pag.</span>;
+    }
+
+    private async Task LoadBadgesAsync()
+    {
+        try { parts = (await Bands.GetBandPartsAsync(BandId)).ToLookup(x => x.PieceId); StateHasChanged(); }
+        catch { /* le etichette sono facoltative */ }
+    }
 
     private List<Piece> pieces = new();
     private List<PartRequest> openRequests = new();
@@ -171,12 +128,16 @@ else
     protected override async Task LoadAsync()
     {
         canEdit = CanManage(Features.Repertoire);
-        if (CanRead(Features.Repertoire)) pieces = await Bands.GetPiecesAsync(BandId);
+        if (!CanRead(Features.Repertoire)) return;
+        pieces = await Bands.GetPiecesAsync(BandId);
         if (canEdit)
         {
             openRequests = await Bands.GetOpenPartRequestsAsync(BandId);
-            if (openRequests.Count > 0) instrumentNames = (await Bands.GetInstrumentsAsync(BandId)).ToDictionary(i => i.Id, i => i.Name);
+            instrumentNames = (await Bands.GetInstrumentsAsync(BandId)).ToDictionary(i => i.Id, i => i.Name);
+            instrumentCount = instrumentNames.Count;
+            if (New == 1) addOpen = true;
         }
+        _ = LoadBadgesAsync();
     }
 
     private List<(string Tag, int N)> AllTags =>

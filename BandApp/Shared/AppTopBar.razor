@@ -1,0 +1,111 @@
+@* Barra superiore: logo (apre "Le mie bande") o freccia indietro, titolo, campanella e avatar.
+   Nelle pagine di dettaglio (Detail) il fondo è blu, con le informazioni in chip sotto il titolo. *@
+@implements IDisposable
+@inject BandContext Ctx
+@inject BandService Bands
+@inject NavigationManager Nav
+
+<header class="topbar @(Detail ? "detail" : "") no-print">
+    <div class="topbar-row">
+        @if (Back is not null)
+        {
+            <a class="tb-btn" href="@Back" aria-label="Indietro" title="Indietro"><Icon Name="@(Close ? "x" : "left")" Size="24" /></a>
+        }
+        else
+        {
+            <button type="button" class="tb-logo" aria-label="Le mie bande" title="Le mie bande" @onclick="() => bandsOpen = true">
+                <BandLogo Url="@Ctx.Current?.LogoUrl" Name="@(Ctx.Current?.Name ?? "BandApp")" Size="36" />
+            </button>
+        }
+        <h1 tabindex="-1">@(Title ?? Ctx.Current?.Name ?? "BandApp")</h1>
+        @Actions
+        @if (!Detail)
+        {
+            <a class="tb-btn" href="notifiche" aria-label="@(Ctx.Unread > 0 ? $"Notifiche: {Ctx.Unread} da leggere" : "Notifiche")" title="Notifiche">
+                <Icon Name="bell" Size="23" />@if (Ctx.Unread > 0) { <span class="dot"></span> }
+            </a>
+            <a href="profilo" aria-label="Il mio profilo" title="Il mio profilo"><Avatar Url="@Ctx.Me?.AvatarUrl" Name="@Ctx.Me?.FullName" Size="36" Me="true" /></a>
+        }
+    </div>
+    @if (Chips is not null) { <div class="topbar-chips">@Chips</div> }
+    @if (Below is not null) { <div class="below">@Below</div> }
+</header>
+
+<ActionSheet @bind-Open="bandsOpen" Title="Le mie bande">
+    @foreach (var b in Ctx.Bands)
+    {
+        <button type="button" class="lrow flat" @onclick="() => Choose(b)">
+            <BandLogo Url="@b.LogoUrl" Name="@b.Name" Size="40" />
+            <span class="body"><span class="t">@b.Name</span><span class="s">@Roles.Label(b.Role)</span></span>
+            @if (b.Id == Ctx.Current?.Id) { <span class="st ok"><Icon Name="check" Size="15" /></span> } else { <Icon Name="right" Size="18" /> }
+        </button>
+    }
+    @if (joinOpen)
+    {
+        <form class="stack mt-3" @onsubmit="Join" @onsubmit:preventDefault="true">
+            <FieldBox Label="Codice ricevuto dalla banda" Bad="@(joinError is not null)">
+                <input class="text-uppercase" maxlength="8" placeholder="Es. AB12CD34" autocomplete="off" @bind="code" @bind:event="oninput" />
+            </FieldBox>
+            @if (joinError is not null) { <p class="err">@joinError</p> }
+            <button class="bt bt-primary bt-block" type="submit" disabled="@(busy || string.IsNullOrWhiteSpace(code))">Entra nella banda</button>
+        </form>
+    }
+    else
+    {
+        <button type="button" class="lrow flat" @onclick="() => joinOpen = true">
+            <span class="sq"><Icon Name="key" /></span><span class="body"><span class="t">Entra con un codice</span><span class="s">quello ricevuto dalla banda</span></span>
+        </button>
+    }
+    <a class="lrow flat" href="bande/nuova">
+        <span class="sq"><Icon Name="plus" /></span><span class="body"><span class="t">Nuova banda</span><span class="s">ne diventi l'amministratore</span></span>
+    </a>
+</ActionSheet>
+
+@code {
+    /// <summary>Titolo della pagina (se manca, il nome della banda).</summary>
+    [Parameter] public string? Title { get; set; }
+    /// <summary>Pagina a cui torna la freccia; se manca, a sinistra c'è il logo della banda.</summary>
+    [Parameter] public string? Back { get; set; }
+    /// <summary>Mostra una X al posto della freccia.</summary>
+    [Parameter] public bool Close { get; set; }
+    [Parameter] public bool Detail { get; set; }
+    [Parameter] public RenderFragment? Chips { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public RenderFragment? Below { get; set; }
+
+    private bool bandsOpen, joinOpen, busy;
+    private string code = "";
+    private string? joinError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Ctx.Changed += OnChanged;
+        await Ctx.RefreshMeAsync();
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task Choose(MyBand b)
+    {
+        bandsOpen = false;
+        await Ctx.RememberAsync(b.Id);
+        Nav.NavigateTo($"bande/{b.Id}/home");
+    }
+
+    private async Task Join()
+    {
+        joinError = null;
+        busy = true;
+        try
+        {
+            var id = await Bands.JoinBandAsync(code.Trim());
+            code = "";
+            bandsOpen = joinOpen = false;
+            Nav.NavigateTo($"bande/{id}/benvenuto");
+        }
+        catch (Exception ex) { joinError = BandService.ErrorText(ex); }
+        finally { busy = false; }
+    }
+
+    public void Dispose() => Ctx.Changed -= OnChanged;
+}

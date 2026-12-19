@@ -1,0 +1,83 @@
+@* Messaggio della bacheca: autore, testo ed eventuale evento (con la risposta) o brano *@
+@inject BandContext Ctx
+
+<article class="panel post @(Post.Pinned ? "pinned" : "")" data-unread="@(Post.IsRead ? null : Post.Id.ToString())">
+    <div class="post-head">
+        @if (Auto) { <BandLogo Url="@Ctx.Current?.LogoUrl" Name="@(Ctx.Current?.Name ?? "BandApp")" Size="38" /> }
+        else { <Avatar Url="@Post.AuthorAvatar" Name="@Author" /> }
+        <div class="who"><b>@Author</b><span class="sub">@Source · @Dates.Ago(Post.CreatedAt)</span></div>
+        <span class="tag @Tag.Css">@Tag.Text</span>
+        @if (!Post.IsRead) { <span class="new-dot" title="Da leggere" aria-label="Da leggere"></span> }
+    </div>
+    @if (Post.Pinned) { <span class="pin"><Icon Name="pushpin" Size="14" /> in evidenza</span> }
+
+    @if (Post.Kind == PostKinds.Welcome)
+    {
+        <p class="txt"><b>@Post.Title</b> @Post.Body</p>
+    }
+    else if (!string.IsNullOrEmpty(Post.Body) && Post.Kind is not (PostKinds.EventNew or PostKinds.PartAdded))
+    {
+        <p class="txt">@Post.Body</p>
+    }
+
+    @if (Post.EventId is { } ev)
+    {
+        <a class="inner" href="bande/@Post.BandId/eventi/@ev">
+            @if (Post.EventStart is { } d) { <DateBadge Date="d" /> }
+            <span class="body">
+                <span class="t">@Post.EventTitle</span>
+                <span class="s">@(Post.EventStart?.ToString("HH:mm"))@(string.IsNullOrWhiteSpace(Post.EventLocation) ? "" : " · " + Post.EventLocation)</span>
+                @if (Post.Kind == PostKinds.EventNew && Post.Body.Contains("ripete")) { <span class="s">@Post.Body</span> }
+            </span>
+            <Icon Name="right" Size="18" />
+        </a>
+        @if (Post.MyResponse is not null && Post.EventStart > Now) { <Rsvp Response="@Post.MyResponse" OnSet="OnRespond" /> }
+    }
+    else if (Post.PieceId is { } pc)
+    {
+        <a class="inner" href="bande/@Post.BandId/repertorio/@pc">
+            <span class="red"><Icon Name="file" /></span>
+            <span class="body"><span class="t">@Post.PieceTitle</span><span class="s">@(Post.Kind == PostKinds.PartAdded ? $"La tua parte · {Post.InstrumentName}" : Post.InstrumentName)</span></span>
+            <span class="red"><Icon Name="download" /></span>
+        </a>
+    }
+
+    @if (Post.Recipients is { } total && !Full)
+    {
+        <a class="seen" href="bande/@Post.BandId/bacheca/@Post.Id"><Icon Name="eye" Size="15" /> visto da @Post.Readers su @total @AudienceText ›</a>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public BoardItem Post { get; set; } = default!;
+    [Parameter] public DateTime Now { get; set; }
+    /// <summary>Nella pagina dell'avviso le letture sono elencate a parte.</summary>
+    [Parameter] public bool Full { get; set; }
+    [Parameter] public EventCallback<string> OnRespond { get; set; }
+
+    private bool Auto => Post.Kind != PostKinds.Notice;
+    private string Author => Auto ? Ctx.Current?.Name ?? "BandApp" : string.IsNullOrWhiteSpace(Post.AuthorName) ? "Chi non è più nella banda" : Post.AuthorName!;
+
+    private string Source => Post.Kind switch
+    {
+        PostKinds.Notice => Post.AuthorRole is { } r ? Roles.Label(r) : "Avviso",
+        PostKinds.EventNew or PostKinds.EventUpdated => "Agenda",
+        PostKinds.PartAdded or PostKinds.PartRequestDone => "Repertorio",
+        _ => "Benvenuto"
+    };
+
+    private (string Text, string Css) Tag => Post.Kind switch
+    {
+        PostKinds.EventNew => ("Evento", ""),
+        PostKinds.EventUpdated => ("Cambiato", "red"),
+        PostKinds.PartAdded or PostKinds.PartRequestDone => ("Parte", "green"),
+        _ => (Auto ? "Benvenuto" : "Avviso", "gold")
+    };
+
+    private string AudienceText => Post.Audience switch
+    {
+        Audiences.Event => "convocati",
+        Audiences.Section => $"· {Post.AudienceSection}",
+        _ => ""
+    };
+}

@@ -4,86 +4,44 @@
 @inject IJSRuntime JS
 
 <PageTitle>Statistiche presenze - BandApp</PageTitle>
-
 <StatusMessages Error="@Error" Info="@Info" />
 
-@if (!Loaded)
+@if (!Loaded || Band is null || !CanRead(Features.Attendance) || !CanRead(Features.Members))
 {
-    <p class="text-muted">Caricamento...</p>
-}
-else if (Band is null)
-{
-    <p>Banda non trovata.</p>
-}
-else if (!CanRead(Features.Attendance) || !CanRead(Features.Members))
-{
-    <p>Non hai il permesso di vedere le presenze. <a href="bande/@BandId/agenda">Torna all'agenda</a>.</p>
+    <PageState Loaded="Loaded" Title="Statistiche presenze" Back="@($"bande/{BandId}/agenda")" Message="@(Band is null ? "Banda non trovata." : "Non hai il permesso di vedere le presenze.")" />
 }
 else
 {
-    <div style="max-width: 860px">
-        <a class="small" href="bande/@BandId/agenda">← Agenda di @Band.Name</a>
-        <h1 class="h3 mt-2">Statistiche presenze</h1>
-        <p class="text-muted small">Conta solo gli eventi già conclusi in cui l'appello è stato fatto. Chi non era segnato in un evento con appello conta come assente.</p>
-
-        <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
-            <select class="form-select form-select-sm w-auto" @bind="period" @bind:after="Recalc">
-                <option value="30">Ultimi 30 giorni</option>
-                <option value="90">Ultimi 3 mesi</option>
-                <option value="365">Ultimo anno</option>
-                <option value="0">Sempre</option>
-            </select>
-            <select class="form-select form-select-sm w-auto" @bind="kind" @bind:after="Recalc">
-                <option value="">Tutti gli eventi</option>
-                @foreach (var k in EventKinds.All) { <option value="@k.Key">@k.Label</option> }
-            </select>
-            <span class="text-muted small">@eventsCounted eventi con appello</span>
-            @if (CanManage(Features.Attendance))
-            {
-                <button class="btn btn-outline-success btn-sm ms-auto" disabled="@(people.Count == 0)" @onclick="Download">Scarica Excel</button>
-            }
-        </div>
+    <AppTopBar Title="Statistiche presenze" Back="@($"bande/{BandId}/agenda")" Detail="true">
+        <Chips><span class="chip">@eventsCounted @(eventsCounted == 1 ? "evento" : "eventi") con appello</span></Chips>
+        <Actions>@if (CanManage(Features.Attendance)) { <button type="button" class="tb-btn" disabled="@(people.Count == 0)" aria-label="Scarica Excel" title="Scarica Excel" @onclick="Download"><Icon Name="table" /></button> }</Actions>
+    </AppTopBar>
+    <div class="page">
+        <FilterChips Items="Periods" Value="@period" ValueChanged="v => { period = v; Recalc(); }" Label="Periodo" />
+        <FilterChips Items="Kinds" Value="@kind" ValueChanged="v => { kind = v; Recalc(); }" Label="Tipo di evento" />
 
         @if (eventsCounted == 0)
         {
-            <p class="text-muted">Nessun evento concluso con appello nel periodo scelto.</p>
+            <p class="empty">Nessun evento concluso con appello nel periodo scelto.</p>
         }
         else
         {
-            <h2 class="h5">Per sezione</h2>
-            <div class="table-responsive mb-4">
-                <table class="table table-sm align-middle">
-                    <thead><tr><th>Sezione</th><th class="text-end">Persone</th><th class="text-end">Presenze</th><th style="width:40%">Percentuale</th></tr></thead>
-                    <tbody>
-                        @foreach (var s in sections)
-                        {
-                            <tr>
-                                <td>@s.Name</td><td class="text-end">@s.People</td><td class="text-end">@s.Present / @s.Total</td>
-                                <td><div class="progress" style="height: 1.1rem"><div class="progress-bar" style="width: @s.Pct%">@s.Pct%</div></div></td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-
-            <h2 class="h5">Per persona</h2>
-            <div class="table-responsive">
-                <table class="table table-sm align-middle">
-                    <thead><tr><th>Persona</th><th>Sezione</th><th class="text-end">Presente</th><th class="text-end">Assente</th><th class="text-end">%</th></tr></thead>
-                    <tbody>
-                        @foreach (var p in people)
-                        {
-                            <tr>
-                                <td>@p.Name @if (p.Role == Roles.Reinforcement) { <span class="badge text-bg-warning">Rinforzo</span> }</td>
-                                <td class="text-muted">@p.Section</td>
-                                <td class="text-end">@p.Present</td><td class="text-end">@p.Absent</td>
-                                <td class="text-end">@(p.Total == 0 ? "–" : p.Pct + "%")</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
+            <span class="eyebrow">Per sezione</span>
+            <section class="panel">
+                @foreach (var s in sections)
+                {
+                    <div class="stat" title="@s.Present presenze su @s.Total"><span class="nm">@s.Name<span class="d-block sub fw-normal">@s.People @(s.People == 1 ? "persona" : "persone") · @s.Present/@s.Total</span></span><span class="bar"><i class="@(s.Pct < Low ? "low" : "")" style="width:@s.Pct%"></i></span><span class="pc">@s.Pct%</span></div>
+                }
+            </section>
+            <span class="eyebrow">Per persona</span>
+            <section class="panel">
+                @foreach (var p in people)
+                {
+                    <div class="stat"><span class="nm">@p.Name<span class="d-block sub fw-normal">@(p.Role == Roles.Reinforcement ? "rinforzo · " : "")@p.Present sì, @p.Absent no</span></span><span class="bar"><i class="@(p.Pct < Low ? "low" : "")" style="width:@p.Pct%"></i></span><span class="pc">@p.Pct%</span></div>
+                }
+            </section>
         }
+        <p class="note">Conta solo gli eventi già conclusi in cui l'appello è stato fatto. Chi non era segnato in un evento con appello conta come assente.</p>
     </div>
 }
 
@@ -94,6 +52,11 @@ else
         public int Pct => Total == 0 ? 0 : (int)Math.Round(100.0 * Present / Total);
     }
     private record Sect(string Name, int People, int Present, int Total) { public int Pct => Total == 0 ? 0 : (int)Math.Round(100.0 * Present / Total); }
+
+    /// <summary>Sotto questa percentuale la barra è rossa.</summary>
+    private const int Low = 60;
+    private static readonly (string, string)[] Periods = { ("30", "30 giorni"), ("90", "3 mesi"), ("365", "Anno"), ("0", "Sempre") };
+    private static readonly (string, string)[] Kinds = new[] { ("", "Tutti") }.Concat(EventKinds.All).ToArray();
 
     private List<BandEvent> events = new();
     private List<EventMember> allRows = new();

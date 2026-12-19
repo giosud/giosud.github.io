@@ -1,29 +1,36 @@
 @page "/"
 @attribute [Authorize]
 @inject BandService Bands
+@inject BandContext Ctx
 @inject NavigationManager Nav
 @inject PendingInvite Pending
 @inject PendingRecovery Recovery
 
 <PageTitle>BandApp</PageTitle>
-
 <StatusMessages Error="@error" />
 
-@if (bands is null)
+@if (empty)
 {
-    <p class="text-muted">Caricamento...</p>
-}
-else if (bands.Count == 0)
-{
-    <div style="max-width: 560px">
-        <h1 class="h3 mb-3">Benvenuto in BandApp</h1>
-        <p>Non fai ancora parte di nessuna banda. Nel menu a sinistra puoi <strong>creare una banda</strong> (ne diventerai l'amministratore) oppure <strong>entrare con il codice</strong> ricevuto dalla tua banda.</p>
-        <a class="btn btn-primary" href="bande/nuova">Crea una banda</a>
+    <AppTopBar Title="BandApp" />
+    <div class="center">
+        <img class="app-mark" src="icon-192.png" alt="" />
+        <h1>Benvenuto in BandApp</h1>
+        <p class="sub">Non fai ancora parte di nessuna banda. Creane una, oppure entra con il codice che ti ha dato la tua banda.</p>
+        <form @onsubmit="Join" @onsubmit:preventDefault="true">
+            <FieldBox Label="Codice ricevuto dalla banda"><input class="text-uppercase" maxlength="8" placeholder="Es. AB12CD34" autocomplete="off" @bind="code" @bind:event="oninput" /></FieldBox>
+            <button class="bt bt-primary bt-block" type="submit" disabled="@(busy || string.IsNullOrWhiteSpace(code))">Entra con il codice</button>
+        </form>
+        <a class="bt bt-outline bt-block" href="bande/nuova">Crea una banda</a>
     </div>
+}
+else
+{
+    <p class="loading"><span class="spin"></span></p>
 }
 
 @code {
-    private List<MyBand>? bands;
+    private bool empty, busy;
+    private string code = "";
     private string? error;
 
     protected override async Task OnInitializedAsync()
@@ -42,17 +49,20 @@ else if (bands.Count == 0)
         }
         try
         {
-            bands = BandService.SortForMenu(await Bands.GetMyBandsAsync());
-            // La banda selezionata di default è la prima dell'elenco: si apre la sua agenda
-            if (bands.Count > 0) Nav.NavigateTo($"bande/{bands[0].Id}/agenda", replace: true);
+            // si apre la Home dell'ultima banda usata su questo dispositivo (o della prima dell'elenco)
+            await Ctx.LoadAsync();
+            if (Ctx.Current is { } b) Nav.NavigateTo($"bande/{b.Id}/home", replace: true);
+            else empty = true;
         }
-        catch (Exception ex) { error = BandService.ErrorText(ex); bands = new(); }
+        catch (Exception ex) { error = BandService.ErrorText(ex); empty = true; }
     }
 
-    public static string RoleBadge(string role) => role switch
+    private async Task Join()
     {
-        Roles.Admin => "text-bg-primary",
-        Roles.Reinforcement => "text-bg-warning",
-        _ => "text-bg-secondary"
-    };
+        error = null;
+        busy = true;
+        try { Nav.NavigateTo($"bande/{await Bands.JoinBandAsync(code.Trim())}/benvenuto"); }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+        busy = false;
+    }
 }

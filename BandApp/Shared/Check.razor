@@ -1,0 +1,8 @@
+<button type="button" class="check" role="checkbox" aria-checked="@(Value ? "true" : "false")" aria-label="@Label" disabled="@Disabled" @onclick="() => ValueChanged.InvokeAsync(!Value)"><Icon Name="check" Size="17" /></button>
+
+@code {
+    [Parameter] public bool Value { get; set; }
+    [Parameter] public EventCallback<bool> ValueChanged { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+}

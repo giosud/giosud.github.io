@@ -1,0 +1,107 @@
+@page "/bande/{BandId:guid}/bacheca/nuovo"
+@page "/bande/{BandId:guid}/bacheca/{PostId:guid}/modifica"
+@attribute [Authorize]
+@inherits BandPageBase
+@inject BrowserTime Time
+
+<PageTitle>@Heading - BandApp</PageTitle>
+<StatusMessages Error="@Error" />
+
+@if (!Loaded || Band is null || !CanManage(Features.Board) || missing)
+{
+    <PageState Loaded="Loaded" Title="@Heading" Back="@BackUrl" Message="@(missing ? "Avviso non trovato." : "Non hai il permesso di scrivere in bacheca.")" />
+}
+else
+{
+    <AppTopBar Title="@Heading" Back="@BackUrl" Close="true" Detail="true" />
+    <div class="page">
+        <FieldBox Label="Messaggio" Required="true"><textarea rows="5" maxlength="4000" placeholder="Scrivi alla banda…" @bind="body" @bind:event="oninput"></textarea></FieldBox>
+
+        <span class="eyebrow">A chi</span>
+        <Segmented Items="Targets" @bind-Value="audience" />
+        @if (audience == Audiences.Section)
+        {
+            @if (sections.Count > 0) { <FilterChips Items="sections.Select(s => (s, s))" @bind-Value="section" Wrap="true" Label="Sezione" /> }
+            else { <FieldBox Label="Sezione"><input placeholder="Es. Ottoni" @bind="section" @bind:event="oninput" /></FieldBox> }
+        }
+
+        <FieldBox Label="@(audience == Audiences.Event ? "Evento" : "Evento collegato (facoltativo)")" Required="@(audience == Audiences.Event)">
+            <select @bind="eventId">
+                <option value="">Nessuno</option>
+                @foreach (var (e, start) in events) { <option value="@e.Id">@Dates.Short(start) · @e.Title</option> }
+            </select>
+        </FieldBox>
+        @if (audience == Audiences.All) { <p class="note">Lo vedono tutti i membri. I rinforzi solo se colleghi un evento a cui sono convocati.</p> }
+
+        <Toggle @bind-Value="pin" Title="In evidenza" Sub="@(Guid.TryParse(eventId, out _) ? "in cima alla bacheca fino alla fine dell'evento" : "in cima alla bacheca per 7 giorni")" />
+        @if (IsNew) { <Toggle @bind-Value="push" Title="Notifica sul telefono" Sub="arriva a tutti i destinatari, anche ad app chiusa" /> }
+        else { <p class="note">Le modifiche non mandano una nuova notifica: per avvisare di nuovo usa «Ricorda» nella pagina dell'avviso.</p> }
+    </div>
+    <ActionBar>
+        <a class="bt bt-outline" href="@BackUrl">Annulla</a>
+        <button type="button" class="bt bt-primary" disabled="@(saving || !Valid)" @onclick="Save"><Icon Name="send" Size="18" /> @(saving ? "Pubblico..." : IsNew ? "Pubblica" : "Salva")</button>
+    </ActionBar>
+}
+
+@code {
+    [Parameter] public Guid PostId { get; set; }
+
+    private static readonly (string, string)[] Targets = { (Audiences.All, "Tutti"), (Audiences.Event, "Convocati"), (Audiences.Section, "Sezione") };
+
+    private string body = "", audience = Audiences.All, section = "", eventId = "";
+    private bool pin, push = true, saving, missing;
+    private List<(BandEvent Event, DateTime Start)> events = new();
+    private List<string> sections = new();
+    private BoardPost? post;
+
+    private bool IsNew => PostId == Guid.Empty;
+    private string Heading => IsNew ? "Nuovo avviso" : "Modifica avviso";
+    private string BackUrl => IsNew ? $"bande/{BandId}/home" : $"bande/{BandId}/bacheca/{PostId}";
+    private bool Valid => !string.IsNullOrWhiteSpace(body) && audience switch
+    {
+        Audiences.Event => Guid.TryParse(eventId, out _),
+        Audiences.Section => !string.IsNullOrWhiteSpace(section),
+        _ => true
+    };
+
+    protected override async Task LoadAsync()
+    {
+        if (!CanManage(Features.Board)) return;
+        if (!IsNew)
+        {
+            post = await Bands.GetBoardPostAsync(PostId);
+            if (post is null || post.BandId != BandId || post.Kind != PostKinds.Notice) { missing = true; return; }
+            body = post.Body; audience = post.Audience; section = post.AudienceSection ?? ""; eventId = post.EventId?.ToString() ?? "";
+            pin = post.PinnedUntil > DateTimeOffset.UtcNow;
+        }
+        if (CanRead(Features.Events))
+        {
+            var list = (await Bands.GetEventsAsync(BandId)).Where(e => e.EndsAt > DateTimeOffset.UtcNow || e.Id.ToString() == eventId).Take(40).ToList();
+            events = list.Zip(await Time.ToLocalAsync(list.Select(e => e.StartsAt))).ToList();
+        }
+        if (CanRead(Features.Members))
+            sections = (await Bands.GetMembersAsync(BandId)).Select(m => m.Section?.Trim() ?? "").Where(s => s.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s, StringComparer.CurrentCultureIgnoreCase).ToList();
+        // un avviso indirizzato ai membri indicati (evento eliminato) torna modificabile scegliendo di nuovo a chi
+        if (audience is not (Audiences.All or Audiences.Event or Audiences.Section)) audience = Audiences.All;
+    }
+
+    private async Task Save()
+    {
+        saving = true;
+        await Run(async () =>
+        {
+            var ev = events.FirstOrDefault(e => e.Event.Id.ToString() == eventId).Event;
+            var p = new BoardPost
+            {
+                Id = PostId, BandId = BandId, Body = body.Trim(), Audience = audience,
+                AudienceSection = audience == Audiences.Section ? section.Trim() : null,
+                EventId = ev?.Id, Push = IsNew ? push : post!.Push,
+                PinnedUntil = !pin ? null : ev?.EndsAt ?? (post?.PinnedUntil > DateTimeOffset.UtcNow ? post.PinnedUntil : DateTimeOffset.UtcNow.AddDays(7))
+            };
+            if (IsNew) await Bands.AddBoardPostAsync(p); else await Bands.UpdateBoardPostAsync(p);
+        });
+        saving = false;
+        if (Error is null) Nav.NavigateTo(BackUrl, replace: true);
+    }
+}

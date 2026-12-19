@@ -1,44 +1,37 @@
 @* I miei strumenti in una banda: li vedo sempre, li modifico solo se la banda non riserva l'impostazione all'amministratore *@
 @inject BandService Bands
 
-<div class="card mb-3" style="max-width: 720px">
-    <div class="card-body">
-        <h3 class="h6 d-flex align-items-center gap-2 mb-2">
-            <BandLogo Url="@Band.LogoUrl" Name="@Band.Name" Size="28" />
-            <span class="flex-grow-1">@Band.Name</span>
-            <span class="badge @Pages.Home.RoleBadge(Band.Role)">@Roles.Label(Band.Role)</span>
-        </h3>
-
-        @if (error is not null) { <div class="alert alert-danger py-2 small">@error</div> }
-        @if (info is not null) { <div class="alert alert-success py-2 small">@info</div> }
-
-        @if (!loaded)
+<StatusMessages Error="@error" Info="@info" />
+<section class="panel stack">
+    <div class="d-flex align-items-center gap-2">
+        <BandLogo Url="@Band.LogoUrl" Name="@Band.Name" Size="32" />
+        <span class="serif flex-grow-1">@Band.Name</span>
+        <RoleTag Role="@Band.Role" />
+        @if (loaded && Editable)
         {
-            <p class="text-muted small mb-0">Caricamento...</p>
-        }
-        else if (Editable)
-        {
-            <p class="small text-muted">Spunta gli strumenti che suoni e scegli quello principale.</p>
-            <InstrumentPicker Instruments="instruments" Selected="selected" @bind-Primary="primary" GroupName="@("primary-" + Band.Id)" />
-            <button class="btn btn-primary btn-sm" disabled="@saving" @onclick="Save">@(saving ? "Salvataggio..." : "Salva gli strumenti")</button>
-        }
-        else
-        {
-            @if (list.Count == 0) { <p class="mb-2 text-muted">Non hai ancora nessuno strumento.</p> }
-            <ul class="list-unstyled mb-2">
-                @foreach (var (ins, part, isPrimary) in list)
-                {
-                    <li class="d-flex align-items-center gap-2 py-1">
-                        <InstrumentIcon Icon="@ins.Icon" Size="28" />
-                        <span>@ins.Name@(part is { } n ? " " + n : "")</span>
-                        @if (isPrimary) { <span class="badge text-bg-primary">Principale</span> }
-                    </li>
-                }
-            </ul>
-            <p class="small text-muted mb-0">In questa banda gli strumenti li imposta l'amministratore.</p>
+            <button type="button" class="ibtn box2" aria-label="Modifica gli strumenti" title="Modifica gli strumenti" @onclick="() => editing = true"><Icon Name="edit" Size="17" /></button>
         }
     </div>
-</div>
+    @if (!loaded) { <p class="sub">Caricamento...</p> }
+    else if (list.Count == 0) { <p class="sub">Non hai ancora nessuno strumento.</p> }
+    else
+    {
+        <div class="fchips wrap">
+            @foreach (var (ins, part, isPrimary) in list)
+            {
+                <span class="chip"><InstrumentIcon Icon="@ins.Icon" Size="24" /> @ins.Name@(part is { } n ? " " + n : "") @if (isPrimary) { <Icon Name="star" Size="13" /> }</span>
+            }
+        </div>
+    }
+    @if (loaded && !Editable) { <p class="note">In questa banda gli strumenti li imposta l'amministratore.</p> }
+</section>
+
+<ActionSheet @bind-Open="editing" Title="I miei strumenti">
+    <div class="stack">
+        <InstrumentPicker Instruments="instruments" Selected="selected" @bind-Primary="primary" />
+        <button type="button" class="bt bt-primary bt-block" disabled="@saving" @onclick="Save">@(saving ? "Salvataggio..." : "Salva gli strumenti")</button>
+    </div>
+</ActionSheet>
 
 @code {
     [Parameter, EditorRequired] public MyBand Band { get; set; } = default!;
@@ -47,7 +40,7 @@
     private List<(Instrument Instrument, int? Part, bool IsPrimary)> list = new();
     private Dictionary<Guid, int?> selected = new();
     private Guid? primary;
-    private bool loaded, saving, locked;
+    private bool loaded, saving, locked, editing;
     private string? error, info;
 
     private bool Editable => Band.Role == Roles.Admin || !locked;
@@ -84,6 +77,7 @@
             await Bands.SetMemberInstrumentsAsync(Band.MemberId, InstrumentPicker.ToChoices(selected), primary);
             await LoadMine();
             info = "Strumenti salvati.";
+            editing = false;
         }
         catch (Exception ex) { error = BandService.ErrorText(ex); }
         saving = false;

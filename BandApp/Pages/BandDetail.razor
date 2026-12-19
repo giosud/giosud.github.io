@@ -4,147 +4,95 @@
 @inject IJSRuntime JS
 
 <PageTitle>@(Band?.Name ?? "Banda") - BandApp</PageTitle>
-
 <StatusMessages Error="@Error" Info="@Info" />
 
-@if (!Loaded)
+@if (!Loaded || Band is null)
 {
-    <p class="text-muted">Caricamento...</p>
-}
-else if (Band is null)
-{
-    <p>Banda non trovata o non ne fai parte. <a href="">Torna alle tue bande</a>.</p>
+    <PageState Loaded="Loaded" Title="Banda" Message="Banda non trovata o non ne fai parte." />
 }
 else
 {
-    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="@CanRead(Features.Repertoire)" CanReadInstruments="@CanRead(Features.Instruments)" />
+    <AppTopBar Title="Banda" />
+    <div class="page">
+        <BandNav Active="info" />
 
-    <div class="row g-3">
-        <div class="col-lg-7">
-            <div class="card">
-                <div class="card-body">
-                    <h2 class="h5">Informazioni di base</h2>
-                    <p class="text-muted small">@(canEdit ? "Configura le informazioni della banda." : "Informazioni della banda.")</p>
-
-                    <div class="d-flex align-items-center gap-3 mb-3">
-                        <BandLogo Url="@Band.LogoUrl" Name="@Band.Name" Size="96" />
-                        @if (canEdit)
-                        {
-                            <div>
-                                <label class="btn btn-outline-primary btn-sm mb-1" for="logo">
-                                    @(uploading ? "Caricamento..." : string.IsNullOrEmpty(Band.LogoUrl) ? "Carica il logo" : "Cambia logo")
-                                </label>
-                                <InputFile id="logo" class="d-none" accept="image/png,image/jpeg,image/webp" OnChange="UploadLogo" disabled="@uploading" />
-                                @if (!string.IsNullOrEmpty(Band.LogoUrl))
-                                {
-                                    <button class="btn btn-link btn-sm text-danger mb-1" type="button" @onclick="RemoveLogo">Rimuovi</button>
-                                }
-                                <div class="form-text">PNG, JPG o WebP, ridotto in automatico a 512×512 pixel. Il logo si salva subito.</div>
-                            </div>
-                        }
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label text-uppercase small fw-semibold" for="bname"><span class="text-danger">*</span> Nome</label>
-                        <input id="bname" class="form-control" @bind="f.Name" @bind:event="oninput" disabled="@(!canEdit)" />
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label text-uppercase small fw-semibold">Località</label>
-                        <div class="input-group">
-                            <input class="form-control" placeholder="Via, numero, città" @bind="f.Address" @bind:event="oninput" disabled="@(!canEdit)" aria-label="Località" />
-                            @if (!string.IsNullOrWhiteSpace(f.Address))
-                            {
-                                <a class="btn btn-outline-secondary" target="_blank" rel="noopener" title="Apri la mappa con questo indirizzo"
-                                   href="https://www.google.com/maps/search/?api=1&query=@Uri.EscapeDataString(f.Address.Trim())">Mappa ↗</a>
-                            }
-                            else
-                            {
-                                <button class="btn btn-outline-secondary" type="button" disabled title="Scrivi un indirizzo per aprire la mappa">Mappa ↗</button>
-                            }
-                        </div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label text-uppercase small fw-semibold" for="desc">Descrizione</label>
-                        <textarea id="desc" class="form-control" rows="3" placeholder="Scrivi qui (opzionale)" @bind="f.Description" @bind:event="oninput" disabled="@(!canEdit)"></textarea>
-                    </div>
-
-                    <div class="row g-3 mb-3">
-                        <div class="col-sm-6">
-                            <label class="form-label text-uppercase small fw-semibold" for="bmail">Email</label>
-                            <div class="input-group">
-                                <input id="bmail" type="email" class="form-control" @bind="f.Email" @bind:event="oninput" disabled="@(!canEdit)" />
-                                @if (!string.IsNullOrWhiteSpace(f.Email)) { <a class="btn btn-outline-secondary" href="mailto:@f.Email.Trim()" title="Scrivi">Scrivi ↗</a> }
-                            </div>
-                        </div>
-                        <div class="col-sm-6">
-                            <label class="form-label text-uppercase small fw-semibold" for="bphone">Telefono</label>
-                            <div class="input-group">
-                                <input id="bphone" type="tel" class="form-control" @bind="f.Phone" @bind:event="oninput" disabled="@(!canEdit)" />
-                                @if (!string.IsNullOrWhiteSpace(f.Phone)) { <a class="btn btn-outline-secondary" href="tel:@f.Phone.Trim()" title="Chiama">Chiama ↗</a> }
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="row g-3 mb-3">
-                        <div class="col-sm-6"><LinkField Id="web" Label="Web" Placeholder="https://www.web.com/esempio" @bind-Value="f.Web" Disabled="@(!canEdit)" /></div>
-                        <div class="col-sm-6"><LinkField Id="fb" Label="Facebook" Placeholder="https://www.facebook.com/esempio" @bind-Value="f.Facebook" Disabled="@(!canEdit)" /></div>
-                        <div class="col-sm-6"><LinkField Id="ig" Label="Instagram" Placeholder="https://www.instagram.com/esempio" @bind-Value="f.Instagram" Disabled="@(!canEdit)" /></div>
-                        <div class="col-sm-6"><LinkField Id="tw" Label="Twitter / X" Placeholder="https://www.twitter.com/esempio" @bind-Value="f.Twitter" Disabled="@(!canEdit)" /></div>
-                        <div class="col-sm-6"><LinkField Id="yt" Label="YouTube" Placeholder="https://www.youtube.com/@@esempio" @bind-Value="f.Youtube" Disabled="@(!canEdit)" /></div>
-                    </div>
-
-                    @if (canEdit)
-                    {
-                        <div class="text-end">
-                            <button class="btn btn-primary" type="button" disabled="@(!CanSave)" @onclick="Save">@(saving ? "Salvataggio..." : "Salva")</button>
-                        </div>
-                    }
-                </div>
-            </div>
-        </div>
-
-        <div class="col-lg-5">
-            @if (codes is not null)
+        <div class="lrow">
+            <BandLogo Url="@Band.LogoUrl" Name="@Band.Name" Size="64" />
+            <span class="body">
+                @if (canEdit) { <span class="t">Logo</span><span class="s wrap">PNG, JPG o WebP, ridotto in automatico; si salva subito</span> }
+                else { <span class="serif fs-5">@Band.Name</span><span class="s">@Roles.Label(MyRole ?? "")</span> }
+            </span>
+            @if (canEdit)
             {
-                <div class="card mb-3">
-                    <div class="card-body">
-                        <h2 class="h5">Codici invito</h2>
-                        <p class="small text-muted">Chi si registra all'app entra nella banda con uno di questi codici.</p>
-                        <dl class="row mb-2">
-                            <dt class="col-6">Membri</dt>
-                            <dd class="col-6"><code class="fs-5">@codes.MemberCode</code></dd>
-                            <dt class="col-6">Rinforzi</dt>
-                            <dd class="col-6"><code class="fs-5">@codes.ReinforcementCode</code></dd>
-                        </dl>
-                        <button class="btn btn-sm btn-outline-secondary" @onclick="Regenerate">Genera nuovi codici</button>
-                    </div>
-                </div>
+                <label class="ibtn box2" title="@(string.IsNullOrEmpty(Band.LogoUrl) ? "Carica il logo" : "Cambia logo")" aria-label="Cambia logo">@if (uploading) { <span class="spin"></span> } else { <Icon Name="camera" Size="18" /> }<InputFile id="logo" class="d-none" accept="image/png,image/jpeg,image/webp" OnChange="UploadLogo" disabled="@uploading" /></label>
+                @if (!string.IsNullOrEmpty(Band.LogoUrl)) { <button type="button" class="ibtn red" aria-label="Rimuovi il logo" title="Rimuovi il logo" @onclick="RemoveLogo"><Icon Name="trash" Size="18" /></button> }
             }
-
-            <div class="card">
-                <div class="card-body">
-                    @if (IsAdmin)
-                    {
-                        <h2 class="h6">Elimina banda</h2>
-                        <p class="small text-muted">Cancella la banda con tutti i membri e i dati. Non si può annullare.</p>
-                        <button class="btn btn-sm btn-outline-danger" @onclick="DeleteBand">Elimina banda</button>
-                    }
-                    else
-                    {
-                        <h2 class="h6">Esci dalla banda</h2>
-                        <button class="btn btn-sm btn-outline-danger" @onclick="Leave">Esci dalla banda</button>
-                    }
-                </div>
-            </div>
         </div>
+
+        @if (canEdit) { <FieldBox Label="Nome della banda" Required="true"><input @bind="f.Name" @bind:event="oninput" /></FieldBox> }
+        @if (canEdit || !string.IsNullOrWhiteSpace(f.Address))
+        {
+            <FieldBox Label="Sala prove / località">
+                <input placeholder="Via, numero, città" @bind="f.Address" @bind:event="oninput" disabled="@(!canEdit)" />
+                @if (!string.IsNullOrWhiteSpace(f.Address)) { <a class="fb-link" target="_blank" rel="noopener" title="Apri la mappa con questo indirizzo" href="https://www.google.com/maps/search/?api=1&query=@Uri.EscapeDataString(f.Address.Trim())">Mappa <Icon Name="external" Size="13" /></a> }
+            </FieldBox>
+        }
+        @if (canEdit || !string.IsNullOrWhiteSpace(f.Email))
+        {
+            <FieldBox Label="Email"><input type="email" @bind="f.Email" @bind:event="oninput" disabled="@(!canEdit)" />@if (!string.IsNullOrWhiteSpace(f.Email)) { <a class="fb-link" href="mailto:@f.Email.Trim()" aria-label="Scrivi" title="Scrivi"><Icon Name="mail" Size="17" /></a> }</FieldBox>
+        }
+        @if (canEdit || !string.IsNullOrWhiteSpace(f.Phone))
+        {
+            <FieldBox Label="Telefono"><input type="tel" @bind="f.Phone" @bind:event="oninput" disabled="@(!canEdit)" />@if (!string.IsNullOrWhiteSpace(f.Phone)) { <a class="fb-link" href="tel:@f.Phone.Trim()" aria-label="Chiama" title="Chiama"><Icon Name="phone" Size="17" /></a> }</FieldBox>
+        }
+        @if (canEdit) { <FieldBox Label="Descrizione"><textarea rows="3" placeholder="Facoltativa" @bind="f.Description" @bind:event="oninput"></textarea></FieldBox> }
+        else if (!string.IsNullOrWhiteSpace(f.Description)) { <FieldBox Label="Descrizione" Static="true"><span style="white-space: pre-line">@f.Description</span></FieldBox> }
+
+        @if (canEdit)
+        {
+            <span class="eyebrow">Web e social</span>
+            <LinkField Id="web" Label="Sito web" Placeholder="https://www.web.com/esempio" @bind-Value="f.Web" />
+            <LinkField Id="yt" Label="YouTube" Placeholder="https://www.youtube.com/@@esempio" @bind-Value="f.Youtube" />
+            <LinkField Id="ig" Label="Instagram" Placeholder="https://www.instagram.com/esempio" @bind-Value="f.Instagram" />
+            <LinkField Id="fb" Label="Facebook" Placeholder="https://www.facebook.com/esempio" @bind-Value="f.Facebook" />
+            <LinkField Id="tw" Label="Twitter / X" Placeholder="https://www.twitter.com/esempio" @bind-Value="f.Twitter" />
+        }
+        else if (Links.Any())
+        {
+            <span class="eyebrow">Web e social</span>
+            <div class="fchips wrap">@foreach (var (label, url) in Links) { <a class="fchip" href="@LinkField.Normalize(url)" target="_blank" rel="noopener">@label <Icon Name="external" Size="13" /></a> }</div>
+        }
+
+        @if (CanManage(Features.Members))
+        {
+            <ListRow Href="@($"bande/{BandId}/membri/invita")" Title="Inviti e codici" Sub="link, email, WhatsApp, codici per membri e rinforzi"><Left><span class="sq"><Icon Name="user-plus" /></span></Left></ListRow>
+        }
+
+        @if (IsAdmin)
+        {
+            <button type="button" class="bt bt-danger bt-sm align-self-start mt-3" @onclick="DeleteBand"><Icon Name="trash" Size="16" /> Elimina banda</button>
+            <p class="note">Cancella la banda con tutti i membri e i dati. Non si può annullare.</p>
+        }
+        else
+        {
+            <button type="button" class="bt bt-danger bt-sm align-self-start mt-3" @onclick="Leave"><Icon Name="logout" Size="16" /> Esci dalla banda</button>
+        }
     </div>
+    @if (canEdit && Dirty)
+    {
+        <ActionBar>
+            <button type="button" class="bt bt-outline" disabled="@saving" @onclick="FillForm">Annulla</button>
+            <button type="button" class="bt bt-primary" disabled="@(!CanSave)" @onclick="Save">@(saving ? "Salvataggio..." : "Salva")</button>
+        </ActionBar>
+    }
 }
+@if (!(canEdit && Dirty)) { <BottomTabBar Active="banda" /> }
 
 @code {
-    private BandCodes? codes;
     private bool canEdit, uploading, saving;
+
+    private IEnumerable<(string Label, string? Url)> Links =>
+        new[] { ("Sito", f.Web), ("YouTube", f.Youtube), ("Instagram", f.Instagram), ("Facebook", f.Facebook), ("X", f.Twitter) }.Where(l => LinkField.IsValid(l.Item2));
     private Form f = new();
     private Form orig = new();
 
@@ -223,26 +171,16 @@ else
 
     private Task RemoveLogo() => Run(() => Bands.RemoveLogoAsync(Band!), "Logo rimosso.");
 
-    protected override async Task LoadAsync()
+    protected override Task LoadAsync()
     {
         canEdit = CanManage(Features.Band);
         FillForm();
-        codes = CanManage(Features.Members) ? await Bands.GetBandCodesAsync(BandId) : null;
-    }
-
-    private async Task Regenerate()
-    {
-        if (!await JS.InvokeAsync<bool>("confirm", "I codici attuali smetteranno di funzionare. Continuare?")) return;
-        await Run(async () =>
-        {
-            await Bands.RegenerateCodesAsync(BandId);
-            codes = await Bands.GetBandCodesAsync(BandId);
-        }, "Nuovi codici generati.");
+        return Task.CompletedTask;
     }
 
     private async Task Leave()
     {
-        if (!await JS.InvokeAsync<bool>("confirm", $"Vuoi davvero uscire da {Band!.Name}?")) return;
+        if (!await JS.InvokeAsync<bool>("confirm", $"Vuoi davvero uscire da {Band!.Name}? Per rientrare servirà un nuovo invito.")) return;
         var me = (await Bands.GetMyBandsAsync()).First(b => b.Id == BandId).MemberId;
         await Run(() => Bands.RemoveMemberAsync(me));
         if (Error is null) Nav.NavigateTo("");

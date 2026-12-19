@@ -1,36 +1,35 @@
-@* Intestazione e schede di navigazione di una banda *@
-<div class="d-flex align-items-center gap-2 mb-2">
-    <BandLogo Url="@Band.LogoUrl" Name="@Band.Name" Size="44" />
-    <h1 class="h3 mb-0">@Band.Name</h1>
-    @if (Role is not null)
-    {
-        <span class="badge @Pages.Home.RoleBadge(Role)">@Roles.Label(Role)</span>
-    }
-</div>
-<ul class="nav nav-tabs mb-3 flex-nowrap" style="overflow-x: auto; overflow-y: hidden">
-    <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}")" Match="NavLinkMatch.All">Informazioni</NavLink></li>
-    @if (CanReadMembers)
-    {
-        <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}/membri")">Membri</NavLink></li>
-    }
-    @if (CanReadInstruments)
-    {
-        <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}/strumenti")">Strumenti</NavLink></li>
-    }
-    @if (CanReadRepertoire)
-    {
-        <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}/repertorio")">Repertorio</NavLink></li>
-    }
-    @if (Role == Roles.Admin)
-    {
-        <li class="nav-item"><NavLink class="nav-link" href="@($"bande/{Band.Id}/permessi")">Permessi</NavLink></li>
-    }
-</ul>
+@* Sottosezioni della banda: chip orizzontali nella scheda Banda *@
+@inject BandContext Ctx
+@inject IJSRuntime JS
+
+@if (Ctx.Current is { } b)
+{
+    <nav class="fchips navchips" aria-label="Sezioni della banda" @ref="nav">
+        @if (Ctx.CanRead(Features.Members)) { @Link("membri", "Membri", $"bande/{b.Id}/membri") }
+        @Link("info", "Info", $"bande/{b.Id}")
+        @if (Ctx.CanRead(Features.Instruments)) { @Link("strumenti", "Strumenti", $"bande/{b.Id}/strumenti") }
+        @if (Ctx.CanRead(Features.Repertoire)) { @Link("repertorio", "Repertorio", $"bande/{b.Id}/repertorio") }
+        @if (b.Role == Roles.Admin) { @Link("permessi", "Permessi", $"bande/{b.Id}/permessi") }
+    </nav>
+}
 
 @code {
-    [Parameter, EditorRequired] public Band Band { get; set; } = default!;
-    [Parameter] public string? Role { get; set; }
-    [Parameter] public bool CanReadMembers { get; set; }
-    [Parameter] public bool CanReadRepertoire { get; set; }
-    [Parameter] public bool CanReadInstruments { get; set; } = true;
+    [Parameter] public string Active { get; set; } = "";
+
+    private ElementReference nav;
+
+    private RenderFragment Link(string key, string label, string href) =>
+        @<a class="fchip @(Active == key ? "on" : "")" href="@href" aria-current="@(Active == key ? "page" : null)">@label</a>;
+
+    /// <summary>Se la sezione aperta è fuori vista, fa scorrere i chip fino a mostrarla.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || Ctx.Current is null) return;
+        try
+        {
+            await using var m = await JS.InvokeAsync<IJSObjectReference>("import", "./js/scorri.js");
+            await m.InvokeVoidAsync("showActive", nav);
+        }
+        catch { /* resta lo scorrimento a mano */ }
+    }
 }

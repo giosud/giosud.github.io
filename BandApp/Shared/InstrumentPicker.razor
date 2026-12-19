@@ -1,35 +1,34 @@
-@* Scelta degli strumenti di un membro: quali suona e qual è il principale (per famiglia, in ordine alfabetico) *@
-@if (Instruments.Count > 12)
+@* Scelta degli strumenti di un membro: quali suona e qual è il principale (stella), per famiglia, in ordine alfabetico *@
+@if (selectedItems.Count > 0)
 {
-    <input class="form-control form-control-sm mb-2" placeholder="Cerca strumento..." @bind="filter" @bind:event="oninput" aria-label="Cerca strumento" />
-}
-<div style="max-height: 460px; overflow-y: auto" class="mb-2">
-@foreach (var (family, items) in InstrumentSort.ByFamily(Instruments.Where(x => Selected.ContainsKey(x.Id) || string.IsNullOrWhiteSpace(filter) || x.Name.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase)), x => x.Family, x => x.Name))
-{
-    <h3 class="h6 text-uppercase text-muted small mt-2 mb-1">@Families.Label(family)</h3>
-    <div class="list-group mb-2">
-        @foreach (var i in items)
+    <div class="fchips wrap">
+        @foreach (var i in selectedItems)
         {
-            var on = Selected.ContainsKey(i.Id);
-            <div class="list-group-item d-flex align-items-center gap-2 @(on ? "list-group-item-primary" : "")">
-                <input class="form-check-input mt-0" type="checkbox" id="ins-@i.Id" checked="@on"
-                       @onchange="e => Toggle(i.Id, (bool)e.Value!)" />
-                <label class="d-flex align-items-center gap-2 flex-grow-1 mb-0" for="ins-@i.Id">
-                    <InstrumentIcon Icon="@i.Icon" Size="32" />
-                    <span>@i.Name</span>
-                </label>
-                @if (on)
-                {
-                    <div class="form-check mb-0 ms-1" title="Strumento principale">
-                        <input class="form-check-input" type="radio" name="@GroupName" id="pri-@i.Id" checked="@(Primary == i.Id)"
-                               @onchange="() => SetPrimary(i.Id)" />
-                        <label class="form-check-label small" for="pri-@i.Id">Principale</label>
-                    </div>
-                }
-            </div>
+            var isPrimary = Primary == i.Id;
+            <button type="button" class="fchip @(isPrimary ? "on" : "")" title="@(isPrimary ? "Strumento principale" : "Tocca per farne il principale")" aria-pressed="@(isPrimary ? "true" : "false")" @onclick="() => SetPrimary(i.Id)">
+                <InstrumentIcon Icon="@i.Icon" Size="22" /> @i.Name @if (isPrimary) { <Icon Name="star" Size="14" /> }
+            </button>
         }
     </div>
+    <p class="note">La stella indica lo strumento principale: tocca un altro strumento per cambiarlo.</p>
 }
+@if (Instruments.Count > 12)
+{
+    <div class="search"><Icon Name="search" Size="18" /><input placeholder="Cerca strumento" @bind="filter" @bind:event="oninput" aria-label="Cerca strumento" /></div>
+}
+<div style="max-height: 26rem; overflow-y: auto">
+    @foreach (var (family, items) in InstrumentSort.ByFamily(Instruments.Where(x => string.IsNullOrWhiteSpace(filter) || x.Name.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase)), x => x.Family, x => x.Name))
+    {
+        <span class="eyebrow d-block mt-2">@Families.Label(family)</span>
+        @foreach (var i in items)
+        {
+            <div class="lrow flat" style="padding: .4rem .1rem; min-height: 0">
+                <InstrumentIcon Icon="@i.Icon" Size="32" />
+                <span class="body"><span class="t">@i.Name</span></span>
+                <Check Value="@Selected.ContainsKey(i.Id)" ValueChanged="on => Toggle(i.Id, on)" Label="@i.Name" />
+            </div>
+        }
+    }
 </div>
 
 @code {
@@ -37,9 +36,12 @@
     /// <summary>Strumento scelto → parte (null = non indicata).</summary>
     [Parameter, EditorRequired] public Dictionary<Guid, int?> Selected { get; set; } = new();
     [Parameter] public Guid? Primary { get; set; }
-    /// <summary>Nome del gruppo di scelta dello strumento principale: serve diverso se nella pagina ci sono più elenchi.</summary>
-    [Parameter] public string GroupName { get; set; } = "primary";
     [Parameter] public EventCallback<Guid?> PrimaryChanged { get; set; }
+
+    private string filter = "";
+
+    private List<Instrument> selectedItems => Instruments.Where(i => Selected.ContainsKey(i.Id))
+        .OrderByDescending(i => i.Id == Primary).ThenBy(i => i.Name, Comparer<string>.Create(InstrumentSort.Compare)).ToList();
 
     private async Task Toggle(Guid id, bool on)
     {
@@ -54,8 +56,6 @@
             if (Primary == id) await SetPrimary(Selected.Count > 0 ? Selected.Keys.First() : null);
         }
     }
-
-    private string filter = "";
 
     private async Task SetPrimary(Guid? id)
     {

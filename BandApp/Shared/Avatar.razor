@@ -1,0 +1,22 @@
+@* Foto della persona oppure le sue iniziali *@
+@if (!string.IsNullOrEmpty(Url))
+{
+    <img class="avatar" src="@Url" alt="" width="@Size" height="@Size" />
+}
+else
+{
+    <span class="avatar @(Me ? "me" : "")" style="width:@(Size)px;height:@(Size)px;font-size:@((int)(Size * 0.38))px" aria-hidden="true">@Initials(Name)</span>
+}
+
+@code {
+    [Parameter] public string? Url { get; set; }
+    [Parameter] public string? Name { get; set; }
+    [Parameter] public int Size { get; set; } = 38;
+    [Parameter] public bool Me { get; set; }
+
+    public static string Initials(string? name)
+    {
+        var w = (name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return w.Length == 0 ? "?" : w.Length == 1 ? w[0][..1].ToUpper() : (w[0][..1] + w[^1][..1]).ToUpper();
+    }
+}

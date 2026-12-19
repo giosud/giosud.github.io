@@ -1,69 +1,56 @@
 @page "/notifiche"
 @attribute [Authorize]
 @inject BandService Bands
+@inject BandContext Ctx
 @inject BrowserTime Time
-@inject NavigationManager Nav
 @inject PushService Push
 
 <PageTitle>Notifiche - BandApp</PageTitle>
-
 <StatusMessages Error="@error" />
 
-<div style="max-width: 640px">
-    <h1 class="h3 mb-3">Notifiche</h1>
-
+<AppTopBar Title="Notifiche" Back="@(Ctx.Current is { } b ? $"bande/{b.Id}/home" : "")" Detail="true" />
+<div class="page">
     @if (pushReady)
     {
-        <div class="card mb-3">
-            <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
-                <span class="flex-grow-1 small">
-                    @if (pushOn) { <span>🔔 Le notifiche arrivano su questo dispositivo anche ad app chiusa.</span> }
-                    else if (pushDenied) { <span>Le notifiche sono bloccate nelle impostazioni del browser per questo sito.</span> }
-                    else { <span>Ricevi le notifiche anche ad app chiusa, su questo dispositivo.</span> }
-                </span>
-                @if (pushOn)
-                {
-                    <button class="btn btn-outline-secondary btn-sm" disabled="@pushBusy" @onclick="DisablePush">Disattiva</button>
-                }
-                else if (!pushDenied)
-                {
-                    <button class="btn btn-primary btn-sm" disabled="@pushBusy" @onclick="EnablePush">Attiva notifiche sul telefono</button>
-                }
-            </div>
-        </div>
+        <section class="panel @(pushOn ? "tint-green" : pushDenied ? "tint-gold" : "") d-flex align-items-center gap-3">
+            <Icon Name="bell" />
+            <span class="flex-grow-1">@(pushOn ? "Notifiche attive su questo dispositivo, anche ad app chiusa." : pushDenied ? "Le notifiche sono bloccate nelle impostazioni del browser per questo sito." : "Ricevi le notifiche anche ad app chiusa, su questo dispositivo.")</span>
+            @if (pushOn) { <button type="button" class="bt bt-outline bt-sm" disabled="@pushBusy" @onclick="DisablePush">Disattiva</button> }
+            else if (!pushDenied) { <button type="button" class="bt bt-primary bt-sm" disabled="@pushBusy" @onclick="EnablePush">Attiva</button> }
+        </section>
     }
     else if (pushNeedsInstall)
     {
-        <p class="small text-muted">Per ricevere le notifiche ad app chiusa su iPhone, aggiungi prima l'app alla schermata Home (Condividi → Aggiungi alla schermata Home).</p>
+        <p class="note">Per ricevere le notifiche ad app chiusa su iPhone, aggiungi prima l'app alla schermata Home (Condividi → Aggiungi alla schermata Home).</p>
     }
-    @if (items is null)
-    {
-        <p class="text-muted">Caricamento...</p>
-    }
-    else if (items.Count == 0)
-    {
-        <p class="text-muted">Nessuna notifica.</p>
-    }
+
+    @if (items is null) { <p class="loading"><span class="spin"></span></p> }
+    else if (items.Count == 0) { <p class="empty">Nessuna notifica.</p> }
     else
     {
-        <div class="list-group">
-            @foreach (var n in items)
-            {
-                var wasUnread = unreadIds.Contains(n.Id);
-                <div class="list-group-item d-flex align-items-start gap-2 @(wasUnread ? "border-start border-primary border-3" : "")">
-                    <a class="flex-grow-1 text-decoration-none text-reset" href="@(n.EventId is { } e ? $"bande/{n.BandId}/eventi/{e}" : n.PieceId is { } pc ? $"bande/{n.BandId}/repertorio/{pc}" : $"bande/{n.BandId}/agenda")">
-                        <div class="@(wasUnread ? "fw-semibold" : "")">@n.Title</div>
-                        <div class="small text-muted">@n.Body</div>
-                        <div class="small text-muted">@when[n.Id]</div>
-                    </a>
-                    <button class="btn btn-sm btn-outline-secondary" aria-label="Elimina notifica" @onclick="() => Remove(n)">✕</button>
-                </div>
-            }
-        </div>
+        @foreach (var n in items)
+        {
+            <ListRow @key="n.Id" Title="@n.Title" Sub="@n.Body" Href="@Link(n)" Unread="@unreadIds.Contains(n.Id)" Wrap="true">
+                <Left><span class="sq"><Icon Name="@IconOf(n)" /></span></Left>
+                <Actions>
+                    <span class="sub text-nowrap" title="@when.GetValueOrDefault(n.Id)">@Dates.Ago(n.CreatedAt)</span>
+                    <button type="button" class="ibtn" style="width: 1.8rem" aria-label="Elimina notifica" title="Elimina" @onclick="() => Remove(n)"><Icon Name="x" Size="16" /></button>
+                </Actions>
+            </ListRow>
+        }
     }
 </div>
+<BottomTabBar />
 
 @code {
+    private static string Link(AppNotification n) =>
+        n.PostId is { } post ? $"bande/{n.BandId}/bacheca/{post}"
+        : n.EventId is { } e ? $"bande/{n.BandId}/eventi/{e}"
+        : n.PieceId is { } p ? $"bande/{n.BandId}/repertorio/{p}" : $"bande/{n.BandId}/agenda";
+
+    private static string IconOf(AppNotification n) =>
+        n.PostId is not null ? "megaphone" : n.PieceId is not null ? "music" : n.Title.StartsWith("Promemoria") ? "clock" : "calendar";
+
     private List<AppNotification>? items;
     private HashSet<Guid> unreadIds = new();
     private Dictionary<Guid, string> when = new();
@@ -72,16 +59,23 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await InitPush();
+        var push = InitPush();   // l'elenco non aspetta il service worker
         try
         {
             items = await Bands.GetNotificationsAsync();
             unreadIds = items.Where(n => n.ReadAt is null).Select(n => n.Id).ToHashSet();
             var it = new System.Globalization.CultureInfo("it-IT");
             foreach (var n in items) when[n.Id] = (await Time.ToLocalAsync(n.CreatedAt)).ToString("d MMM yyyy, HH:mm", it);
-            if (unreadIds.Count > 0) await Bands.MarkNotificationsReadAsync(unreadIds);
+            if (unreadIds.Count > 0)
+            {
+                await Bands.MarkNotificationsReadAsync(unreadIds);
+                Ctx.SetUnread(0);
+            }
+            if (Ctx.Current is null) await Ctx.LoadAsync();   // arrivati da un collegamento diretto: serve per le schede in basso
         }
         catch (Exception ex) { error = BandService.ErrorText(ex); items ??= new(); }
+        StateHasChanged();
+        await push;
     }
 
     private async Task Remove(AppNotification n)

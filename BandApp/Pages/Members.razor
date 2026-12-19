@@ -1,166 +1,57 @@
 @page "/bande/{BandId:guid}/membri"
 @attribute [Authorize]
 @inherits BandPageBase
-@inject IJSRuntime JS
 
 <PageTitle>Membri - BandApp</PageTitle>
-
 <StatusMessages Error="@Error" Info="@Info" />
 
-@if (!Loaded)
+@if (!Loaded || Band is null)
 {
-    <p class="text-muted">Caricamento...</p>
-}
-else if (Band is null)
-{
-    <p>Banda non trovata.</p>
+    <PageState Loaded="Loaded" Title="Banda" Message="Banda non trovata." />
 }
 else
 {
-    <BandNav Band="Band" Role="@MyRole" CanReadMembers="@CanRead(Features.Members)" CanReadRepertoire="@CanRead(Features.Repertoire)" CanReadInstruments="@CanRead(Features.Instruments)" />
-
-    @if (!CanRead(Features.Members))
-    {
-        <p>Non hai il permesso di vedere l'elenco dei membri.</p>
-    }
-    else
-    {
-        @if (IsAdmin)
+    <AppTopBar Title="Banda" />
+    <div class="page">
+        <BandNav Active="membri" />
+        @if (!CanRead(Features.Members))
         {
-            <div class="card mb-3" style="max-width: 720px">
-                <div class="card-body">
-                    <div class="form-check form-switch mb-0">
-                        <input class="form-check-input" type="checkbox" role="switch" id="lock" checked="@Band.LockMemberInstruments" disabled="@savingLock" @onchange="SetLock" />
-                        <label class="form-check-label" for="lock">Solo l'amministratore può impostare gli strumenti dei membri</label>
-                        <div class="form-text">Se disattivato, ogni membro sceglie da sé i propri strumenti.</div>
-                    </div>
-                </div>
-            </div>
+            <p class="empty">Non hai il permesso di vedere l'elenco dei membri.</p>
         }
-
-        @if (codes is not null)
+        else
         {
-            <div class="card mb-3" style="max-width: 720px">
-                <div class="card-body">
-                    <h2 class="h5">Invita nella banda</h2>
-                    <div class="row g-2 align-items-end">
-                        <div class="col-sm-4">
-                            <label class="form-label" for="irole">Come</label>
-                            <select id="irole" class="form-select" @bind="inviteRole">
-                                <option value="@Roles.Member">Membro</option>
-                                <option value="@Roles.Reinforcement">Rinforzo</option>
-                            </select>
-                        </div>
-                        <div class="col-sm-8">
-                            <label class="form-label" for="imail">Email (facoltativa)</label>
-                            <input id="imail" type="email" class="form-control" placeholder="nome@esempio.it" @bind="inviteEmail" />
-                        </div>
-                    </div>
-                    <div class="d-flex flex-wrap gap-2 mt-3">
-                        <a class="btn btn-primary" href="@MailtoUrl">Invia per email</a>
-                        <a class="btn btn-success" href="@WhatsAppUrl" target="_blank" rel="noopener">Invia su WhatsApp</a>
-                        <button class="btn btn-outline-secondary" @onclick="CopyLink">@(copied ? "Link copiato" : "Copia link")</button>
-                    </div>
-                    <p class="small text-muted mt-2 mb-0">Chi apre il link si registra (o accede) ed entra subito nella banda come @Roles.Label(inviteRole).ToLowerInvariant(). Il messaggio d'invito include anche le istruzioni per installare l'app su Android e iPhone.</p>
-                </div>
-            </div>
-        }
-
-        <div class="d-flex flex-wrap gap-2 mb-3">
-            <input class="form-control" style="max-width: 280px" placeholder="Cerca per nome o strumento" @bind="filter" @bind:event="oninput" />
-            <select class="form-select" style="max-width: 200px" @bind="roleFilter">
-                <option value="">Tutti i ruoli</option>
-                <option value="@Roles.Admin">Amministratore</option>
-                <option value="@Roles.Member">Membri</option>
-                <option value="@Roles.Reinforcement">Rinforzi</option>
-            </select>
-        </div>
-
-        <div class="list-group">
+            <div class="search"><Icon Name="search" Size="18" /><input placeholder="Cerca per nome o strumento" aria-label="Cerca persona" @bind="filter" @bind:event="oninput" /></div>
+            <FilterChips Items="RoleFilters" @bind-Value="roleFilter" Label="Ruolo" />
             @foreach (var m in Filtered)
             {
-                <a class="list-group-item list-group-item-action" href="bande/@BandId/membri/@m.Id">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <span class="d-flex align-items-center gap-2">
-                            @if (!string.IsNullOrEmpty(m.AvatarUrl)) { <BandLogo Url="@m.AvatarUrl" Name="@m.FullName" Size="36" /> }
-                            else { <InstrumentIcon Icon="@(m.PrimaryIcon ?? "generico")" Size="36" /> }
-                            <span class="fw-semibold">@(string.IsNullOrEmpty(m.FullName) ? "(senza nome)" : m.FullName)</span>
-                        </span>
-                        <span class="badge @Pages.Home.RoleBadge(m.Role)">@Roles.Label(m.Role)</span>
-                    </div>
-                    <div class="small text-muted" style="margin-left: 44px">
-                        @if (!string.IsNullOrEmpty(m.PrimaryInstrument))
-                        {
-                            <strong>@m.PrimaryInstrument</strong>
-                        }
-                        @OtherInstruments(m)
-                        @if (!string.IsNullOrEmpty(m.Section))
-                        {
-                            <span> · sezione @m.Section</span>
-                        }
-                    </div>
-                </a>
+                <ListRow @key="m.Id" Href="@($"bande/{BandId}/membri/{m.Id}")" Title="@(string.IsNullOrEmpty(m.FullName) ? "(senza nome)" : m.FullName)" Sub="@Sub(m)">
+                    <Left><Avatar Url="@m.AvatarUrl" Name="@m.FullName" /></Left>
+                    <Right>@if (m.Role != Roles.Member) { <RoleTag Role="@m.Role" /> }</Right>
+                </ListRow>
             }
-        </div>
-        <p class="small text-muted mt-2">@Filtered.Count() di @members.Count persone.</p>
-    }
+            @if (!Filtered.Any()) { <p class="empty">Nessuno corrisponde alla ricerca.</p> }
+            @if (CanManage(Features.Members))
+            {
+                <a class="bt bt-link align-self-start" href="bande/@BandId/membri/invita"><Icon Name="user-plus" Size="18" /> Invita nella banda</a>
+            }
+        }
+    </div>
 }
+<BottomTabBar Active="banda" />
 
 @code {
     private List<MemberDetail> members = new();
     private string filter = "", roleFilter = "";
-    private BandCodes? codes;
-    private bool savingLock;
 
-    private async Task SetLock(ChangeEventArgs e)
+    private (string, string)[] RoleFilters => new[]
     {
-        var on = (bool)e.Value!;
-        savingLock = true;
-        await Run(async () =>
-        {
-            Band!.LockMemberInstruments = on;
-            await Bands.UpdateBandAsync(Band);
-        }, on ? "Ora gli strumenti li imposta solo l'amministratore." : "Ora ogni membro sceglie i propri strumenti.");
-        savingLock = false;
-    }
-
-    private string inviteRole = Roles.Member;
-    private string? inviteEmail;
-    private bool copied;
+        ("", $"Tutti {members.Count}"), (Roles.Admin, "Admin"),
+        (Roles.Member, $"Membri {members.Count(m => m.Role == Roles.Member)}"), (Roles.Reinforcement, $"Rinforzi {members.Count(m => m.Role == Roles.Reinforcement)}")
+    };
 
     protected override async Task LoadAsync()
     {
         if (CanRead(Features.Members)) members = await Bands.GetMembersAsync(BandId);
-        codes = CanManage(Features.Members) ? await Bands.GetBandCodesAsync(BandId) : null;
-    }
-
-    private string InviteLink => Nav.BaseUri + "invito/" +
-        (inviteRole == Roles.Reinforcement ? codes!.ReinforcementCode : codes!.MemberCode);
-
-    private string InviteText =>
-        $"Ciao! Ti invito a unirti a {Band!.Name} su BandApp" +
-        (inviteRole == Roles.Reinforcement ? " come rinforzo" : "") +
-        $".\n\nApri questo link per entrare (ti registri o accedi e entri subito nella banda):\n{InviteLink}" +
-        "\n\nCome installare l'app sul telefono (non serve nessuno store):" +
-        "\n\nANDROID (Chrome)" +
-        "\n1. Apri il link con Chrome." +
-        "\n2. Tocca il menu ⋮ in alto a destra." +
-        "\n3. Scegli \"Installa app\" (oppure \"Aggiungi a schermata Home\") e conferma." +
-        "\n\niPHONE / iPAD (Safari)" +
-        "\n1. Apri il link con Safari." +
-        "\n2. Tocca il pulsante Condividi (il quadrato con la freccia verso l'alto)." +
-        "\n3. Scegli \"Aggiungi alla schermata Home\" e tocca \"Aggiungi\"." +
-        "\n\nL'icona di BandApp comparirà tra le tue app.";
-
-    private string MailtoUrl =>
-        $"mailto:{Uri.EscapeDataString(inviteEmail?.Trim() ?? "")}?subject={Uri.EscapeDataString($"Invito in {Band!.Name}")}&body={Uri.EscapeDataString(InviteText)}";
-
-    private string WhatsAppUrl => "https://wa.me/?text=" + Uri.EscapeDataString(InviteText);
-
-    private async Task CopyLink()
-    {
-        await JS.InvokeVoidAsync("navigator.clipboard.writeText", InviteLink);
-        copied = true;
     }
 
     private IEnumerable<MemberDetail> Filtered => members
@@ -169,11 +60,11 @@ else
             || m.FullName.Contains(filter, StringComparison.OrdinalIgnoreCase)
             || (m.Instruments ?? "").Contains(filter, StringComparison.OrdinalIgnoreCase));
 
-    private static string OtherInstruments(MemberDetail m)
+    /// <summary>"★ Flauto, Ottavino · Legni"</summary>
+    private static string Sub(MemberDetail m)
     {
-        var others = (m.Instruments ?? "").Split(", ", StringSplitOptions.RemoveEmptyEntries)
-            .Where(i => i != m.PrimaryInstrument).ToList();
-        if (others.Count == 0) return string.IsNullOrEmpty(m.PrimaryInstrument) ? "Nessuno strumento" : "";
-        return (string.IsNullOrEmpty(m.PrimaryInstrument) ? "" : ", ") + string.Join(", ", others);
+        var others = (m.Instruments ?? "").Split(", ", StringSplitOptions.RemoveEmptyEntries).Where(i => i != m.PrimaryInstrument);
+        var list = string.Join(", ", (string.IsNullOrEmpty(m.PrimaryInstrument) ? Array.Empty<string>() : new[] { "★ " + m.PrimaryInstrument }).Concat(others));
+        return (list.Length == 0 ? "Nessuno strumento" : list) + (string.IsNullOrEmpty(m.Section) ? "" : " · " + m.Section);
     }
 }

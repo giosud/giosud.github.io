@@ -26,6 +26,8 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddSingleton<SupabaseAuthStateProvider>();
 builder.Services.AddSingleton<AuthenticationStateProvider>(sp => sp.GetRequiredService<SupabaseAuthStateProvider>());
 builder.Services.AddScoped<BandService>();
+builder.Services.AddScoped<BandContext>();
+builder.Services.AddScoped<BandFeed>();
 builder.Services.AddSingleton<PendingInvite>();
 builder.Services.AddSingleton<PendingPdf>();
 builder.Services.AddSingleton<PendingRecovery>();

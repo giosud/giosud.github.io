@@ -1,44 +1,18 @@
-@* Campi della scheda banda, usati in creazione e modifica *@
-<div class="mb-3">
-    <label class="form-label" for="bname">Nome della banda</label>
-    <input id="bname" class="form-control" @bind="Band.Name" required />
+@* Campi della scheda banda, usati nella creazione *@
+<FieldBox Label="Nome della banda" Required="true"><input @bind="Band.Name" required /></FieldBox>
+
+<span class="eyebrow">Sala prove e recapiti</span>
+<FieldBox Label="Indirizzo della sala prove"><textarea rows="2" @bind="Band.RehearsalAddress"></textarea></FieldBox>
+<div class="two">
+    <FieldBox Label="Email"><input type="email" @bind="Band.Email" /></FieldBox>
+    <FieldBox Label="Telefono"><input type="tel" @bind="Band.Phone" /></FieldBox>
 </div>
 
-<h2 class="h6 mt-4">Sala prove e recapiti</h2>
-<div class="mb-3">
-    <label class="form-label" for="addr">Indirizzo della sala prove</label>
-    <textarea id="addr" class="form-control" rows="2" @bind="Band.RehearsalAddress"></textarea>
-</div>
-<div class="row g-3 mb-3">
-    <div class="col-sm-6">
-        <label class="form-label" for="bmail">Email</label>
-        <input id="bmail" type="email" class="form-control" @bind="Band.Email" />
-    </div>
-    <div class="col-sm-6">
-        <label class="form-label" for="bphone">Telefono</label>
-        <input id="bphone" type="tel" class="form-control" @bind="Band.Phone" />
-    </div>
-</div>
-
-<h2 class="h6 mt-4">Web e social</h2>
-<div class="row g-3 mb-3">
-    <div class="col-sm-6">
-        <label class="form-label" for="web">Sito web</label>
-        <input id="web" type="url" class="form-control" placeholder="https://" @bind="Band.WebsiteUrl" />
-    </div>
-    <div class="col-sm-6">
-        <label class="form-label" for="yt">YouTube</label>
-        <input id="yt" type="url" class="form-control" placeholder="https://youtube.com/..." @bind="Band.YoutubeUrl" />
-    </div>
-    <div class="col-sm-6">
-        <label class="form-label" for="ig">Instagram</label>
-        <input id="ig" type="url" class="form-control" placeholder="https://instagram.com/..." @bind="Band.InstagramUrl" />
-    </div>
-    <div class="col-sm-6">
-        <label class="form-label" for="fb">Facebook</label>
-        <input id="fb" type="url" class="form-control" placeholder="https://facebook.com/..." @bind="Band.FacebookUrl" />
-    </div>
-</div>
+<span class="eyebrow">Web e social</span>
+<FieldBox Label="Sito web"><input type="url" placeholder="https://" @bind="Band.WebsiteUrl" /></FieldBox>
+<FieldBox Label="YouTube"><input type="url" placeholder="https://youtube.com/..." @bind="Band.YoutubeUrl" /></FieldBox>
+<FieldBox Label="Instagram"><input type="url" placeholder="https://instagram.com/..." @bind="Band.InstagramUrl" /></FieldBox>
+<FieldBox Label="Facebook"><input type="url" placeholder="https://facebook.com/..." @bind="Band.FacebookUrl" /></FieldBox>
 
 @code {
     [Parameter, EditorRequired] public Band Band { get; set; } = default!;

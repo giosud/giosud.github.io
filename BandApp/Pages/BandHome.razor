@@ -1,0 +1,176 @@
+@page "/bande/{BandId:guid}/home"
+@attribute [Authorize]
+@inherits BandPageBase
+@implements IAsyncDisposable
+@inject BandFeed Feed
+@inject BrowserTime Time
+@inject IJSRuntime JS
+
+<PageTitle>@(Band?.Name ?? "Home") - BandApp</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || Band is null)
+{
+    <PageState Loaded="Loaded" Message="Banda non trovata o non ne fai parte." />
+}
+else
+{
+    <AppTopBar>
+        <Below>
+            @if (next is not null)
+            {
+                <div class="mini-slot" data-show="0" @ref="miniSlot"><Ticket Mini="true" Event="next" Now="now" Guest="@Ctx.IsReinforcement" Counts="@manageEvents" OnRespond="Respond" /></div>
+            }
+        </Below>
+    </AppTopBar>
+    <div class="page">
+        @if (Ctx.IsReinforcement)
+        {
+            <section class="panel tint-gold d-flex align-items-center gap-3">
+                <Icon Name="star" Size="22" />
+                <div><b>Sei un rinforzo</b><div>@(instruments.Length > 0 ? instruments + " · " : "")@(upcoming == 0 ? "nessun evento in programma" : upcoming == 1 ? "convocato per 1 evento" : $"convocato per {upcoming} eventi")</div></div>
+            </section>
+        }
+
+        @if (next is not null)
+        {
+            <div @ref="ticketBox"><Ticket Event="next" Now="now" Guest="@Ctx.IsReinforcement" Counts="@manageEvents" OnRespond="Respond" /></div>
+        }
+        else if (CanRead(Features.Events))
+        {
+            <section class="panel"><p class="sub">Nessun evento in programma.</p></section>
+        }
+
+        @if (Todo)
+        {
+            <section class="panel">
+                <span class="eyebrow">Da gestire</span>
+                <div class="todo">
+                    @if (manageEvents && next is not null)
+                    {
+                        <a href="bande/@BandId/eventi/@next.Id?scheda=membri"><b>@(next.Total - next.Going)</b>@(next.Total - next.Going == 1 ? "assenza" : "assenze")</a>
+                    }
+                    @if (CanManage(Features.Repertoire))
+                    {
+                        <a href="bande/@BandId/repertorio"><b>@openRequests</b>@(openRequests == 1 ? "richiesta di parte" : "richieste di parti")</a>
+                    }
+                    @if (CanManage(Features.Members))
+                    {
+                        <a href="bande/@BandId/membri/invita"><b class="d-flex justify-content-center"><Icon Name="user-plus" Size="25" /></b>invita nella banda</a>
+                    }
+                </div>
+            </section>
+        }
+
+        @if (Ctx.IsReinforcement)
+        {
+            <h2 class="h-sm">Le tue parti</h2>
+            <ListRow Href="@($"bande/{BandId}/repertorio")" Title="I brani dei tuoi eventi" Sub="Le parti da scaricare">
+                <Left><span class="sq"><Icon Name="file" /></span></Left>
+            </ListRow>
+            @if (!string.IsNullOrWhiteSpace(Band.Phone) || !string.IsNullOrWhiteSpace(Band.Email))
+            {
+                var phone = !string.IsNullOrWhiteSpace(Band.Phone);
+                <ListRow Href="@(phone ? "tel:" + Band.Phone!.Trim() : "mailto:" + Band.Email!.Trim())" Title="@($"Contatta {Band.Name}")" Sub="per qualsiasi dubbio">
+                    <Left><span class="sq"><Icon Name="@(phone ? "phone" : "mail")" /></span></Left>
+                </ListRow>
+            }
+        }
+
+        @if (CanRead(Features.Board))
+        {
+            <div class="section-h"><h2 class="h-sm">Bacheca</h2>@if (posts.Count > 0) { <a class="more" href="bande/@BandId/bacheca">tutte <Icon Name="right" Size="15" /></a> }</div>
+            @if (CanManage(Features.Board) && boardReady)
+            {
+                <a class="write" href="bande/@BandId/bacheca/nuovo"><Icon Name="edit" Size="17" /> Scrivi alla banda…</a>
+            }
+            @if (!boardReady) { <p class="note">La bacheca non è ancora disponibile: va completato l'aggiornamento del database.</p> }
+            else if (posts.Count == 0) { <p class="empty">Ancora nessun messaggio.</p> }
+            else { <BoardPosts Items="posts" Now="now" MemberId="MyMemberId" OnError="e => Error = e" OnResponded="r => Applied(r.EventId, r.Response)" /> }
+        }
+    </div>
+}
+<BottomTabBar Active="home" />
+
+@code {
+    private const int Latest = 6;
+
+    private List<BoardItem> posts = new();
+    private AgendaEvent? next;
+    private DateTime now = DateTime.Now;
+    private int openRequests, upcoming;
+    private string instruments = "";
+    private bool manageEvents, boardReady = true;
+    private ElementReference ticketBox, miniSlot;
+    private IJSObjectReference? module, watcher;
+    private bool watch;
+
+    private bool Todo => (manageEvents && next is not null) || CanManage(Features.Repertoire) || CanManage(Features.Members);
+
+    protected override async Task LoadAsync()
+    {
+        await StopAsync();
+        now = await Time.NowAsync();
+        next = null; posts = new(); openRequests = upcoming = 0; instruments = "";
+        manageEvents = CanManage(Features.Events);
+
+        if (CanRead(Features.Events))
+        {
+            // il prossimo evento a cui sono convocato; chi gestisce gli eventi vede comunque il primo in programma
+            var coming = (await Feed.AgendaAsync(Band!, MyMemberId)).Where(e => e.End > now).OrderBy(e => e.Start).ToList();
+            upcoming = coming.Count(e => e.MyResponse is not null);
+            next = manageEvents ? coming.FirstOrDefault() : coming.FirstOrDefault(e => e.MyResponse is not null);
+        }
+        if (CanManage(Features.Repertoire)) openRequests = (await Bands.GetOpenPartRequestsAsync(BandId)).Count;
+        if (Ctx.IsReinforcement)
+        {
+            var names = (await Bands.GetInstrumentsAsync(BandId)).ToDictionary(i => i.Id, i => i.Name);
+            instruments = string.Join(", ", (await Bands.GetMemberInstrumentsAsync(MyMemberId)).OrderByDescending(i => i.IsPrimary).Select(i => names.GetValueOrDefault(i.InstrumentId)).Where(n => n is not null));
+        }
+        if (CanRead(Features.Board))
+        {
+            try { posts = await Feed.BoardAsync(BandId, Latest); boardReady = true; }
+            catch { boardReady = false; }   // script della bacheca non ancora eseguito: il resto della Home funziona
+        }
+        watch = next is not null;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!watch || !Loaded) return;
+        watch = false;
+        try
+        {
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/bacheca.js");
+            watcher = await module.InvokeAsync<IJSObjectReference>("watchTicket", ticketBox, miniSlot);
+        }
+        catch { /* senza osservatore resta solo il biglietto grande */ }
+    }
+
+    private Task Respond(string response) => Run(async () =>
+    {
+        await Bands.SetEventResponseAsync(next!.Id, MyMemberId, response);
+        foreach (var p in posts.Where(p => p.EventId == next.Id)) p.MyResponse = response;
+        Applied(next.Id, response);
+    });
+
+    /// <summary>Aggiorna il biglietto dopo una risposta data qui o da un messaggio della bacheca.</summary>
+    private void Applied(Guid eventId, string response)
+    {
+        if (next?.Id != eventId || next.MyResponse == response) return;
+        next = next with { MyResponse = response, Going = next.Going + (response == EventResponses.Going ? 1 : -1) };
+    }
+
+    private async Task StopAsync()
+    {
+        if (watcher is null) return;
+        try { await watcher.InvokeVoidAsync("dispose"); await watcher.DisposeAsync(); } catch { }
+        watcher = null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopAsync();
+        if (module is not null) try { await module.DisposeAsync(); } catch { }
+    }
+}

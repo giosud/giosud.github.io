@@ -350,7 +350,7 @@ public static class Features
     public const string Board = "board";
     public const string Repertoire = "repertoire";
 
-    /// <summary>Funzionalità già presenti nell'app (la bacheca comparirà quando sarà disponibile).</summary>
+    /// <summary>Funzionalità dell'app, nell'ordine in cui compaiono nei permessi.</summary>
     public static readonly (string Key, string Label)[] All =
     {
         (Band, "Informazioni"),
@@ -359,6 +359,7 @@ public static class Features
         (Repertoire, "Repertorio"),
         (Events, "Eventi"),
         (Attendance, "Presenze"),
+        (Board, "Bacheca"),
     };
 
     public static string LevelLabel(int level) => level switch
@@ -477,6 +478,8 @@ public class AppNotification : BaseModel
     [Column("band_id")] public Guid BandId { get; set; }
     [Column("event_id")] public Guid? EventId { get; set; }
     [Column("piece_id")] public Guid? PieceId { get; set; }
+    /// <summary>Avviso della bacheca a cui si riferisce la notifica.</summary>
+    [Column("post_id")] public Guid? PostId { get; set; }
     [Column("title")] public string Title { get; set; } = "";
     [Column("body")] public string? Body { get; set; }
     [Column("created_at")] public DateTimeOffset CreatedAt { get; set; }
