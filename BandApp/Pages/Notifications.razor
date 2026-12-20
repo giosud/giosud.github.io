@@ -44,13 +44,14 @@
 
 @code {
     private static string Link(AppNotification n) =>
-        n.PollId is { } poll ? $"bande/{n.BandId}/sondaggi?sondaggio={poll}"
+        n.InventoryItemId is { } inv ? $"bande/{n.BandId}/inventario?oggetto={inv}"
+        : n.PollId is { } poll ? $"bande/{n.BandId}/sondaggi?sondaggio={poll}"
         : n.PostId is { } post ? $"bande/{n.BandId}/bacheca/{post}"
         : n.EventId is { } e ? $"bande/{n.BandId}/eventi/{e}"
         : n.PieceId is { } p ? $"bande/{n.BandId}/repertorio/{p}" : $"bande/{n.BandId}/agenda";
 
     private static string IconOf(AppNotification n) =>
-        n.PollId is not null ? "chart" : n.PostId is not null ? "megaphone" : n.PieceId is not null ? "music" : n.Title.StartsWith("Promemoria") ? "clock" : "calendar";
+        n.InventoryItemId is not null ? "box" : n.PollId is not null ? "chart" : n.PostId is not null ? "megaphone" : n.PieceId is not null ? "music" : n.Title.StartsWith("Promemoria") ? "clock" : "calendar";
 
     private List<AppNotification>? items;
     private HashSet<Guid> unreadIds = new();

@@ -1,0 +1,496 @@
+@page "/bande/{BandId:guid}/inventario"
+@attribute [Authorize]
+@inherits BandPageBase
+@inject IJSRuntime JS
+@inject BrowserTime Time
+
+<PageTitle>@(seeAll ? "Inventario" : "Il mio materiale") - BandApp</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || Band is null)
+{
+    <PageState Loaded="Loaded" Title="Banda" Message="Banda non trovata." />
+}
+else if (editing)
+{
+    <AppTopBar Title="@(isNew ? "Nuovo oggetto" : "Modifica oggetto")" Detail="true" Back="@(isNew ? ListUrl : ViewUrl(editId))" Close="true">
+        <Actions>
+            @if (!isNew) { <button type="button" class="tb-btn" aria-label="Elimina l'oggetto" title="Elimina" @onclick="Delete"><Icon Name="trash" /></button> }
+        </Actions>
+    </AppTopBar>
+    <div class="page">
+        <FieldBox Label="Nome" Required="true"><input placeholder="Es. Sax contralto Yamaha" maxlength="120" @bind="editName" @bind:event="oninput" /></FieldBox>
+
+        <span class="eyebrow">Categoria</span>
+        <FilterChips Items="InventoryInfo.Categories" Value="@editCategory" ValueChanged="k => editCategory = k" Wrap="true" Label="Categoria" />
+
+        @if (isNew)
+        {
+            <Segmented Items="KindItems" Value="@editKind" ValueChanged="k => editKind = k" />
+        }
+
+        @if (editKind == "quantity")
+        {
+            <FieldBox Label="Quantità" Required="true"><input type="number" min="0" inputmode="numeric" @bind="editQuantity" /></FieldBox>
+            <FieldBox Label="Dove stanno"><input placeholder="Es. Sala prove" maxlength="120" @bind="editLocation" @bind:event="oninput" /></FieldBox>
+            <p class="note">Gli oggetti a quantità (leggii, sedie, cavi) hanno solo un numero e un luogo: non si assegnano a una persona e non hanno storico. Se un leggio va a un membro, si inserisce come oggetto singolo.</p>
+        }
+        else
+        {
+            <span class="eyebrow">Foto</span>
+            <div class="uni-photo">
+                <UniformThumb Url="@(photoPreview ?? (removePhoto ? null : editPhotoUrl))" Size="96" IconName="box" />
+                <div class="stack">
+                    <label class="bt bt-outline bt-sm"><Icon Name="camera" Size="16" /> @(HasPhoto ? "Cambia foto" : "Aggiungi una foto")<InputFile class="d-none" accept="image/png,image/jpeg,image/webp" OnChange="PickPhoto" /></label>
+                    @if (HasPhoto) { <button type="button" class="bt bt-link bt-sm align-self-start" @onclick="DropPhoto"><Icon Name="trash" Size="16" /> Togli la foto</button> }
+                </div>
+            </div>
+            <FieldBox Label="Matricola"><input placeholder="Facoltativa" maxlength="60" @bind="editSerial" @bind:event="oninput" /></FieldBox>
+            <span class="eyebrow">Condizione</span>
+            <FilterChips Items="InventoryInfo.Conditions" Value="@editCondition" ValueChanged="k => editCondition = k" Wrap="true" Label="Condizione" />
+            <FieldBox Label="Dove sta"><input placeholder="Es. Armadio sala prove" maxlength="120" @bind="editLocation" @bind:event="oninput" /></FieldBox>
+        }
+        <FieldBox Label="Note"><textarea rows="3" placeholder="Facoltative" maxlength="1000" @bind="editNotes" @bind:event="oninput"></textarea></FieldBox>
+        @if (formError is not null) { <p class="err">@formError</p> }
+    </div>
+    <ActionBar>
+        <button type="button" class="bt bt-outline" @onclick="Cancel">Annulla</button>
+        <button type="button" class="bt bt-primary" disabled="@(string.IsNullOrWhiteSpace(editName) || saving)" @onclick="Save">Salva</button>
+    </ActionBar>
+}
+else if (view is { } it)
+{
+    var mine = it.HolderMemberId == MyMemberId;
+    <AppTopBar Title="@it.Name" Detail="true" Back="@ListUrl">
+        <Chips>
+            @if (it.IsQuantity) { <span class="chip">× @it.Quantity</span> }
+            else { <span class="chip">@InventoryInfo.ConditionLabel(it.Condition)</span> }
+        </Chips>
+        <Actions>
+            @if (canManage) { <a class="tb-btn" href="@($"bande/{BandId}/inventario?modifica={it.Id}")" aria-label="Modifica l'oggetto" title="Modifica"><Icon Name="edit" /></a> }
+        </Actions>
+    </AppTopBar>
+    <div class="page">
+        @if (mine && it.RemindedAt is { } rem)
+        {
+            <section class="panel inv-alert">
+                <span class="eyebrow">Ti hanno chiesto di riportarlo</span>
+                @if (!string.IsNullOrWhiteSpace(it.ReminderNote)) { <div>«@it.ReminderNote»</div> }
+                <div class="note">Richiesta del @remText</div>
+            </section>
+        }
+        @if (!string.IsNullOrEmpty(it.PhotoUrl)) { <img class="uni-hero" src="@it.PhotoUrl" alt="Foto: @it.Name" /> }
+        <section class="panel inv-kv">
+            <div><span>Categoria</span><b>@InventoryInfo.CategoryLabel(it.Category)</b></div>
+            @if (it.IsQuantity)
+            {
+                <div><span>Quantità</span><b>@it.Quantity</b></div>
+                <div><span>Dove stanno</span><b>@(string.IsNullOrWhiteSpace(it.Location) ? "—" : it.Location)</b></div>
+            }
+            else
+            {
+                @if (!string.IsNullOrWhiteSpace(it.Serial)) { <div><span>Matricola</span><b>@it.Serial</b></div> }
+                <div><span>Condizione</span><b>@InventoryInfo.ConditionLabel(it.Condition)</b></div>
+                <div><span>Dove sta</span><b>@(it.HolderMemberId is not null ? $"Con {holderName}" : string.IsNullOrWhiteSpace(it.Location) ? "—" : it.Location)</b></div>
+            }
+        </section>
+        @if (!string.IsNullOrWhiteSpace(it.Notes)) { <FieldBox Label="Note" Static="true"><span style="white-space: pre-line">@it.Notes</span></FieldBox> }
+
+        @if (!it.IsQuantity)
+        {
+            @if (it.HolderMemberId is not null)
+            {
+                <section class="panel inv-loan">
+                    <span class="eyebrow">In prestito a</span>
+                    <div class="serif fs-5">@(mine ? "Te" : holderName)</div>
+                    <div class="note">dal @(it.LoanSince is { } ls ? Dates.Long(ls) : "—")@(it.RemindedAt is not null ? $" · sollecitato il {remText}" : "")</div>
+                </section>
+            }
+            @if (seeAll && loans.Count > 0)
+            {
+                <span class="eyebrow">Storico</span>
+                <section class="panel inv-kv">
+                    @foreach (var l in loans)
+                    {
+                        <div><span>@l.MemberName</span><b>@l.StartDate.ToString("MMM yyyy", Dates.It) → @(l.EndDate is { } e ? e.ToString("MMM yyyy", Dates.It) : "oggi")</b></div>
+                    }
+                </section>
+            }
+            @if (mine)
+            {
+                <button type="button" class="bt bt-outline bt-block" @onclick="() => { problemNote = string.Empty; problemOpen = true; }"><Icon Name="info" Size="18" /> Segnala un problema</button>
+            }
+        }
+    </div>
+    @if (canManage && !it.IsQuantity)
+    {
+        @if (!assignOpen && !remindOpen && !problemOpen)
+        {
+        <ActionBar>
+            @if (it.HolderMemberId is null)
+            {
+                <button type="button" class="bt bt-primary" @onclick="OpenAssign">Assegna a…</button>
+            }
+            else
+            {
+                <button type="button" class="bt bt-outline" @onclick="() => { remindNote = string.Empty; remindOpen = true; }">Sollecita</button>
+                <button type="button" class="bt bt-primary" disabled="@saving" @onclick="Return">Restituito</button>
+            }
+        </ActionBar>
+        }
+    }
+    else { <BottomTabBar Active="@(seeAll ? "banda" : "home")" /> }
+
+    <ActionSheet @bind-Open="assignOpen" Title="Assegna a…">
+        <FieldBox Label="Cerca"><input placeholder="Cerca tra i membri e i rinforzi" @bind="memberSearch" @bind:event="oninput" /></FieldBox>
+        @foreach (var m in members.Where(m => memberSearch.Length == 0 || m.FullName.Contains(memberSearch, StringComparison.OrdinalIgnoreCase)))
+        {
+            <ListRow Flat="true" @key="m.Id" Title="@m.FullName" Sub="@Roles.Label(m.Role)" Chevron="false" OnClick="() => assignTo = m.Id">
+                <Right>@if (assignTo == m.Id) { <span class="red"><Icon Name="check" /></span> }</Right>
+            </ListRow>
+        }
+        <FieldBox Label="Dal"><input type="date" @bind="assignDate" /></FieldBox>
+        <button type="button" class="bt bt-primary bt-block" disabled="@(assignTo is null || saving)" @onclick="Assign">Assegna@(assignTo is { } a && members.FirstOrDefault(x => x.Id == a) is { } who ? " a " + who.FullName.Split(' ')[0] : "")</button>
+        <p class="note">Chi riceve l'oggetto viene avvisato e vede solo quello.</p>
+    </ActionSheet>
+
+    <ActionSheet @bind-Open="remindOpen" Title="Sollecita la restituzione">
+        <p class="note">@holderName ha @it.Name dal @(it.LoanSince is { } ls2 ? Dates.Long(ls2) : "—").</p>
+        <FieldBox Label="Messaggio (facoltativo)"><textarea rows="3" maxlength="300" placeholder="Es. Ci serve per il concerto, puoi riportarlo alle prove?" @bind="remindNote" @bind:event="oninput"></textarea></FieldBox>
+        <button type="button" class="bt bt-primary bt-block" disabled="@saving" @onclick="Remind">Invia il sollecito</button>
+        <p class="note">Il sollecito si può ripetere: resta la data dell'ultimo.</p>
+    </ActionSheet>
+
+    <ActionSheet @bind-Open="problemOpen" Title="Segnala un problema">
+        <FieldBox Label="Cosa non va?" Required="true"><textarea rows="3" maxlength="300" placeholder="Es. Il tasto del Sol è rotto" @bind="problemNote" @bind:event="oninput"></textarea></FieldBox>
+        <button type="button" class="bt bt-primary bt-block" disabled="@(string.IsNullOrWhiteSpace(problemNote) || saving)" @onclick="Report">Invia la segnalazione</button>
+        <p class="note">La segnalazione arriva a chi gestisce l'inventario.</p>
+    </ActionSheet>
+}
+else if (!seeAll)
+{
+    <AppTopBar Title="Il mio materiale" Detail="true" Back="@($"bande/{BandId}/home")" />
+    <div class="page">
+        @foreach (var x in items.Where(i => i.RemindedAt is not null))
+        {
+            <a class="panel inv-alert d-block" href="@ViewUrl(x.Id)"><span class="eyebrow">Ti hanno chiesto di riportarlo</span><div class="nm">@x.Name</div>@if (!string.IsNullOrWhiteSpace(x.ReminderNote)) { <div class="note">«@x.ReminderNote»</div> }</a>
+        }
+        @if (items.Count == 0) { <p class="empty">Non hai oggetti in prestito.</p> }
+        else
+        {
+            <span class="eyebrow">In prestito a me · @items.Count</span>
+            @foreach (var x in items) { @Row(x) }
+        }
+        <p class="note">Qui vedi solo gli oggetti che hai in prestito. Restituzioni e cambi li registra chi gestisce l'inventario.</p>
+    </div>
+    <BottomTabBar Active="home" />
+}
+else
+{
+    <AppTopBar Title="Banda">
+        <Actions>
+            @if (canManage) { <button type="button" class="tb-btn" disabled="@(items.Count == 0)" aria-label="Scarica Excel" title="Scarica Excel" @onclick="Download"><Icon Name="table" /></button> }
+        </Actions>
+    </AppTopBar>
+    <div class="page">
+        <BandNav Active="inventario" />
+        @if (canManage) { <a class="bt bt-primary bt-block" href="@($"bande/{BandId}/inventario?nuovo=1")"><Icon Name="plus" Size="18" /> Nuovo oggetto</a> }
+        @if (items.Count == 0) { <p class="empty">@(canManage ? "Nessun oggetto: aggiungine uno." : "Nessun oggetto in inventario.")</p> }
+        else
+        {
+            @if (canManage)
+            {
+                <div class="inv-stats">
+                    <div><b>@items.Count</b><small>oggetti</small></div>
+                    <div><b>@items.Count(i => i.HolderMemberId is not null)</b><small>in prestito</small></div>
+                    <div><b class="red">@items.Count(i => InventoryInfo.NeedsRepair(i.Condition))</b><small>da riparare</small></div>
+                </div>
+                @if (oldest.Count > 0)
+                {
+                    <span class="eyebrow">In prestito da più tempo</span>
+                    @foreach (var x in oldest)
+                    {
+                        <ListRow Flat="true" @key="x.Id" Title="@x.Name" Sub="@($"{HolderName(x)} · da {(DateTime.Today - (x.LoanSince ?? DateTime.Today)).Days} giorni")" Href="@ViewUrl(x.Id)">
+                            <Right><span class="poll-pill todo">Sollecita</span></Right>
+                        </ListRow>
+                    }
+                }
+            }
+            <div class="srch-box"><input type="search" placeholder="Cerca per nome o matricola" aria-label="Cerca" @bind="search" @bind:event="oninput" /></div>
+            <FilterChips Items="Filters" Value="@filter" ValueChanged="k => filter = k" Label="Filtri" />
+            @foreach (var x in Filtered) { @Row(x) }
+            @if (!Filtered.Any()) { <p class="empty">Nessun oggetto con questi filtri.</p> }
+            @if (canManage)
+            {
+                <span class="eyebrow">Chi ha cosa</span>
+                <section class="panel inv-kv">
+                    @foreach (var g in items.Where(i => i.HolderMemberId is not null).GroupBy(HolderName).OrderBy(g => g.Key))
+                    {
+                        <div><span>@g.Key</span><b>@(g.Count() == 1 ? "1 oggetto" : $"{g.Count()} oggetti")</b></div>
+                    }
+                    @if (!items.Any(i => i.HolderMemberId is not null)) { <div><span>Nessun prestito</span><b></b></div> }
+                </section>
+            }
+        }
+    </div>
+    <BottomTabBar Active="banda" />
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "oggetto")] public Guid? ViewId { get; set; }
+    [SupplyParameterFromQuery(Name = "modifica")] public Guid? EditId { get; set; }
+    [SupplyParameterFromQuery(Name = "nuovo")] public int? NewFlag { get; set; }
+
+    private static readonly (string, string)[] KindItems = { ("single", "Oggetto singolo"), ("quantity", "A quantità") };
+
+    private List<InventoryItem> items = new();
+    private List<InventoryItem> oldest = new();
+    private List<InventoryLoan> loans = new();
+    private List<MemberDetail> members = new();
+    private Dictionary<Guid, string> names = new();
+    private InventoryItem? view;
+    private bool seeAll, canManage, editing, isNew, saving, removePhoto;
+    private string filter = "all", search = "", memberSearch = "", holderName = "", remText = "", formError = "";
+
+    // modifica
+    private Guid editId;
+    private string editName = "", editCategory = "strumento", editKind = "single", editCondition = "buono";
+    private string editSerial = "", editLocation = "", editNotes = "", editPhotoUrl = "";
+    private int editQuantity = 1;
+    private string? photoPreview;
+    private byte[]? photoBytes;
+
+    // fogli
+    private bool assignOpen, remindOpen, problemOpen;
+    private Guid? assignTo;
+    private DateTime assignDate = DateTime.Today;
+    private string remindNote = "", problemNote = "";
+
+    private string ListUrl => $"bande/{BandId}/inventario";
+    private string ViewUrl(Guid id) => $"bande/{BandId}/inventario?oggetto={id}";
+    private bool HasPhoto => photoPreview is not null || (!removePhoto && !string.IsNullOrEmpty(editPhotoUrl));
+    private string HolderName(InventoryItem i) => i.HolderMemberId is { } h && names.TryGetValue(h, out var n) ? n : "—";
+
+    private IEnumerable<(string Key, string Label)> Filters =>
+        new[] { ("all", "Tutti"), ("loan", "In prestito"), ("repair", "Da riparare") }.Concat(InventoryInfo.Categories.Select(c => ("cat:" + c.Key, c.Label)));
+
+    private IEnumerable<InventoryItem> Filtered => items.Where(i =>
+        (filter switch
+        {
+            "loan" => i.HolderMemberId is not null,
+            "repair" => InventoryInfo.NeedsRepair(i.Condition),
+            var f when f.StartsWith("cat:") => i.Category == f[4..],
+            _ => true,
+        })
+        && (search.Length == 0 || i.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || (i.Serial ?? "").Contains(search, StringComparison.OrdinalIgnoreCase)));
+
+    protected override async Task LoadAsync()
+    {
+        editing = false; view = null; loans = new(); saving = false;
+        seeAll = CanRead(Features.Inventory);
+        canManage = CanManage(Features.Inventory);
+
+        if (canManage && (NewFlag == 1 || EditId is not null))
+        {
+            if (NewFlag == 1) { StartEdit(null); return; }
+            items = await Bands.GetInventoryAsync(BandId);
+            if (items.FirstOrDefault(x => x.Id == EditId) is { } toEdit) { StartEdit(toEdit); return; }
+        }
+
+        items = seeAll ? await Bands.GetInventoryAsync(BandId) : await Bands.GetMyInventoryAsync(BandId, MyMemberId);
+        if (seeAll || canManage)
+        {
+            members = await Bands.GetMembersAsync(BandId);
+            names = members.ToDictionary(m => m.Id, m => m.FullName);
+        }
+        oldest = items.Where(i => i.HolderMemberId is not null && i.LoanSince is not null)
+                      .OrderBy(i => i.LoanSince).Take(2).ToList();
+
+        if (ViewId is { } id && items.FirstOrDefault(x => x.Id == id) is { } found) await OpenAsync(found);
+    }
+
+    private async Task OpenAsync(InventoryItem it)
+    {
+        view = it;
+        holderName = it.HolderMemberId is { } h ? (names.TryGetValue(h, out var n) ? n : "un membro") : "";
+        if (it.HolderMemberId == MyMemberId && !names.ContainsKey(MyMemberId)) holderName = "te";
+        remText = it.RemindedAt is { } r ? Dates.Short((await Time.ToLocalAsync(r)))  : "";
+        if (seeAll && !it.IsQuantity) loans = await Bands.GetInventoryLoansAsync(it.Id);
+    }
+
+    private RenderFragment Row(InventoryItem x) =>
+        @<ListRow @key="x.Id" Title="@x.Name" Sub="@RowSub(x)" Href="@ViewUrl(x.Id)">
+            <Left><UniformThumb Url="@x.PhotoUrl" Size="48" IconName="box" /></Left>
+            <Right>
+                @if (x.IsQuantity) { <span class="poll-pill done">× @x.Quantity</span> }
+                else if (x.RemindedAt is not null && x.HolderMemberId is not null) { <span class="poll-pill todo">Sollecitato</span> }
+                else if (x.HolderMemberId is not null) { <span class="poll-pill ok">@(x.HolderMemberId == MyMemberId ? "Con te" : HolderName(x))</span> }
+                else if (InventoryInfo.NeedsRepair(x.Condition)) { <span class="poll-pill todo">@InventoryInfo.ConditionLabel(x.Condition)</span> }
+            </Right>
+        </ListRow>;
+
+    private string RowSub(InventoryItem x) => x.IsQuantity
+        ? (string.IsNullOrWhiteSpace(x.Location) ? InventoryInfo.CategoryLabel(x.Category) : x.Location!)
+        : string.Join(" · ", new[] { string.IsNullOrWhiteSpace(x.Serial) ? null : "N° " + x.Serial, InventoryInfo.ConditionLabel(x.Condition) }.Where(s => s is not null));
+
+    // ---------- Prestiti ----------
+
+    private void OpenAssign() { assignTo = null; memberSearch = ""; assignDate = DateTime.Today; assignOpen = true; }
+
+    private async Task Assign()
+    {
+        if (view is null || assignTo is not { } to) return;
+        saving = true;
+        var id = view.Id;
+        await Run(async () =>
+        {
+            view.HolderMemberId = to;
+            view.LoanSince = assignDate.Date;
+            await Bands.SaveInventoryItemAsync(view, false);
+            assignOpen = false;
+            await Reload(id);
+        }, "Oggetto assegnato.");
+        saving = false;
+    }
+
+    private async Task Return()
+    {
+        if (view is null) return;
+        if (!await JS.InvokeAsync<bool>("confirm", $"Segnare «{view.Name}» come restituito da {holderName}?")) return;
+        saving = true;
+        var id = view.Id;
+        await Run(async () =>
+        {
+            view.HolderMemberId = null;
+            view.LoanSince = null;
+            await Bands.SaveInventoryItemAsync(view, false);
+            await Reload(id);
+        }, "Restituzione registrata.");
+        saving = false;
+    }
+
+    private async Task Remind()
+    {
+        if (view is null) return;
+        saving = true;
+        var id = view.Id;
+        await Run(async () =>
+        {
+            await Bands.RemindInventoryAsync(id, string.IsNullOrWhiteSpace(remindNote) ? null : remindNote.Trim());
+            remindOpen = false;
+            await Reload(id);
+        }, "Sollecito inviato.");
+        saving = false;
+    }
+
+    private async Task Report()
+    {
+        if (view is null || string.IsNullOrWhiteSpace(problemNote)) return;
+        saving = true;
+        var n = 0;
+        await Run(async () => { n = await Bands.ReportInventoryProblemAsync(view.Id, problemNote.Trim()); problemOpen = false; });
+        if (Error is null) Info = n == 0 ? "Segnalazione registrata, ma nessuno gestisce ancora l'inventario." : "Segnalazione inviata a chi gestisce l'inventario.";
+        saving = false;
+    }
+
+    private async Task Reload(Guid id)
+    {
+        items = seeAll ? await Bands.GetInventoryAsync(BandId) : await Bands.GetMyInventoryAsync(BandId, MyMemberId);
+        oldest = items.Where(i => i.HolderMemberId is not null && i.LoanSince is not null).OrderBy(i => i.LoanSince).Take(2).ToList();
+        if (items.FirstOrDefault(x => x.Id == id) is { } fresh) await OpenAsync(fresh);
+        else view = null;
+    }
+
+    // ---------- Modifica ----------
+
+    private void StartEdit(InventoryItem? it)
+    {
+        editing = true; isNew = it is null; saving = false; removePhoto = false; photoPreview = null; photoBytes = null; formError = "";
+        editId = it?.Id ?? Guid.Empty;
+        editName = it?.Name ?? ""; editCategory = it?.Category ?? "strumento"; editKind = it?.Kind ?? "single";
+        editCondition = it?.Condition ?? "buono"; editSerial = it?.Serial ?? ""; editLocation = it?.Location ?? "";
+        editNotes = it?.Notes ?? ""; editPhotoUrl = it?.PhotoUrl ?? ""; editQuantity = it?.Quantity ?? 1;
+    }
+
+    private void Cancel() => Nav.NavigateTo(isNew ? ListUrl : ViewUrl(editId));
+
+    private async Task PickPhoto(InputFileChangeEventArgs e)
+    {
+        await Run(async () =>
+        {
+            var img = await e.File.RequestImageFileAsync("image/jpeg", 1024, 1024);
+            await using var stream = img.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            photoBytes = ms.ToArray();
+            photoPreview = "data:image/jpeg;base64," + Convert.ToBase64String(photoBytes);
+            removePhoto = false;
+        });
+    }
+
+    private void DropPhoto() { photoBytes = null; photoPreview = null; removePhoto = true; }
+
+    private async Task Save()
+    {
+        formError = "";
+        if (string.IsNullOrWhiteSpace(editName)) return;
+        if (editKind == "quantity" && editQuantity < 0) { formError = "La quantità non può essere negativa."; return; }
+        saving = true;
+        Guid? savedId = null;
+        await Run(async () =>
+        {
+            var existing = isNew ? null : items.FirstOrDefault(x => x.Id == editId);
+            var single = editKind == "single";
+            var it = new InventoryItem
+            {
+                Id = editId, BandId = BandId, Name = editName.Trim(), Category = editCategory, Kind = editKind,
+                Quantity = single ? null : editQuantity,
+                Serial = single && !string.IsNullOrWhiteSpace(editSerial) ? editSerial.Trim() : null,
+                Condition = single ? editCondition : "buono",
+                Location = string.IsNullOrWhiteSpace(editLocation) ? null : editLocation.Trim(),
+                Notes = string.IsNullOrWhiteSpace(editNotes) ? null : editNotes.Trim(),
+                PhotoUrl = single && !string.IsNullOrEmpty(editPhotoUrl) ? editPhotoUrl : null,
+                HolderMemberId = existing?.HolderMemberId, LoanSince = existing?.LoanSince,
+            };
+            var saved = await Bands.SaveInventoryItemAsync(it, isNew);
+            var photoChanged = false;
+            if (single && removePhoto && photoBytes is null) { await Bands.RemoveInventoryPhotoAsync(saved); photoChanged = true; }
+            if (single && photoBytes is not null) { await Bands.UploadInventoryPhotoAsync(saved, photoBytes, "image/jpeg"); photoChanged = true; }
+            if (photoChanged) await Bands.SaveInventoryItemAsync(saved, false);
+            savedId = saved.Id;
+        });
+        saving = false;
+        if (Error is null && savedId is { } id) Nav.NavigateTo(ViewUrl(id));
+    }
+
+    private async Task Delete()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Eliminare «{editName}»? Sparirà anche lo storico dei prestiti.")) return;
+        var it = items.FirstOrDefault(x => x.Id == editId);
+        if (it is null) return;
+        await Run(() => Bands.DeleteInventoryItemAsync(it));
+        if (Error is null) Nav.NavigateTo(ListUrl);
+    }
+
+    // ---------- Excel ----------
+
+    private async Task Download()
+    {
+        await Run(async () =>
+        {
+            var data = new List<object[]> { new object[] { "Nome", "Categoria", "Tipo", "Quantità", "Matricola", "Condizione", "Dove sta", "Assegnato a", "Dal", "Ultimo sollecito" } };
+            foreach (var i in items)
+            {
+                var remind = i.RemindedAt is { } r ? Dates.Short(await Time.ToLocalAsync(r)) : "";
+                data.Add(new object[]
+                {
+                    i.Name, InventoryInfo.CategoryLabel(i.Category), i.IsQuantity ? "A quantità" : "Singolo", i.Quantity?.ToString() ?? "",
+                    i.Serial ?? "", i.IsQuantity ? "" : InventoryInfo.ConditionLabel(i.Condition), i.Location ?? "",
+                    i.HolderMemberId is not null ? HolderName(i) : "", i.LoanSince is { } d ? d.ToString("dd/MM/yyyy") : "", remind,
+                });
+            }
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/excel.js");
+            await module.InvokeVoidAsync("downloadXlsx", $"inventario-{DateTime.Now:yyyy-MM-dd}.xlsx", "Inventario", data);
+        });
+    }
+}
