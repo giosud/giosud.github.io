@@ -22,6 +22,9 @@ public class BandContext
     public int Unread { get; private set; }
 
     public event Action? Changed;
+    /// <summary>Chiede di aprire il menu del + (dalla barra in basso o dal menu laterale).</summary>
+    public event Action? AddRequested;
+    public void RequestAdd() => AddRequested?.Invoke();
 
     public bool IsReinforcement => Current?.Role == Roles.Reinforcement;
     public bool CanRead(string feature) => Perms.TryGetValue(feature, out var l) && l >= 1;

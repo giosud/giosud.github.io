@@ -1,8 +1,6 @@
 @* Barra in basso: Home, Agenda, Brani, Banda e il pulsante + per chi può gestire qualcosa *@
 @implements IDisposable
 @inject BandContext Ctx
-@inject BandService Bands
-@inject BrowserTime Time
 
 @if (Ctx.Current is { } b)
 {
@@ -12,7 +10,7 @@
         @Tab("agenda", "Agenda", "calendar", $"bande/{b.Id}/agenda")
         @if (Ctx.CanAddSomething)
         {
-            <div class="fab-slot"><button type="button" class="fab" aria-label="Aggiungi" title="Aggiungi" @onclick="OpenAdd"><Icon Name="plus" Size="28" /><span class="fab-label">Aggiungi</span></button></div>
+            <div class="fab-slot"><button type="button" class="fab" aria-label="Aggiungi" title="Aggiungi" @onclick="Ctx.RequestAdd"><Icon Name="plus" Size="28" /><span class="fab-label">Aggiungi</span></button></div>
         }
         @Tab("brani", "Brani", "music", $"bande/{b.Id}/repertorio")
         @if (!Ctx.IsReinforcement)
@@ -20,85 +18,17 @@
             @Tab("banda", "Banda", "users", Ctx.CanRead(Features.Members) ? $"bande/{b.Id}/membri" : $"bande/{b.Id}")
         }
     </nav>
-
-    <ActionSheet @bind-Open="open" Title="@(choosing ? "Di quale evento?" : "Cosa vuoi fare?")">
-        @if (choosing)
-        {
-            @if (rollCall is null) { <p class="loading">Caricamento...</p> }
-            else if (rollCall.Count == 0) { <p class="empty">Nessun evento recente o in programma.</p> }
-            else
-            {
-                @foreach (var (e, start) in rollCall)
-                {
-                    <ListRow Flat="true" Href="@($"bande/{b.Id}/eventi/{e.Id}/appello")" Title="@e.Title" Sub="@($"{EventKinds.Label(e.Kind)} · {start:HH:mm}")">
-                        <Left><DateBadge Date="start" /></Left>
-                    </ListRow>
-                }
-            }
-            <a class="bt bt-link mt-2" href="bande/@b.Id/appello-qr"><Icon Name="qr" Size="18" /> Mostra il QR code</a>
-        }
-        else
-        {
-            @if (Ctx.CanManage(Features.Board)) { @Entry("megaphone", "Avviso in bacheca", "un messaggio alla banda", Features.Board, $"bande/{b.Id}/bacheca/nuovo") }
-            @if (Ctx.CanManage(Features.Inventory)) { @Entry("box", "Nuovo oggetto", "inventario della banda", Features.Inventory, $"bande/{b.Id}/inventario?nuovo=1") }
-            @if (Ctx.CanManage(Features.Polls) && !Ctx.IsReinforcement) { @Entry("chart", "Nuovo sondaggio", "una domanda alla banda", Features.Polls, $"bande/{b.Id}/sondaggi?nuovo=1") }
-            @if (Ctx.CanManage(Features.Events))
-            {
-                @Entry("calendar", "Nuovo evento", "concerto, servizio, prova", Features.Events, $"bande/{b.Id}/eventi/nuovo")
-                @Entry("repeat", "Prove ricorrenti", "giorni e orari fissi", Features.Events, $"bande/{b.Id}/ricorrenze")
-            }
-            @if (Ctx.CanManage(Features.Attendance))
-            {
-                <button type="button" class="lrow flat" @onclick="ChooseEvent">
-                    <span class="sq"><Icon Name="qr" /></span>
-                    <span class="body"><span class="t">Fai l'appello</span><span class="s">QR o elenco</span></span>
-                    <PermBadge Feature="@Features.Attendance" />
-                </button>
-            }
-            @if (Ctx.CanManage(Features.Repertoire)) { @Entry("music", "Nuovo brano", "con le parti in PDF", Features.Repertoire, $"bande/{b.Id}/repertorio?nuovo=1") }
-            @if (Ctx.CanManage(Features.Members)) { @Entry("mail", "Invita un membro", "link o email", Features.Members, $"bande/{b.Id}/membri/invita") }
-        }
-    </ActionSheet>
 }
 
 @code {
     /// <summary>Scheda attiva: home, agenda, brani, banda (vuoto = nessuna).</summary>
     [Parameter] public string Active { get; set; } = "";
 
-    private bool open, choosing;
-    private List<(BandEvent Event, DateTime Start)>? rollCall;
-
     protected override void OnInitialized() => Ctx.Changed += OnChanged;
     private void OnChanged() => InvokeAsync(StateHasChanged);
 
     private RenderFragment Tab(string key, string label, string icon, string href) =>
         @<a href="@href" class="@(Active == key ? "on" : "")" aria-current="@(Active == key ? "page" : null)"><Icon Name="@icon" Size="23" />@label</a>;
-
-    private RenderFragment Entry(string icon, string title, string sub, string feature, string href) =>
-        @<a class="lrow flat" href="@href" @onclick="() => open = false">
-            <span class="sq"><Icon Name="@icon" /></span>
-            <span class="body"><span class="t">@title</span><span class="s">@sub</span></span>
-            <PermBadge Feature="@feature" />
-        </a>;
-
-    private void OpenAdd() { choosing = false; open = true; }
-
-    /// <summary>Per l'appello propone gli eventi più vicini: in corso, dei prossimi giorni e dell'ultimo mese.</summary>
-    private async Task ChooseEvent()
-    {
-        choosing = true;
-        rollCall = null;
-        try
-        {
-            var now = DateTimeOffset.UtcNow;
-            var near = (await Bands.GetEventsAsync(Ctx.Current!.Id))
-                .Where(e => e.StartsAt > now.AddDays(-31) && e.StartsAt < now.AddDays(7))
-                .OrderBy(e => e.StartsAt <= now && e.EndsAt >= now ? 0 : Math.Abs((e.StartsAt - now).TotalMinutes)).Take(8).ToList();
-            var starts = await Time.ToLocalAsync(near.Select(e => e.StartsAt));
-            rollCall = near.Zip(starts).ToList();
-        }
-        catch { rollCall = new(); }
-    }
 
     public void Dispose() => Ctx.Changed -= OnChanged;
 }

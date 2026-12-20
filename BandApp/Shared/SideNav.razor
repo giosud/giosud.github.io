@@ -1,0 +1,67 @@
+@* Menu laterale per tablet e computer (da 768 px). Su telefono è nascosto dal CSS e si usa la barra in basso. *@
+@implements IDisposable
+@inject BandContext Ctx
+@inject NavigationManager Nav
+
+@if (Ctx.Current is { } b && Group() is { } g)
+{
+    <nav class="tabbar sidenav no-print" aria-label="Sezioni">
+        <div class="rail-brand"><BandLogo Url="@b.LogoUrl" Name="@b.Name" Size="34" /><span>@b.Name</span></div>
+        @Item("home", "Home", "home", $"bande/{b.Id}/home", g)
+        @Item("agenda", "Agenda", "calendar", $"bande/{b.Id}/agenda", g)
+        @Item("brani", "Brani", "music", $"bande/{b.Id}/repertorio", g)
+        @if (!Ctx.IsReinforcement)
+        {
+            @Item("banda", "Banda", "users", Ctx.CanRead(Features.Members) ? $"bande/{b.Id}/membri" : $"bande/{b.Id}", g)
+            <div class="subnav">
+                @if (Ctx.CanRead(Features.Members)) { @Sub("Membri", $"bande/{b.Id}/membri") }
+                @Sub("Informazioni", $"bande/{b.Id}")
+                @if (Ctx.CanRead(Features.Instruments)) { @Sub("Strumenti", $"bande/{b.Id}/strumenti") }
+                @if (Ctx.CanRead(Features.Uniforms)) { @Sub("Divise", $"bande/{b.Id}/divise") }
+                @if (Ctx.CanRead(Features.Inventory)) { @Sub("Inventario", $"bande/{b.Id}/inventario") }
+                @if (Ctx.CanRead(Features.Polls)) { @Sub("Sondaggi", $"bande/{b.Id}/sondaggi") }
+                @if (b.Role == Roles.Admin) { @Sub("Permessi", $"bande/{b.Id}/permessi") }
+            </div>
+        }
+        @if (Ctx.CanAddSomething)
+        {
+            <div class="fab-slot"><button type="button" class="fab" aria-label="Aggiungi" title="Aggiungi" @onclick="Ctx.RequestAdd"><Icon Name="plus" Size="28" /><span class="fab-label">Aggiungi</span></button></div>
+        }
+    </nav>
+}
+
+@code {
+    protected override void OnInitialized() { Ctx.Changed += OnChanged; Nav.LocationChanged += OnNav; }
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+    private void OnNav(object? s, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+
+    /// <summary>Sezione dell'indirizzo attuale, oppure null se non siamo in una pagina della banda.</summary>
+    private string? Group()
+    {
+        var parts = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].Trim('/').Split('/');
+        if (parts.Length < 2 || parts[0] != "bande" || !Guid.TryParse(parts[1], out _)) return null;
+        var sec = parts.Length > 2 ? parts[2] : "";
+        return sec switch
+        {
+            "home" or "bacheca" or "notifiche" => "home",
+            "agenda" or "eventi" or "ricorrenze" or "appello-qr" or "statistiche" => "agenda",
+            "repertorio" => "brani",
+            "" or "membri" or "strumenti" or "divise" or "inventario" or "sondaggi" or "permessi" => "banda",
+            _ => "",
+        };
+    }
+
+    private RenderFragment Item(string key, string label, string icon, string href, string active) =>
+        @<a href="@href" class="@(active == key ? "on" : "")" aria-current="@(active == key ? "page" : null)"><Icon Name="@icon" Size="23" />@label</a>;
+
+    private RenderFragment Sub(string label, string href) =>
+        @<a href="@href" class="sub @(IsHere(href) ? "on" : "")">@label</a>;
+
+    private bool IsHere(string href)
+    {
+        var here = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].Trim('/');
+        return here.Equals(href, StringComparison.OrdinalIgnoreCase) || (href.Split('/').Length > 2 && here.StartsWith(href + "/", StringComparison.OrdinalIgnoreCase));
+    }
+
+    public void Dispose() { Ctx.Changed -= OnChanged; Nav.LocationChanged -= OnNav; }
+}
