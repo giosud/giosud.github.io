@@ -547,4 +547,19 @@ public class PartDetectorTests
         Assert.DoesNotContain(ocr.Calls, c => c.Page == 3 && c.Rot is 0 or 180);
         Assert.True(ocr.Calls.Count(c => c.Page == 3) <= 2, "troppe prove per una pagina di continuazione");
     }
+
+    [Fact]
+    public async Task Partitura_Con_I_Nomi_Dei_Righi_Su_Ogni_Pagina_Va_Al_Direttore()
+    {
+        var pdf = new TestPdf();
+        for (var i = 0; i < 3; i++)
+            pdf.Add(null, 0, 0, "Fl. 1, 2", "Clarinetto 1", "Clarinetto 2", "Sax contralto", "Tromba 1", "Tromba 2", $"battuta {i * 10}");  // 1-3 partitura
+        pdf.Add("Flauto 1");        // 4
+        pdf.Add("Flauto 2");        // 5
+        pdf.Add("Timpani");         // 6
+        pdf.Add("Basso tuba");      // 7
+        var r = await Run(pdf);
+        Assert.Equal((1, 3), Range(r, Dir));
+        Assert.Equal((4, 4), Range(r, Fl1));
+    }
 }

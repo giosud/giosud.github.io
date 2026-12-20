@@ -5,7 +5,7 @@ Prove fatte sui 6 PDF di Giorgio, con lo stesso motore OCR (Tesseract) e le stes
 
 | PDF | Pagine | Chiamate OCR prima | Chiamate OCR ora | Cosa cambia nel risultato |
 |---|---|---|---|---|
-| Indiana Jones | 142 | 226 | 0 | Prima nessuna parte (simboli musicali scambiati per testo illeggibile, tutto all'OCR); ora tutte le parti dal testo del PDF, numeri di pagina "2 Flute" non aprono più parti nuove |
+| Indiana Jones | 142 | 226 | 0 | Prima nessuna parte (simboli musicali scambiati per testo illeggibile, tutto all OCR); ora tutte le parti dal testo del PDF, partitura 1-28 al Direttore, numeri di pagina "2 Flute" non aprono più parti nuove |
 | Superman | 116 | 190 | 140 | "Ist"/"1st & 2nd" letti bene (Corni 1-2, Sax 1, Tromboni), partitura 1-32 al Direttore |
 | Memory | 113 | 81 | 41 | "1st & 2nd Horns" a entrambi i corni, "Clarinet in E~" al clarinetto piccolo, "Bass in Eb" al basso tuba, partitura 2-21 |
 | Braveheart | 81 | 64 | 56 | La partitura (pag. 2-33) non viene più spezzata in "Corno" e "Oboe" dai nomi dei righi; pagine di traverso raddrizzate |

@@ -387,6 +387,35 @@ public static class PartDetector
         // (o un'indicazione nella musica). Quelle pagine restano a ciò che le precede.
         if (markers.Count > 0) DropStrayStarts(parts, unmatched, markers, Unassigned);
 
+        // più pagine di seguito con i nomi di tutti gli strumenti, prima delle parti: non è l'elenco dell'organico (una pagina)
+        // ma la partitura, che su ogni pagina scrive i nomi dei righi
+        if (matcher.ScoreInstrument is { } sc0 && parts.All(p => p.Instrument.Id != sc0.Id) && parts.Count >= 3)
+        {
+            var firstPart = parts.Min(p => p.FromPage);
+            bool IsIndex(int pg) => scans[pg - 1].Candidates.Any(c => c.Key == "!indice");
+            (int From, int To)? best = null;
+            for (var pg = 1; pg < firstPart; pg++)
+            {
+                if (!IsIndex(pg)) continue;
+                var end = pg;
+                while (end + 1 < firstPart && IsIndex(end + 1)) end++;
+                if (end > pg && (best is null || end - pg > best.Value.To - best.Value.From)) best = (pg, end);
+                pg = end;
+            }
+            if (best is { } run)
+            {
+                parts.Add(new DetectedPart(sc0, run.From, run.To, 0.6, "Partitura generale (righi di tutti gli strumenti)"));
+                for (var i = unassigned.Count - 1; i >= 0; i--)
+                {
+                    var r = unassigned[i];
+                    if (r.To < run.From || r.From > run.To) continue;
+                    unassigned.RemoveAt(i);
+                    if (r.From < run.From) unassigned.Add(r with { To = run.From - 1 });
+                    if (r.To > run.To) unassigned.Add(r with { From = run.To + 1 });
+                }
+            }
+        }
+
         // partitura generale: nelle edizioni a stampa precede le parti dei singoli strumenti ed è l'ultimo gruppo di pagine
         // "senza nome" prima della prima parte riconosciuta (l'elenco dell'organico in coda al gruppo non ne fa parte)
         if (matcher.ScoreInstrument is { } score && parts.Count(p => p.Instrument.Id != score.Id) >= 3)
