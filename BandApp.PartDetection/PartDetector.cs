@@ -321,6 +321,7 @@ public static class PartDetector
         var unmatched = new List<UnmatchedPart>();
         var unassigned = new List<PageRange>();
 
+        var strongUnmatched = new HashSet<int>();   // inizi sicuri di parti di strumenti che la banda non ha
         string? currentKey = null;
         var open = new List<(Candidate Cand, int From)>();
 
@@ -329,7 +330,11 @@ public static class PartDetector
             foreach (var (c, from) in open)
             {
                 if (c.Instrument is { } inst) parts.Add(new DetectedPart(inst, from, lastPage, Math.Round(c.Confidence, 2), c.Label));
-                else unmatched.Add(new UnmatchedPart(c.Label, from, lastPage));
+                else
+                {
+                    unmatched.Add(new UnmatchedPart(c.Label, from, lastPage));
+                    if (c.Confidence >= 0.85) strongUnmatched.Add(from);
+                }
             }
             open.Clear();
         }
@@ -462,6 +467,48 @@ public static class PartDetector
                             if (r.To > to) unassigned.Add(r with { From = to + 1 });
                         }
                     }
+                }
+            }
+        }
+
+        // scansioni con un testo OCR di pessima qualità già nel PDF (es. Acrobat): nella partitura i nomi dei righi letti male
+        // danno inizi di parte deboli e pagine senza nome. Se prima della prima parte "sicura" c'è una prova della partitura
+        // (una parte del Direttore o almeno due pagine con i nomi di tutti gli strumenti), tutto il blocco è la partitura.
+        if (matcher.ScoreInstrument is { } sc3)
+        {
+            bool Strong(DetectedPart p) => p.Instrument.Id != sc3.Id && (p.Confidence >= 0.85 || markers.Contains(p.FromPage));
+            var strong = parts.Where(Strong).ToList();
+            // anche una parte di uno strumento che la banda non ha (es. Arpa) è un inizio sicuro, se parte da un frontespizio o da un titolo chiaro
+            var namedStarts = unmatched.Where(u => u.Label != "Parte non riconosciuta" && (markers.Contains(u.FromPage) || strongUnmatched.Contains(u.FromPage))).Select(u => u.FromPage);
+            if (strong.Count >= 3)
+            {
+                var firstStrong = strong.Select(p => p.FromPage).Concat(namedStarts).Min();
+                bool IsIndex(int pg) => scans[pg - 1].Candidates.Any(c => c.Key == "!indice");
+                var indexPages = Enumerable.Range(1, firstStrong - 1).Where(IsIndex).ToList();
+                var scoreHere = parts.Where(p => p.Instrument.Id == sc3.Id && p.FromPage < firstStrong).ToList();
+                if (scoreHere.Count > 0 || indexPages.Count >= 2)
+                {
+                    var starts = scoreHere.Select(p => p.FromPage)
+                        .Concat(indexPages.Take(1))
+                        .Concat(unmatched.Where(u => u.Label == "Parte non riconosciuta" && u.FromPage < firstStrong).Select(u => u.FromPage));
+                    var from = starts.Min();
+                    var to = firstStrong - 1;
+                    while (to > from && IsIndex(to) && !scoreHere.Any(p => p.ToPage >= to)) to--;
+                    var label = scoreHere.FirstOrDefault()?.Label ?? "Partitura generale (dedotta)";
+                    var conf = scoreHere.Count > 0 ? scoreHere.Max(p => p.Confidence) : 0.5;
+                    parts.RemoveAll(p => p.FromPage >= from && p.FromPage < firstStrong);
+                    unmatched.RemoveAll(u => u.FromPage >= from && u.FromPage < firstStrong);
+                    parts.Add(new DetectedPart(sc3, from, to, conf, label));
+                    for (var i = unassigned.Count - 1; i >= 0; i--)
+                    {
+                        var r = unassigned[i];
+                        if (r.To < from || r.From > to) continue;
+                        unassigned.RemoveAt(i);
+                        if (r.From < from) unassigned.Add(r with { To = from - 1 });
+                        if (r.To > to) unassigned.Add(r with { From = to + 1 });
+                    }
+                    for (var pg = to + 1; pg < firstStrong; pg++)
+                        if (!parts.Any(p => p.FromPage <= pg && pg <= p.ToPage) && !unassigned.Any(r => r.From <= pg && pg <= r.To)) Unassigned(pg);
                 }
             }
         }
