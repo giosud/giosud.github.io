@@ -7,11 +7,12 @@
 @if (Ctx.Current is { } b)
 {
     <nav class="tabbar no-print" aria-label="Sezioni">
+        <div class="rail-brand"><BandLogo Url="@b.LogoUrl" Name="@b.Name" Size="34" /><span>@b.Name</span></div>
         @Tab("home", "Home", "home", $"bande/{b.Id}/home")
         @Tab("agenda", "Agenda", "calendar", $"bande/{b.Id}/agenda")
         @if (Ctx.CanAddSomething)
         {
-            <div class="fab-slot"><button type="button" class="fab" aria-label="Aggiungi" title="Aggiungi" @onclick="OpenAdd"><Icon Name="plus" Size="28" /></button></div>
+            <div class="fab-slot"><button type="button" class="fab" aria-label="Aggiungi" title="Aggiungi" @onclick="OpenAdd"><Icon Name="plus" Size="28" /><span class="fab-label">Aggiungi</span></button></div>
         }
         @Tab("brani", "Brani", "music", $"bande/{b.Id}/repertorio")
         @if (!Ctx.IsReinforcement)
