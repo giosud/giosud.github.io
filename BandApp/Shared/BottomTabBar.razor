@@ -39,6 +39,7 @@
         else
         {
             @if (Ctx.CanManage(Features.Board)) { @Entry("megaphone", "Avviso in bacheca", "un messaggio alla banda", Features.Board, $"bande/{b.Id}/bacheca/nuovo") }
+            @if (Ctx.CanManage(Features.Inventory)) { @Entry("box", "Nuovo oggetto", "inventario della banda", Features.Inventory, $"bande/{b.Id}/inventario?nuovo=1") }
             @if (Ctx.CanManage(Features.Polls) && !Ctx.IsReinforcement) { @Entry("chart", "Nuovo sondaggio", "una domanda alla banda", Features.Polls, $"bande/{b.Id}/sondaggi?nuovo=1") }
             @if (Ctx.CanManage(Features.Events))
             {

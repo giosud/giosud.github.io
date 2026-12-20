@@ -351,6 +351,7 @@ public static class Features
     public const string Repertoire = "repertoire";
     public const string Uniforms = "uniforms";
     public const string Polls = "polls";
+    public const string Inventory = "inventory";
 
     /// <summary>Funzionalità dell'app, nell'ordine in cui compaiono nei permessi.</summary>
     public static readonly (string Key, string Label)[] All =
@@ -364,6 +365,7 @@ public static class Features
         (Board, "Bacheca"),
         (Uniforms, "Divise"),
         (Polls, "Sondaggi"),
+        (Inventory, "Inventario"),
     };
 
     public static string LevelLabel(int level) => level switch
@@ -489,6 +491,8 @@ public class AppNotification : BaseModel
     [Column("post_id")] public Guid? PostId { get; set; }
     /// <summary>Sondaggio a cui si riferisce la notifica.</summary>
     [Column("poll_id")] public Guid? PollId { get; set; }
+    /// <summary>Oggetto dell'inventario a cui si riferisce la notifica.</summary>
+    [Column("inventory_item_id")] public Guid? InventoryItemId { get; set; }
     [Column("title")] public string Title { get; set; } = "";
     [Column("body")] public string? Body { get; set; }
     [Column("created_at")] public DateTimeOffset CreatedAt { get; set; }
@@ -609,4 +613,57 @@ public class PollMissing
 {
     [JsonPropertyName("member_id")] public Guid MemberId { get; set; }
     [JsonPropertyName("full_name")] public string FullName { get; set; } = "";
+}
+
+
+/// <summary>Un oggetto dell'inventario: singolo (assegnabile) o a quantità (solo conteggio).</summary>
+[Table("inventory_items")]
+public class InventoryItem : BaseModel
+{
+    [PrimaryKey("id", false)] public Guid Id { get; set; }
+    [Column("band_id")] public Guid BandId { get; set; }
+    [Column("name")] public string Name { get; set; } = "";
+    [Column("category")] public string Category { get; set; } = "altro";
+    [Column("kind")] public string Kind { get; set; } = "single";
+    [Column("quantity")] public int? Quantity { get; set; }
+    [Column("serial")] public string? Serial { get; set; }
+    [Column("condition")] public string Condition { get; set; } = "buono";
+    [Column("location")] public string? Location { get; set; }
+    [Column("notes")] public string? Notes { get; set; }
+    [Column("photo_url")] public string? PhotoUrl { get; set; }
+    [Column("holder_member_id")] public Guid? HolderMemberId { get; set; }
+    [Column("loan_since")] public DateTime? LoanSince { get; set; }
+    [Column("reminded_at", ignoreOnInsert: true, ignoreOnUpdate: true)] public DateTimeOffset? RemindedAt { get; set; }
+    [Column("reminder_note", ignoreOnInsert: true, ignoreOnUpdate: true)] public string? ReminderNote { get; set; }
+    [Column("created_at", ignoreOnInsert: true, ignoreOnUpdate: true)] public DateTimeOffset CreatedAt { get; set; }
+
+    public bool IsQuantity => Kind == "quantity";
+}
+
+/// <summary>Storico dei prestiti di un oggetto (si compila da solo nel database).</summary>
+[Table("inventory_loans")]
+public class InventoryLoan : BaseModel
+{
+    [PrimaryKey("id", false)] public Guid Id { get; set; }
+    [Column("item_id")] public Guid ItemId { get; set; }
+    [Column("member_name")] public string MemberName { get; set; } = "";
+    [Column("start_date")] public DateTime StartDate { get; set; }
+    [Column("end_date")] public DateTime? EndDate { get; set; }
+}
+
+public static class InventoryInfo
+{
+    public static readonly (string Key, string Label)[] Categories =
+    {
+        ("strumento", "Strumento"), ("percussioni", "Percussioni"), ("leggii", "Leggii"), ("altro", "Altro"),
+    };
+
+    public static readonly (string Key, string Label)[] Conditions =
+    {
+        ("ottimo", "Ottimo"), ("buono", "Buono"), ("da_riparare", "Da riparare"), ("in_riparazione", "In riparazione"), ("fuori_uso", "Fuori uso"),
+    };
+
+    public static string CategoryLabel(string key) => Categories.FirstOrDefault(c => c.Key == key).Label ?? key;
+    public static string ConditionLabel(string key) => Conditions.FirstOrDefault(c => c.Key == key).Label ?? key;
+    public static bool NeedsRepair(string key) => key is "da_riparare" or "in_riparazione";
 }

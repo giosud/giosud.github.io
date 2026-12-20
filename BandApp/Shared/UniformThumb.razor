@@ -5,10 +5,11 @@
 }
 else
 {
-    <span class="uni-thumb vuota" aria-hidden="true" style="width:@(Size)px;height:@(Size)px"><Icon Name="shirt" Size="@(Size * 5 / 12)" /></span>
+    <span class="uni-thumb vuota" aria-hidden="true" style="width:@(Size)px;height:@(Size)px"><Icon Name="@IconName" Size="@(Size * 5 / 12)" /></span>
 }
 
 @code {
     [Parameter] public string? Url { get; set; }
     [Parameter] public int Size { get; set; } = 48;
+    [Parameter] public string IconName { get; set; } = "shirt";
 }

@@ -28,7 +28,7 @@ public class BandContext
     public bool CanManage(string feature) => Perms.TryGetValue(feature, out var l) && l >= 2;
 
     /// <summary>Almeno una voce del pulsante + è disponibile.</summary>
-    public bool CanAddSomething => new[] { Features.Board, Features.Events, Features.Attendance, Features.Repertoire, Features.Members }.Any(CanManage) || (CanManage(Features.Polls) && !IsReinforcement);
+    public bool CanAddSomething => new[] { Features.Board, Features.Events, Features.Attendance, Features.Repertoire, Features.Members, Features.Inventory }.Any(CanManage) || (CanManage(Features.Polls) && !IsReinforcement);
 
     /// <summary>Carica le bande e sceglie quella in uso: l'ultima aperta o, se non c'è più, la prima dell'elenco.</summary>
     public async Task LoadAsync()

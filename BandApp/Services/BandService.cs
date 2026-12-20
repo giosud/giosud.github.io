@@ -405,6 +405,60 @@ public class BandService
     public Task DeletePollAsync(Guid pollId) =>
         _db.From<Poll>().Filter("id", Operator.Equals, pollId.ToString()).Delete();
 
+    // ---------- Inventario ----------
+
+    private const string InventoryBucket = "inventory-photos";
+
+    /// <summary>Tutti gli oggetti (chi non ha il permesso riceve solo quelli che ha in prestito).</summary>
+    public async Task<List<InventoryItem>> GetInventoryAsync(Guid bandId) =>
+        (await _db.From<InventoryItem>().Filter("band_id", Operator.Equals, bandId.ToString())
+            .Order("name", Ordering.Ascending).Get()).Models;
+
+    public async Task<List<InventoryItem>> GetMyInventoryAsync(Guid bandId, Guid memberId) =>
+        (await _db.From<InventoryItem>().Filter("band_id", Operator.Equals, bandId.ToString())
+            .Filter("holder_member_id", Operator.Equals, memberId.ToString())
+            .Order("name", Ordering.Ascending).Get()).Models;
+
+    public async Task<List<InventoryLoan>> GetInventoryLoansAsync(Guid itemId) =>
+        (await _db.From<InventoryLoan>().Filter("item_id", Operator.Equals, itemId.ToString())
+            .Order("start_date", Ordering.Descending).Get()).Models;
+
+    public async Task<InventoryItem> SaveInventoryItemAsync(InventoryItem item, bool isNew) =>
+        isNew ? (await _db.From<InventoryItem>().Insert(item)).Models.First()
+              : (await _db.From<InventoryItem>().Update(item)).Models.FirstOrDefault() ?? item;
+
+    public async Task DeleteInventoryItemAsync(InventoryItem item)
+    {
+        await _db.From<InventoryItem>().Filter("id", Operator.Equals, item.Id.ToString()).Delete();
+        if (PhotoPath(item.PhotoUrl, InventoryBucket) is { } old) await TryRemoveFrom(InventoryBucket, old);
+    }
+
+    public async Task UploadInventoryPhotoAsync(InventoryItem item, byte[] bytes, string contentType)
+    {
+        var ext = contentType switch { "image/png" => "png", "image/webp" => "webp", _ => "jpg" };
+        var path = $"{item.BandId}/{item.Id}-{DateTime.UtcNow:yyyyMMddHHmmss}.{ext}";
+        var bucket = _db.Storage.From(InventoryBucket);
+        await bucket.Upload(bytes, path, new Supabase.Storage.FileOptions { ContentType = contentType, Upsert = false });
+        var oldPath = PhotoPath(item.PhotoUrl, InventoryBucket);
+        item.PhotoUrl = bucket.GetPublicUrl(path).TrimEnd('?');
+        if (oldPath is not null) await TryRemoveFrom(InventoryBucket, oldPath);
+    }
+
+    public async Task RemoveInventoryPhotoAsync(InventoryItem item)
+    {
+        var oldPath = PhotoPath(item.PhotoUrl, InventoryBucket);
+        item.PhotoUrl = null;
+        if (oldPath is not null) await TryRemoveFrom(InventoryBucket, oldPath);
+    }
+
+    /// <summary>Chiede a chi ha l'oggetto di riportarlo (notifica con messaggio facoltativo).</summary>
+    public Task RemindInventoryAsync(Guid itemId, string? note) =>
+        _db.Rpc("inventory_remind", new Dictionary<string, object?> { ["p_item_id"] = itemId, ["p_note"] = note });
+
+    /// <summary>Segnala un problema a chi gestisce l'inventario. Ritorna quante persone sono state avvisate.</summary>
+    public async Task<int> ReportInventoryProblemAsync(Guid itemId, string note) =>
+        JsonSerializer.Deserialize<int>((await _db.Rpc("inventory_report_problem", new Dictionary<string, object?> { ["p_item_id"] = itemId, ["p_note"] = note })).Content ?? "0");
+
     // ---------- Divise ----------
 
     private const string UniformBucket = "uniform-photos";
@@ -447,9 +501,9 @@ public class BandService
         if (oldPath is not null) await TryRemoveFrom(UniformBucket, oldPath);
     }
 
-    private static string? PhotoPath(string? url)
+    private static string? PhotoPath(string? url, string bucket = UniformBucket)
     {
-        const string marker = "/" + UniformBucket + "/";
+        var marker = "/" + bucket + "/";
         var i = url?.IndexOf(marker, StringComparison.Ordinal) ?? -1;
         return i < 0 ? null : url![(i + marker.Length)..].Split('?')[0];
     }

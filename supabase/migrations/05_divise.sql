@@ -12,18 +12,18 @@
 -- ---------------------------------------------------------------------
 alter table public.profile_permissions drop constraint if exists profile_permissions_feature_check;
 alter table public.profile_permissions add constraint profile_permissions_feature_check
-    check (feature in ('band', 'members', 'instruments', 'events', 'attendance', 'board', 'repertoire', 'uniforms', 'polls'));
+    check (feature in ('band', 'members', 'instruments', 'events', 'attendance', 'board', 'repertoire', 'uniforms', 'polls', 'inventory'));
 
 alter table public.member_permissions drop constraint if exists member_permissions_feature_check;
 alter table public.member_permissions add constraint member_permissions_feature_check
-    check (feature in ('band', 'members', 'instruments', 'events', 'attendance', 'board', 'repertoire', 'uniforms', 'polls'));
+    check (feature in ('band', 'members', 'instruments', 'events', 'attendance', 'board', 'repertoire', 'uniforms', 'polls', 'inventory'));
 
 create or replace function public.my_permissions(p_band_id uuid)
 returns table (feature text, level smallint)
 language sql stable security definer set search_path = public
 as $$
     select f.feature, public.member_level(public.my_member_id(p_band_id), f.feature)
-    from unnest(array['band', 'members', 'instruments', 'events', 'attendance', 'board', 'repertoire', 'uniforms', 'polls']) as f(feature)
+    from unnest(array['band', 'members', 'instruments', 'events', 'attendance', 'board', 'repertoire', 'uniforms', 'polls', 'inventory']) as f(feature)
     where public.is_band_member(p_band_id);
 $$;
 
@@ -32,7 +32,7 @@ returns table (feature text, level smallint)
 language sql stable security definer set search_path = public
 as $$
     select f.feature, public.member_level(p_member_id, f.feature)
-    from unnest(array['band', 'members', 'instruments', 'events', 'attendance', 'board', 'repertoire', 'uniforms', 'polls']) as f(feature)
+    from unnest(array['band', 'members', 'instruments', 'events', 'attendance', 'board', 'repertoire', 'uniforms', 'polls', 'inventory']) as f(feature)
     where exists (select 1 from public.band_members m
                   where m.id = p_member_id
                     and (m.user_id = auth.uid() or public.is_band_admin(m.band_id)));

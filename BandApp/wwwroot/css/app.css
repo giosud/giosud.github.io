@@ -483,3 +483,18 @@ svg.ic { flex: none; display: block; }
 .poll-pill.todo { background: var(--red-bg); color: var(--red-fg); }
 .poll-pill.done { background: var(--surface-2); color: var(--sub); }
 .poll-card { border: 1.5px solid var(--accent); }
+
+/* Inventario */
+.inv-kv { padding-top: .3rem; padding-bottom: .3rem; }
+.inv-kv > div { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px dotted var(--line); }
+.inv-kv > div:last-child { border-bottom: 0; }
+.inv-kv span { color: var(--sub); }
+.inv-kv b { text-align: right; }
+.inv-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.inv-stats > div { background: var(--surface); border-radius: 14px; padding: .55rem .3rem; text-align: center; }
+.inv-stats b { display: block; font-family: var(--serif, Georgia, serif); font-size: 1.5rem; }
+.inv-stats small { color: var(--sub); font-size: .72rem; }
+.inv-alert { border: 1.5px solid var(--red-fg, #a02820); background: var(--red-bg, #fbd5d1); color: var(--red-fg, #a02820); }
+.inv-alert .note, .inv-alert div { color: inherit; }
+.inv-loan { background: var(--surface); }
+.srch-box input { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: .6rem .8rem; color: var(--text); }
