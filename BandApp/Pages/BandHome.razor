@@ -34,7 +34,7 @@ else
 
         @if (next is not null)
         {
-            <div @ref="ticketBox"><Ticket Event="next" Now="now" Guest="@Ctx.IsReinforcement" Counts="@manageEvents" OnRespond="Respond" /></div>
+            <div @ref="ticketBox"><Ticket Event="next" Uniform="nextUniform" Now="now" Guest="@Ctx.IsReinforcement" Counts="@manageEvents" OnRespond="Respond" /></div>
         }
         else if (CanRead(Features.Events))
         {
@@ -97,6 +97,7 @@ else
 
     private List<BoardItem> posts = new();
     private AgendaEvent? next;
+    private Uniform? nextUniform;
     private DateTime now = DateTime.Now;
     private int openRequests, upcoming;
     private string instruments = "";
@@ -120,6 +121,12 @@ else
             var coming = (await Feed.AgendaAsync(Band!, MyMemberId)).Where(e => e.End > now).OrderBy(e => e.Start).ToList();
             upcoming = coming.Count(e => e.MyResponse is not null);
             next = manageEvents ? coming.FirstOrDefault() : coming.FirstOrDefault(e => e.MyResponse is not null);
+        }
+        nextUniform = null;
+        if (next?.UniformId is { } uid && CanRead(Features.Uniforms))
+        {
+            try { nextUniform = await Bands.GetUniformAsync(uid); }
+            catch { /* script delle divise non ancora eseguito: il biglietto si vede senza */ }
         }
         if (CanManage(Features.Repertoire)) openRequests = (await Bands.GetOpenPartRequestsAsync(BandId)).Count;
         if (Ctx.IsReinforcement)
