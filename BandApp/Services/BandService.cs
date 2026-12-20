@@ -356,6 +356,55 @@ public class BandService
     public async Task AddEventMemberNoticeAsync(Guid eventId, Guid bandId, string audience, List<Guid> memberIds) =>
         await _db.From<EventNotice>().Insert(new EventNotice { EventId = eventId, BandId = bandId, Kind = "updated", Audience = audience, TargetMembers = memberIds });
 
+    // ---------- Sondaggi ----------
+
+    public async Task<List<Poll>> GetPollsAsync(Guid bandId) =>
+        (await _db.From<Poll>().Filter("band_id", Operator.Equals, bandId.ToString())
+            .Order("created_at", Ordering.Descending).Get()).Models;
+
+    public async Task<Poll?> GetPollAsync(Guid id) =>
+        (await _db.From<Poll>().Filter("id", Operator.Equals, id.ToString()).Get()).Models.FirstOrDefault();
+
+    public async Task<List<PollOption>> GetPollOptionsAsync(Guid pollId) =>
+        (await _db.From<PollOption>().Filter("poll_id", Operator.Equals, pollId.ToString())
+            .Order("position", Ordering.Ascending).Get()).Models;
+
+    /// <summary>Le mie risposte a tutti i sondaggi della banda.</summary>
+    public async Task<List<PollVote>> GetMyPollVotesAsync(Guid bandId) =>
+        (await _db.From<PollVote>().Filter("band_id", Operator.Equals, bandId.ToString()).Get()).Models;
+
+    /// <summary>Crea il sondaggio con le sue risposte e, se richiesto, avvisa la banda.</summary>
+    public async Task<Poll> CreatePollAsync(Poll poll, IList<string> labels, bool notify)
+    {
+        var saved = (await _db.From<Poll>().Insert(poll)).Models.First();
+        var options = labels.Select((l, i) => new PollOption { PollId = saved.Id, BandId = saved.BandId, Label = l, Position = i }).ToList();
+        await _db.From<PollOption>().Insert(options);
+        if (notify) await PollNotifyAsync(saved.Id, false);
+        return saved;
+    }
+
+    public Task CastVoteAsync(Guid pollId, IEnumerable<Guid> optionIds) =>
+        _db.Rpc("cast_vote", new Dictionary<string, object?> { ["p_poll_id"] = pollId, ["p_option_ids"] = optionIds.ToList() });
+
+    public async Task<List<PollResultRow>> GetPollResultsAsync(Guid pollId) =>
+        JsonSerializer.Deserialize<List<PollResultRow>>((await _db.Rpc("poll_results", new Dictionary<string, object?> { ["p_poll_id"] = pollId })).Content ?? "[]") ?? new();
+
+    public async Task<List<PollStat>> GetPollStatsAsync(Guid bandId) =>
+        JsonSerializer.Deserialize<List<PollStat>>((await _db.Rpc("poll_stats", new Dictionary<string, object?> { ["p_band_id"] = bandId })).Content ?? "[]") ?? new();
+
+    public async Task<List<PollMissing>> GetPollMissingAsync(Guid pollId) =>
+        JsonSerializer.Deserialize<List<PollMissing>>((await _db.Rpc("poll_missing", new Dictionary<string, object?> { ["p_poll_id"] = pollId })).Content ?? "[]") ?? new();
+
+    /// <summary>Avvisa la banda del sondaggio, o ricorda solo a chi non ha risposto. Ritorna quante persone.</summary>
+    public async Task<int> PollNotifyAsync(Guid pollId, bool onlyMissing) =>
+        JsonSerializer.Deserialize<int>((await _db.Rpc("poll_notify", new Dictionary<string, object?> { ["p_poll_id"] = pollId, ["p_only_missing"] = onlyMissing })).Content ?? "0");
+
+    public async Task ClosePollAsync(Guid pollId) =>
+        await _db.From<Poll>().Filter("id", Operator.Equals, pollId.ToString()).Set(x => x.ClosedAt!, DateTimeOffset.UtcNow).Update();
+
+    public Task DeletePollAsync(Guid pollId) =>
+        _db.From<Poll>().Filter("id", Operator.Equals, pollId.ToString()).Delete();
+
     // ---------- Divise ----------
 
     private const string UniformBucket = "uniform-photos";

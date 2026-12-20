@@ -64,7 +64,7 @@ else
                     <span class="hd">Funzione</span>
                     @if (CanEditPermissions) { <span class="hd">Dai profili</span><span class="hd">Eccezione</span> }
                     <span class="hd">Risultato</span>
-                    @foreach (var (key, label) in Features.All)
+                    @foreach (var (key, label) in Features.All.Where(f => f.Key != Features.Polls || role != Roles.Reinforcement))
                     {
                         var result = effective.GetValueOrDefault(key);
                         <b>@label</b>
