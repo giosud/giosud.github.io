@@ -349,6 +349,7 @@ public static class Features
     public const string Attendance = "attendance";
     public const string Board = "board";
     public const string Repertoire = "repertoire";
+    public const string Uniforms = "uniforms";
 
     /// <summary>Funzionalità dell'app, nell'ordine in cui compaiono nei permessi.</summary>
     public static readonly (string Key, string Label)[] All =
@@ -360,6 +361,7 @@ public static class Features
         (Events, "Eventi"),
         (Attendance, "Presenze"),
         (Board, "Bacheca"),
+        (Uniforms, "Divise"),
     };
 
     public static string LevelLabel(int level) => level switch
@@ -406,6 +408,8 @@ public class BandEvent : BaseModel
     [Column("series_id")] public Guid? SeriesId { get; set; }
     /// <summary>Anticipi dei promemoria automatici, in minuti prima dell'inizio.</summary>
     [Column("reminders")] public List<int> Reminders { get; set; } = new();
+    /// <summary>Divisa dell'evento (facoltativa, mai per le prove).</summary>
+    [Column("uniform_id")] public Guid? UniformId { get; set; }
 }
 
 [Table("event_members")]
@@ -504,4 +508,40 @@ public class PartRequest : BaseModel
     [Column("member_id", ignoreOnUpdate: true)] public Guid MemberId { get; set; }
     [Column("status")] public string Status { get; set; } = "open";
     [Column("created_at", ignoreOnInsert: true, ignoreOnUpdate: true)] public DateTimeOffset CreatedAt { get; set; }
+}
+
+
+/// <summary>Una parte della divisa (cappello, giacca...) con un'indicazione facoltativa.</summary>
+public class UniformPart
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("detail")] public string? Detail { get; set; }
+
+    /// <summary>Parti più comuni, proposte quando si compone una divisa.</summary>
+    public static readonly string[] Suggestions =
+    {
+        "Cappello", "Giacca", "Camicia", "Cravatta", "Pantaloni", "Cintura", "Scarpe", "Calze", "Guanti",
+        "Fascia", "Cordone", "Spilla o stemma", "Accessori",
+    };
+}
+
+[Table("uniforms")]
+public class Uniform : BaseModel
+{
+    [PrimaryKey("id", false)] public Guid Id { get; set; }
+    [Column("band_id")] public Guid BandId { get; set; }
+    [Column("name")] public string Name { get; set; } = "";
+    [Column("occasion")] public string? Occasion { get; set; }
+    [Column("notes")] public string? Notes { get; set; }
+    [Column("photo_url")] public string? PhotoUrl { get; set; }
+    [Column("parts")] public List<UniformPart> Parts { get; set; } = new();
+
+    /// <summary>Le prime parti, per le righe dell'elenco ("Cappello, giacca, camicia, +2").</summary>
+    public string Summary(int max = 4)
+    {
+        var names = Parts.Select(p => p.Name).Where(n => !string.IsNullOrWhiteSpace(n)).ToList();
+        if (names.Count == 0) return "Nessuna parte indicata";
+        var shown = string.Join(", ", names.Take(max));
+        return names.Count > max ? $"{shown}, +{names.Count - max}" : shown;
+    }
 }

@@ -26,9 +26,17 @@ else
             <span><Icon Name="clock" Size="16" /> @Event.Start.ToString("HH:mm")–@Event.End.ToString("HH:mm")</span>
             @if (!string.IsNullOrWhiteSpace(Event.Place)) { <span><Icon Name="pin" Size="16" /> @Event.Place</span> }
         </div>
+        @if (Uniform is not null)
+        {
+            <a class="uni" href="bande/@Event.BandId/divise?divisa=@Uniform.Id">
+                <UniformThumb Url="@Uniform.PhotoUrl" Size="34" />
+                <span><span class="eyebrow">Divisa</span><span class="t">@Uniform.Name</span></span>
+                <span class="go"><Icon Name="right" Size="18" /></span>
+            </a>
+        }
         @if (Counts)
         {
-            <div class="counts">
+            <div class="counts" style="margin-top:.8rem">
                 <div><b>@Event.Going</b>ci sono</div>
                 <div><b>@(Event.Total - Event.Going)</b>non vengono</div>
                 <div><b>@Event.Total</b>convocati</div>
@@ -49,6 +57,8 @@ else
     [Parameter] public bool Guest { get; set; }
     /// <summary>Mostra i conteggi delle risposte (chi gestisce gli eventi).</summary>
     [Parameter] public bool Counts { get; set; }
+    /// <summary>Divisa dell'evento, se c'è e l'utente può vederla.</summary>
+    [Parameter] public Uniform? Uniform { get; set; }
     [Parameter] public EventCallback<string> OnRespond { get; set; }
 
     private string Href => $"bande/{Event.BandId}/eventi/{Event.Id}";

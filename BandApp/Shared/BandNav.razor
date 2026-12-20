@@ -9,6 +9,7 @@
         @Link("info", "Info", $"bande/{b.Id}")
         @if (Ctx.CanRead(Features.Instruments)) { @Link("strumenti", "Strumenti", $"bande/{b.Id}/strumenti") }
         @if (Ctx.CanRead(Features.Repertoire)) { @Link("repertorio", "Repertorio", $"bande/{b.Id}/repertorio") }
+        @if (Ctx.CanRead(Features.Uniforms)) { @Link("divise", "Divise", $"bande/{b.Id}/divise") }
         @if (b.Role == Roles.Admin) { @Link("permessi", "Permessi", $"bande/{b.Id}/permessi") }
     </nav>
 }

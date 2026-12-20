@@ -1,0 +1,236 @@
+@page "/bande/{BandId:guid}/divise"
+@attribute [Authorize]
+@inherits BandPageBase
+@inject IJSRuntime JS
+@inject BandFeed Feed
+
+<PageTitle>Divise - BandApp</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || Band is null)
+{
+    <PageState Loaded="Loaded" Title="Banda" Message="Banda non trovata." />
+}
+else if (!CanRead(Features.Uniforms))
+{
+    <AppTopBar Title="Banda" />
+    <div class="page">
+        <BandNav Active="divise" />
+        <p class="empty">Non hai il permesso di vedere le divise della banda.</p>
+    </div>
+    <BottomTabBar Active="banda" />
+}
+else if (editing)
+{
+    <AppTopBar Title="@(isNew ? "Nuova divisa" : "Modifica divisa")" Detail="true" Back="@(isNew ? ListUrl : ViewUrl(editId))" Close="true">
+        <Actions>
+            @if (!isNew) { <button type="button" class="tb-btn" aria-label="Elimina la divisa" title="Elimina" @onclick="Delete"><Icon Name="trash" /></button> }
+        </Actions>
+    </AppTopBar>
+    <div class="page">
+        <FieldBox Label="Nome" Required="true"><input placeholder="Es. Gran gala" maxlength="80" @bind="editName" @bind:event="oninput" /></FieldBox>
+        <FieldBox Label="Quando si usa"><input placeholder="Facoltativo: es. concerti e cerimonie" maxlength="120" @bind="editOccasion" @bind:event="oninput" /></FieldBox>
+
+        <span class="eyebrow">Foto</span>
+        <div class="uni-photo">
+            <UniformThumb Url="@(photoPreview ?? (removePhoto ? null : editPhotoUrl))" Size="96" />
+            <div class="stack">
+                <label class="bt bt-outline bt-sm"><Icon Name="camera" Size="16" /> @(HasPhoto ? "Cambia foto" : "Aggiungi una foto")<InputFile class="d-none" accept="image/png,image/jpeg,image/webp" OnChange="PickPhoto" /></label>
+                @if (HasPhoto) { <button type="button" class="bt bt-link bt-sm align-self-start" @onclick="DropPhoto"><Icon Name="trash" Size="16" /> Togli la foto</button> }
+            </div>
+        </div>
+
+        <span class="eyebrow">Parti della divisa · @parts.Count</span>
+        @if (parts.Count == 0) { <p class="note">Aggiungi le parti qui sotto: cappello, giacca, camicia...</p> }
+        @for (var i = 0; i < parts.Count; i++)
+        {
+            var idx = i;
+            var p = parts[idx];
+            <div class="uni-part-edit" @key="p">
+                <div class="grow">
+                    <input class="nm" aria-label="Nome della parte" placeholder="Parte" maxlength="60" @bind="p.Name" @bind:event="oninput" />
+                    <input class="dt" aria-label="Descrizione della parte" placeholder="Descrizione (facoltativa)" maxlength="120" @bind="p.Detail" @bind:event="oninput" />
+                </div>
+                <span class="d-flex">
+                    <button type="button" class="ibtn" disabled="@(idx == 0)" aria-label="Sposta su" title="Sposta su" @onclick="() => Move(idx, -1)"><Icon Name="up" Size="18" /></button>
+                    <button type="button" class="ibtn" disabled="@(idx == parts.Count - 1)" aria-label="Sposta giù" title="Sposta giù" @onclick="() => Move(idx, 1)"><Icon Name="down" Size="18" /></button>
+                    <button type="button" class="ibtn red" aria-label="Togli la parte" title="Togli" @onclick="() => parts.RemoveAt(idx)"><Icon Name="x" Size="18" /></button>
+                </span>
+            </div>
+        }
+        <div class="fchips wrap">
+            @foreach (var s in UniformPart.Suggestions.Where(s => !parts.Any(p => Same(p.Name, s))))
+            {
+                <button type="button" class="fchip dash" @onclick="() => AddPart(s)"><Icon Name="plus" Size="13" /> @s</button>
+            }
+            <button type="button" class="fchip dash" @onclick="() => AddPart(string.Empty)"><Icon Name="edit" Size="13" /> Altra parte</button>
+        </div>
+
+        <FieldBox Label="Note"><textarea rows="3" placeholder="Facoltative: scarpe, capelli, indicazioni..." maxlength="2000" @bind="editNotes" @bind:event="oninput"></textarea></FieldBox>
+    </div>
+    <ActionBar>
+        <button type="button" class="bt bt-outline" @onclick="Cancel">Annulla</button>
+        <button type="button" class="bt bt-primary" disabled="@(string.IsNullOrWhiteSpace(editName) || saving)" @onclick="Save">Salva</button>
+    </ActionBar>
+}
+else if (view is { } u)
+{
+    <AppTopBar Title="@u.Name" Detail="true" Back="@ListUrl">
+        <Chips>
+            @if (!string.IsNullOrWhiteSpace(u.Occasion)) { <span class="chip">@u.Occasion</span> }
+        </Chips>
+        <Actions>
+            @if (canEdit) { <a class="tb-btn" href="@($"bande/{BandId}/divise?modifica={u.Id}")" aria-label="Modifica la divisa" title="Modifica"><Icon Name="edit" /></a> }
+        </Actions>
+    </AppTopBar>
+    <div class="page">
+        @if (!string.IsNullOrEmpty(u.PhotoUrl)) { <img class="uni-hero" src="@u.PhotoUrl" alt="Foto della divisa @u.Name" /> }
+        <span class="eyebrow">Parti della divisa · @u.Parts.Count</span>
+        @if (u.Parts.Count == 0) { <p class="note">Nessuna parte indicata.</p> }
+        else
+        {
+            <section class="panel uni-parts">
+                @foreach (var p in u.Parts)
+                {
+                    <div class="uni-part"><span class="t">@p.Name</span>@if (!string.IsNullOrWhiteSpace(p.Detail)) { <span class="s">@p.Detail</span> }</div>
+                }
+            </section>
+        }
+        @if (!string.IsNullOrWhiteSpace(u.Notes)) { <FieldBox Label="Note" Static="true"><span style="white-space: pre-line">@u.Notes</span></FieldBox> }
+        <span class="eyebrow">Prossimi eventi con questa divisa</span>
+        @if (upcoming.Count == 0) { <p class="note">Nessun evento in programma con questa divisa.</p> }
+        @foreach (var e in upcoming)
+        {
+            <ListRow Href="@($"bande/{BandId}/eventi/{e.Id}")" Title="@e.Title" Sub="@($"{Dates.Short(e.Start)} · {e.Start:HH:mm}")"><Left><DateBadge Date="e.Start" /></Left></ListRow>
+        }
+    </div>
+    <BottomTabBar Active="banda" />
+}
+else
+{
+    <AppTopBar Title="Banda" />
+    <div class="page">
+        <BandNav Active="divise" />
+        @if (canEdit) { <a class="bt bt-primary bt-block" href="@($"bande/{BandId}/divise?nuova=1")"><Icon Name="plus" Size="18" /> Nuova divisa</a> }
+        @if (uniforms.Count == 0) { <p class="empty">@(canEdit ? "Nessuna divisa: creane una." : "Nessuna divisa indicata dalla banda.")</p> }
+        @foreach (var x in uniforms)
+        {
+            <ListRow @key="x.Id" Title="@x.Name" Sub="@x.Summary()" Tags="@x.Occasion" Href="@ViewUrl(x.Id)"><Left><UniformThumb Url="@x.PhotoUrl" /></Left></ListRow>
+        }
+        @if (uniforms.Count > 0) { <p class="note">@uniforms.Count @(uniforms.Count == 1 ? "divisa" : "divise"). Per i concerti e i servizi si sceglie la divisa nell'evento.</p> }
+    </div>
+    <BottomTabBar Active="banda" />
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "divisa")] public Guid? ViewId { get; set; }
+    [SupplyParameterFromQuery(Name = "modifica")] public Guid? EditId { get; set; }
+    [SupplyParameterFromQuery(Name = "nuova")] public int? NewFlag { get; set; }
+
+    private List<Uniform> uniforms = new();
+    private List<AgendaEvent> upcoming = new();
+    private Uniform? view;
+    private bool canEdit, editing, isNew, saving, removePhoto;
+    private Guid editId;
+    private string editName = "", editOccasion = "", editNotes = "", editPhotoUrl = "";
+    private string? photoPreview;
+    private byte[]? photoBytes;
+    private List<UniformPart> parts = new();
+
+    private string ListUrl => $"bande/{BandId}/divise";
+    private string ViewUrl(Guid id) => $"bande/{BandId}/divise?divisa={id}";
+    private bool HasPhoto => photoPreview is not null || (!removePhoto && !string.IsNullOrEmpty(editPhotoUrl));
+    private static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task LoadAsync()
+    {
+        editing = false; view = null; upcoming = new();
+        if (!CanRead(Features.Uniforms)) return;
+        canEdit = CanManage(Features.Uniforms);
+        uniforms = await Bands.GetUniformsAsync(BandId);
+
+        if (canEdit && NewFlag == 1) { StartEdit(null); return; }
+        if (canEdit && EditId is { } eid && uniforms.FirstOrDefault(x => x.Id == eid) is { } toEdit) { StartEdit(toEdit); return; }
+        if (ViewId is { } vid && uniforms.FirstOrDefault(x => x.Id == vid) is { } found)
+        {
+            view = found;
+            var now = DateTime.Now;
+            upcoming = (await Feed.AgendaAsync(Band!, MyMemberId)).Where(e => e.UniformId == found.Id && e.End > now).OrderBy(e => e.Start).ToList();
+        }
+    }
+
+    // ---------- Modifica ----------
+
+    private void StartEdit(Uniform? u)
+    {
+        editing = true; isNew = u is null; saving = false; removePhoto = false; photoPreview = null; photoBytes = null;
+        editId = u?.Id ?? Guid.Empty;
+        editName = u?.Name ?? ""; editOccasion = u?.Occasion ?? ""; editNotes = u?.Notes ?? ""; editPhotoUrl = u?.PhotoUrl ?? "";
+        parts = (u?.Parts ?? new()).Select(p => new UniformPart { Name = p.Name, Detail = p.Detail }).ToList();
+    }
+
+    private void Cancel() => Nav.NavigateTo(isNew ? ListUrl : ViewUrl(editId));
+
+    private void AddPart(string name) => parts.Add(new UniformPart { Name = name });
+
+    private void Move(int i, int d)
+    {
+        var j = i + d;
+        if (j < 0 || j >= parts.Count) return;
+        (parts[i], parts[j]) = (parts[j], parts[i]);
+    }
+
+    private async Task PickPhoto(InputFileChangeEventArgs e)
+    {
+        await Run(async () =>
+        {
+            // ridimensionata dal browser: il file caricato resta piccolo
+            var img = await e.File.RequestImageFileAsync("image/jpeg", 1024, 1024);
+            await using var stream = img.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            photoBytes = ms.ToArray();
+            photoPreview = "data:image/jpeg;base64," + Convert.ToBase64String(photoBytes);
+            removePhoto = false;
+        });
+    }
+
+    private void DropPhoto() { photoBytes = null; photoPreview = null; removePhoto = true; }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(editName)) return;
+        saving = true;
+        Guid? savedId = null;
+        await Run(async () =>
+        {
+            var u = new Uniform
+            {
+                Id = editId, BandId = BandId, Name = editName.Trim(),
+                Occasion = string.IsNullOrWhiteSpace(editOccasion) ? null : editOccasion.Trim(),
+                Notes = string.IsNullOrWhiteSpace(editNotes) ? null : editNotes.Trim(),
+                PhotoUrl = string.IsNullOrEmpty(editPhotoUrl) ? null : editPhotoUrl,
+                Parts = parts.Where(p => !string.IsNullOrWhiteSpace(p.Name))
+                             .Select(p => new UniformPart { Name = p.Name.Trim(), Detail = string.IsNullOrWhiteSpace(p.Detail) ? null : p.Detail.Trim() }).ToList(),
+            };
+            var saved = await Bands.SaveUniformAsync(u, isNew);
+            saved.Parts = u.Parts;
+            var photoChanged = false;
+            if (removePhoto && photoBytes is null) { await Bands.RemoveUniformPhotoAsync(saved); photoChanged = true; }
+            if (photoBytes is not null) { await Bands.UploadUniformPhotoAsync(saved, photoBytes, "image/jpeg"); photoChanged = true; }
+            if (photoChanged) await Bands.SaveUniformAsync(saved, false);
+            savedId = saved.Id;
+        });
+        saving = false;
+        if (Error is null && savedId is { } id) Nav.NavigateTo(ViewUrl(id));
+    }
+
+    private async Task Delete()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Eliminare la divisa {editName}? Gli eventi che la usavano resteranno senza divisa.")) return;
+        var u = uniforms.FirstOrDefault(x => x.Id == editId);
+        if (u is null) return;
+        await Run(() => Bands.DeleteUniformAsync(u));
+        if (Error is null) Nav.NavigateTo(ListUrl);
+    }
+}

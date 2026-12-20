@@ -356,6 +356,61 @@ public class BandService
     public async Task AddEventMemberNoticeAsync(Guid eventId, Guid bandId, string audience, List<Guid> memberIds) =>
         await _db.From<EventNotice>().Insert(new EventNotice { EventId = eventId, BandId = bandId, Kind = "updated", Audience = audience, TargetMembers = memberIds });
 
+    // ---------- Divise ----------
+
+    private const string UniformBucket = "uniform-photos";
+
+    public async Task<List<Uniform>> GetUniformsAsync(Guid bandId) =>
+        (await _db.From<Uniform>().Filter("band_id", Operator.Equals, bandId.ToString())
+            .Order("name", Ordering.Ascending).Get()).Models;
+
+    public async Task<Uniform?> GetUniformAsync(Guid id) =>
+        (await _db.From<Uniform>().Filter("id", Operator.Equals, id.ToString()).Get()).Models.FirstOrDefault();
+
+    public async Task<Uniform> SaveUniformAsync(Uniform u, bool isNew) =>
+        isNew ? (await _db.From<Uniform>().Insert(u)).Models.First()
+              : (await _db.From<Uniform>().Update(u)).Models.FirstOrDefault() ?? u;
+
+    /// <summary>Elimina la divisa e la sua foto; gli eventi che la usavano restano senza divisa.</summary>
+    public async Task DeleteUniformAsync(Uniform u)
+    {
+        await _db.From<Uniform>().Filter("id", Operator.Equals, u.Id.ToString()).Delete();
+        if (PhotoPath(u.PhotoUrl) is { } old) await TryRemoveFrom(UniformBucket, old);
+    }
+
+    /// <summary>Carica la foto (già ridimensionata) e la collega alla divisa, togliendo la precedente.</summary>
+    public async Task<string> UploadUniformPhotoAsync(Uniform u, byte[] bytes, string contentType)
+    {
+        var ext = contentType switch { "image/png" => "png", "image/webp" => "webp", _ => "jpg" };
+        var path = $"{u.BandId}/{u.Id}-{DateTime.UtcNow:yyyyMMddHHmmss}.{ext}";
+        var bucket = _db.Storage.From(UniformBucket);
+        await bucket.Upload(bytes, path, new Supabase.Storage.FileOptions { ContentType = contentType, Upsert = false });
+        var oldPath = PhotoPath(u.PhotoUrl);
+        u.PhotoUrl = bucket.GetPublicUrl(path).TrimEnd('?');
+        if (oldPath is not null) await TryRemoveFrom(UniformBucket, oldPath);
+        return u.PhotoUrl;
+    }
+
+    public async Task RemoveUniformPhotoAsync(Uniform u)
+    {
+        var oldPath = PhotoPath(u.PhotoUrl);
+        u.PhotoUrl = null;
+        if (oldPath is not null) await TryRemoveFrom(UniformBucket, oldPath);
+    }
+
+    private static string? PhotoPath(string? url)
+    {
+        const string marker = "/" + UniformBucket + "/";
+        var i = url?.IndexOf(marker, StringComparison.Ordinal) ?? -1;
+        return i < 0 ? null : url![(i + marker.Length)..].Split('?')[0];
+    }
+
+    private async Task TryRemoveFrom(string bucket, string path)
+    {
+        try { await _db.Storage.From(bucket).RemoveAsync(new List<string> { path }, CancellationToken.None); }
+        catch { /* il vecchio file resta: non blocca l'utente */ }
+    }
+
     public Task DeleteEventAsync(Guid id) =>
         _db.From<BandEvent>().Filter("id", Operator.Equals, id.ToString()).Delete();
 

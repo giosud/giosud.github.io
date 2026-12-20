@@ -22,7 +22,7 @@ public class BandFeed
             var m = members[e.Id].ToList();
             return new AgendaEvent(e.Id, e.BandId, band.Name, e.Kind, e.Title, starts[i], ends[i], e.Location,
                 m.Count(x => x.Response == EventResponses.Going), m.Count,
-                m.FirstOrDefault(x => x.MemberId == myMemberId)?.Response);
+                m.FirstOrDefault(x => x.MemberId == myMemberId)?.Response, e.UniformId);
         }).ToList();
     }
 

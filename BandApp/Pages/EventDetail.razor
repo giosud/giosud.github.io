@@ -43,6 +43,15 @@ else
             <FieldBox Label="Luogo"><input placeholder="Via, numero, città" @bind="location" @bind:event="oninput" />@MapLink(location)</FieldBox>
             @if (kind == EventKinds.Rehearsal && !string.IsNullOrWhiteSpace(Band.RehearsalAddress)) { <p class="note">Per le prove si parte dalla sala prove della banda: @Band.RehearsalAddress</p> }
             <FieldBox Label="Note"><textarea rows="3" placeholder="Facoltative" @bind="notes" @bind:event="oninput"></textarea></FieldBox>
+            @if (kind != EventKinds.Rehearsal && CanRead(Features.Uniforms))
+            {
+                <span class="eyebrow">Divisa (facoltativa)</span>
+                <button type="button" class="lrow" @onclick="() => uniformOpen = true">
+                    <UniformThumb Url="@CurrentUniform?.PhotoUrl" Size="40" />
+                    <span class="body"><span class="t">@(CurrentUniform?.Name ?? "Nessuna divisa")</span>@if (CurrentUniform is not null) { <span class="s">@CurrentUniform.Summary()</span> }</span>
+                    <span class="red">@(CurrentUniform is null ? "Scegli" : "Cambia")</span><Icon Name="right" Size="18" />
+                </button>
+            }
 
             <span class="eyebrow">Promemoria automatici</span>
             <ReminderPicker @bind-Selected="reminders" />
@@ -68,6 +77,11 @@ else
             </section>
             @if (!string.IsNullOrWhiteSpace(ev.Location)) { <FieldBox Label="Luogo" Static="true"><span class="flex-grow-1">@ev.Location</span>@MapLink(ev.Location)</FieldBox> }
             @if (!string.IsNullOrWhiteSpace(ev.Notes)) { <FieldBox Label="Note" Static="true"><span style="white-space: pre-line">@ev.Notes</span></FieldBox> }
+            @if (ev.UniformId is { } uid && ev.Kind != EventKinds.Rehearsal && uniforms.FirstOrDefault(x => x.Id == uid) is { } shown)
+            {
+                <span class="eyebrow">Divisa</span>
+                <ListRow Href="@($"bande/{BandId}/divise?divisa={shown.Id}")" Title="@shown.Name" Sub="@shown.Summary()"><Left><UniformThumb Url="@shown.PhotoUrl" Size="40" /></Left></ListRow>
+            }
             @if (mine is not null)
             {
                 <p class="note">@(Started ? (mine.Response == EventResponses.Declined ? "Avevi indicato che non vieni." : "Avevi indicato che ci sei.") + " L'evento è già iniziato: la risposta non si può più cambiare." : "La tua risposta è una previsione: la presenza vera viene confermata con l'appello.")</p>
@@ -188,6 +202,21 @@ else
         }
     </ActionSheet>
 
+    <ActionSheet @bind-Open="uniformOpen" Title="Scegli la divisa">
+        <ListRow Flat="true" Title="Nessuna divisa" Sub="non specificata" Chevron="false" OnClick="() => PickUniform(null)">
+            <Left><UniformThumb Size="40" /></Left>
+            <Right>@if (uniformId is null) { <span class="red"><Icon Name="check" /></span> }</Right>
+        </ListRow>
+        @foreach (var x in uniforms)
+        {
+            <ListRow Flat="true" @key="x.Id" Title="@x.Name" Sub="@x.Summary()" Chevron="false" OnClick="() => PickUniform(x.Id)">
+                <Left><UniformThumb Url="@x.PhotoUrl" Size="40" /></Left>
+                <Right>@if (uniformId == x.Id) { <span class="red"><Icon Name="check" /></span> }</Right>
+            </ListRow>
+        }
+        @if (CanManage(Features.Uniforms) && !Dirty) { <a class="bt bt-link align-self-start" href="bande/@BandId/divise?nuova=1"><Icon Name="plus" Size="18" /> Crea una nuova divisa</a> }
+    </ActionSheet>
+
     <Dialog Open="confirmOpen" Title="@(IsNew ? "Creare l'evento?" : "Salvare le modifiche?")">
         <ChildContent>
             @if (IsNew)
@@ -244,6 +273,11 @@ else
     private DateTime start, end, lastStart, now = DateTime.Now, evStart, evEnd;
     private bool notify, saving, confirmOpen, canEdit;
     private List<int> reminders = new();
+    private Guid? uniformId;
+    private bool uniformOpen;
+    private List<Uniform> uniforms = new();
+    private Uniform? CurrentUniform => uniformId is { } id ? uniforms.FirstOrDefault(x => x.Id == id) : null;
+    private void PickUniform(Guid? id) { uniformId = id; uniformOpen = false; }
     private List<Guid> savedMemberIds = new(), savedPieceIds = new();
 
     private Guid myMemberId;
@@ -270,9 +304,16 @@ else
         now = await Time.NowAsync();
         myMemberId = (await Bands.GetMyBandsAsync()).FirstOrDefault(b => b.Id == BandId)?.MemberId ?? Guid.Empty;
 
+        uniforms = new();
+        if (CanRead(Features.Uniforms))
+        {
+            try { uniforms = await Bands.GetUniformsAsync(BandId); }
+            catch { /* script delle divise non ancora eseguito: l'evento si vede senza */ }
+        }
+
         if (IsNew)
         {
-            ev = null;
+            ev = null; uniformId = null;
             var d = now.Date.AddDays(1).AddHours(21);
             kind = EventKinds.Rehearsal; title = "Prova"; start = lastStart = d; end = d.AddHours(2);
             location = Band!.RehearsalAddress ?? ""; notes = ""; notify = false; reminders = new() { 1440, 180 };
@@ -302,6 +343,7 @@ else
     {
         kind = ev!.Kind; title = ev.Title; start = lastStart = evStart; end = evEnd;
         location = ev.Location ?? ""; notes = ev.Notes ?? ""; notify = false; reminders = ev.Reminders.OrderByDescending(x => x).ToList();
+        uniformId = ev.UniformId;
     }
 
     private async Task LoadLists()
@@ -327,6 +369,7 @@ else
         if ((ev.Location ?? "") != (N(location) ?? "")) list.Add("luogo");
         if ((ev.Notes ?? "") != (N(notes) ?? "")) list.Add("note");
         if (!ev.Reminders.OrderBy(x => x).SequenceEqual(reminders.OrderBy(x => x))) list.Add("promemoria");
+        if (ev.UniformId != (kind == EventKinds.Rehearsal ? null : uniformId)) list.Add("divisa");
         return list;
     }
 
@@ -352,7 +395,8 @@ else
             {
                 Id = ev?.Id ?? Guid.Empty, BandId = BandId, Kind = kind, Title = title.Trim(),
                 StartsAt = await Time.FromLocalAsync(start), EndsAt = await Time.FromLocalAsync(end),
-                Location = N(location), Notes = N(notes), SeriesId = ev?.SeriesId, Reminders = reminders.ToList()
+                Location = N(location), Notes = N(notes), SeriesId = ev?.SeriesId, Reminders = reminders.ToList(),
+                UniformId = kind == EventKinds.Rehearsal ? null : uniformId
             };
 
             if (IsNew)

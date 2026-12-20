@@ -1,0 +1,14 @@
+@* Foto della divisa in miniatura, o l'icona della maglia se non c'è *@
+@if (!string.IsNullOrEmpty(Url))
+{
+    <img class="uni-thumb" src="@Url" alt="" width="@Size" height="@Size" loading="lazy" style="width:@(Size)px;height:@(Size)px" />
+}
+else
+{
+    <span class="uni-thumb vuota" aria-hidden="true" style="width:@(Size)px;height:@(Size)px"><Icon Name="shirt" Size="@(Size * 5 / 12)" /></span>
+}
+
+@code {
+    [Parameter] public string? Url { get; set; }
+    [Parameter] public int Size { get; set; } = 48;
+}
