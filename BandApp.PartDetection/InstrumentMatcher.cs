@@ -21,6 +21,7 @@ internal sealed partial class InstrumentMatcher
 
     private readonly Dictionary<string, List<Entry>> _byBase = new();
     private readonly List<Synonym> _synonyms;
+    private readonly HashSet<string> _words;
 
     // ---------- numeri di parte ----------
 
@@ -31,7 +32,7 @@ internal sealed partial class InstrumentMatcher
         ["terzo"] = 3, ["terza"] = 3, ["third"] = 3, ["troisieme"] = 3, ["dritte"] = 3, ["tercero"] = 3,
         ["quarto"] = 4, ["quarta"] = 4, ["fourth"] = 4, ["quatrieme"] = 4, ["vierte"] = 4, ["cuarto"] = 4,
         ["quinto"] = 5, ["fifth"] = 5, ["sesto"] = 6, ["sixth"] = 6,
-        ["1st"] = 1, ["2nd"] = 2, ["3rd"] = 3, ["4th"] = 4, ["5th"] = 5, ["6th"] = 6,
+        ["1st"] = 1, ["ist"] = 1, ["lst"] = 1, ["2nd"] = 2, ["2na"] = 2, ["dth"] = 4, ["3rd"] = 3, ["4th"] = 4, ["5th"] = 5, ["6th"] = 6,
         ["1er"] = 1, ["1ere"] = 1, ["2eme"] = 2, ["3eme"] = 3, ["4eme"] = 4,
     };
 
@@ -68,7 +69,7 @@ internal sealed partial class InstrumentMatcher
         ["controfagotto"] = new[] { "contrabassoon", "contrebasson", "kontrafagott" },
         ["clarinetto"] = new[] { "clarinet", "clarinette", "klarinette", "clarinetti", "clarinete", "bb clarinet", "clarinetto sib", "clarinetto in sib", "clarinet in bb" },
         ["requinto"] = new[] { "eb clarinet", "clarinetto mib", "clarinetto in mib", "clarinete requinto", "clarinet in eb", "eb clarinette", "requinto clarinet" },
-        ["clarinetto piccolo"] = new[] { "eb clarinet", "clarinetto mib", "clarinetto in mib", "clarinetto in eb", "quartino", "piccolo clarinet" },
+        ["clarinetto piccolo"] = new[] { "eb clarinet", "clarinet in eb", "clarinetto mib", "clarinetto in mib", "clarinetto in eb", "quartino", "piccolo clarinet" },
         ["clarinetto basso"] = new[] { "bass clarinet", "clarinette basse", "bassklarinette", "clarinete bajo", "clarinetto basso sib" },
         ["clarinetto contralto"] = new[] { "alto clarinet", "clarinetto alto" },
         ["sax soprano"] = new[] { "soprano sax", "soprano saxophone", "sassofono soprano", "saxophone soprano", "sax sop" },
@@ -85,11 +86,11 @@ internal sealed partial class InstrumentMatcher
         ["trombone"] = new[] { "posaune", "trombones", "tromboni", "trombon", "trombone tenore", "tenor trombone" },
         ["trombone basso"] = new[] { "bass trombone", "bassposaune", "trombone bass" },
         ["euphonium"] = new[] { "eufonio", "bombardino", "euphonium bc", "euphonium tc", "baritone euphonium" },
-        ["basso tuba"] = new[] { "tuba", "bass tuba", "bassi", "basso", "tuba in do", "tuba in fa", "tuba in mib", "tuba bass" },
+        ["basso tuba"] = new[] { "tuba", "bass tuba", "bass", "eb bass", "bb bass", "bass in eb", "bass in bb", "basses", "bassi", "basso", "tuba in do", "tuba in fa", "tuba in mib", "tuba bass" },
         ["sousaphone"] = new[] { "sousafono", "susafono" },
         ["timpani"] = new[] { "timpano", "timpani", "kettledrums", "pauken", "timbales" },
-        ["rullante"] = new[] { "snare drum", "side drum", "tamburo", "caisse claire", "snare", "tamburo rullante" },
-        ["grancassa"] = new[] { "bass drum", "gran cassa", "grosse caisse", "grosse trommel", "bombo" },
+        ["rullante"] = new[] { "snare drum", "side drum", "tamburo", "caisse claire", "snare", "tamburo rullante", "sn dr", "s dr", "snare dr" },
+        ["grancassa"] = new[] { "bass drum", "gran cassa", "grosse caisse", "grosse trommel", "bombo", "bs dr", "b dr", "bass dr" },
         ["piatti"] = new[] { "cymbals", "cymbal", "piatti a due", "cinelli", "piatto", "crash cymbals", "suspended cymbal" },
         ["triangolo"] = new[] { "triangle" },
         ["tamburello"] = new[] { "tambourine", "tamburino" },
@@ -128,8 +129,10 @@ internal sealed partial class InstrumentMatcher
             var key = string.Join(' ', tokens);
             if (!syn.TryGetValue(key, out var s))
             {
-                var tiny = tokens.Count(t => t.Length <= 2);
-                var strict = tokens.Length == 1 ? tokens[0].Length <= 3 : tiny * 2 >= tokens.Length;
+                // la tonalità finale ("in Eb") non rende il nome un'abbreviazione: conta solo il nome vero e proprio
+                var core = tokens[..CoreLength(tokens)];
+                var tiny = core.Count(t => t.Length <= 2);
+                var strict = core.Length == 1 ? core[0].Length <= 3 : tiny * 2 >= core.Length;
                 s = new Synonym { Tokens = tokens, Strict = strict };
                 syn[key] = s;
             }
@@ -168,11 +171,23 @@ internal sealed partial class InstrumentMatcher
             foreach (var a in new[] { baseKey }.Concat(aliases))
             {
                 var n = TextTools.Normalize(a);
-                if (n.Length >= 5 || n.Contains(' ')) AddSynonym(n, baseKey);
+                if (n.Length >= 4 || n.Contains(' ')) AddSynonym(n, baseKey);
             }
         }
 
-        _synonyms = syn.Values.OrderByDescending(s => s.Tokens.Length).ThenByDescending(s => s.Tokens.Sum(t => t.Length)).ToList();
+        // prima i nomi più lunghi; la tonalità finale ("in Bb") non conta come parola del nome, così "Bass Clarinet in Bb"
+        // trova "bass clarinet" (2 parole) prima di "clarinet in bb" (1 parola + tonalità)
+        _words = syn.Values.Where(x => x.Tokens[0].Length >= 4).Select(x => x.Tokens[0]).ToHashSet();
+        _synonyms = syn.Values.OrderByDescending(s => CoreLength(s.Tokens)).ThenByDescending(s => s.Tokens.Length)
+                              .ThenByDescending(s => s.Tokens.Sum(t => t.Length)).ToList();
+    }
+
+    private static int CoreLength(string[] tokens)
+    {
+        var n = tokens.Length;
+        if (n >= 3 && tokens[n - 2] == "in" && Notes.Contains(tokens[n - 1])) return n - 2;
+        if (n >= 4 && tokens[n - 3] == "in" && Notes.Contains(tokens[n - 2]) && Flats.Contains(tokens[n - 1])) return n - 3;
+        return n;
     }
 
     public bool HasInstruments => _byBase.Count > 0;
@@ -202,7 +217,7 @@ internal sealed partial class InstrumentMatcher
         if (!HasInstruments || string.IsNullOrWhiteSpace(line)) return result;
 
         var joined = NumberJoinRegex().Replace(line, " and ");
-        var t = TextTools.Tokens(joined);
+        var t = SplitKeyPrefix(TextTools.Tokens(joined));
         if (t.Length == 0) return result;
         var used = new bool[t.Length];
 
@@ -224,6 +239,26 @@ internal sealed partial class InstrumentMatcher
             }
         }
         return result;
+    }
+
+    private static readonly string[] KeyPrefixes = { "bb", "eb", "ab", "db", "gb", "b", "e", "f", "c", "a", "d", "g" };
+
+    /// <summary>L'OCR a volte attacca la tonalità al nome ("FHORN", "BbCLARINET"): si staccano se il resto è un nome noto.</summary>
+    private string[] SplitKeyPrefix(string[] tokens)
+    {
+        List<string>? list = null;
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            var tk = tokens[i];
+            string[]? split = null;
+            if (tk.Length >= 5 && !_words.Contains(tk))
+                foreach (var pre in KeyPrefixes)
+                    if (tk.StartsWith(pre, StringComparison.Ordinal) && _words.Contains(tk[pre.Length..])) { split = new[] { pre, tk[pre.Length..] }; break; }
+            if (split is null) { list?.Add(tk); continue; }
+            list ??= tokens.Take(i).ToList();
+            list.AddRange(split);
+        }
+        return list?.ToArray() ?? tokens;
     }
 
     private static bool Matches(string[] t, int at, string[] syn, bool[] used)
@@ -274,14 +309,22 @@ internal sealed partial class InstrumentMatcher
         return numbers.Distinct().ToList();
     }
 
+    /// <summary>Numeri prima del nome: "2nd Flute", "1st & 2nd Horns", "3rd and 4th Horns".</summary>
     private static List<int> NumberBefore(string[] t, int at, out int start)
     {
         start = at;
-        if (at == 0) return new List<int>();
-        var n = ParseNumber(t[at - 1], allowRoman: false);
-        if (n is null) return new List<int>();
-        start = at - 1;
-        return new List<int> { n.Value };
+        var numbers = new List<int>();
+        var i = at - 1;
+        while (i >= 0 && ParseNumber(t[i], allowRoman: false) is { } n)
+        {
+            numbers.Insert(0, n);
+            start = i;
+            // "1st & 2nd": il simbolo sparisce nella normalizzazione, "1st and 2nd" ha il connettore
+            if (i >= 2 && Connectors.Contains(t[i - 1]) && ParseNumber(t[i - 2], false) is not null) i -= 2;
+            else i--;
+            if (numbers.Count >= 4) break;
+        }
+        return numbers.Distinct().ToList();
     }
 
     // ---------- associazione agli strumenti della banda ----------

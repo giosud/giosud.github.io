@@ -70,6 +70,19 @@ public static class PartDetector
             else scans[i] = new PageScan(i + 1, TextSource.None, 0, Array.Empty<PageLine>(), new List<Candidate>());
         }
 
+        // testo del PDF di traverso: si raddrizza la pagina solo se i righi lo confermano (un avviso di copyright scritto in verticale
+        // su una pagina dritta non deve farla girare)
+        if (ocr is not null)
+            for (var i = 0; i < count; i++)
+            {
+                if (scans[i] is not { Source: TextSource.TextLayer, Rotation: 90 or 270 } sc) continue;
+                StaffOrientation staff;
+                try { staff = await ocr.DetectStaffOrientationAsync(i + 1, cancellationToken); }
+                catch (OperationCanceledException) { throw; }
+                catch { continue; }
+                if (staff == StaffOrientation.Horizontal) scans[i] = sc with { Rotation = 0 };
+            }
+
         // l'OCR sulle pagine "magre" serve solo se il PDF è in gran parte scansionato: in un PDF normale la copertina con due parole è solo una copertina
         if (ocr is not null && options.UseOcr && thin.Count > 0 && (count - needOcr.Count - thin.Count) * 2 < count)
             needOcr.AddRange(thin);
@@ -94,9 +107,11 @@ public static class PartDetector
                 var existing = scans[i];
                 // una pagina "magra" tiene il suo testo se l'OCR non trova un titolo
                 if (existing is null || viaOcr.Candidates.Any(c => c.Confidence >= options.MinConfidence)) scans[i] = viaOcr;
-                if (viaOcr.Source == TextSource.Ocr && viaOcr.Candidates.Any(c => c.Confidence >= options.MinConfidence)) hint = viaOcr.Rotation;
+                if (viaOcr.Source == TextSource.Ocr && (viaOcr.Decisive || viaOcr.Candidates.Any(c => c.Confidence >= options.MinConfidence))) hint = viaOcr.Rotation;
             }
             done += group.Count;
+            // sul telefono la memoria è poca: le immagini delle pagine già lette non servono più
+            try { await ocr!.ReleaseMemoryAsync(); } catch { /* facoltativo */ }
             await Task.Yield();
         }
 
@@ -122,7 +137,7 @@ public static class PartDetector
                     var sc = scans[group[k] - 1]!;
                     var lines = texts[k].Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(l => new PageLine(l)).ToList();
                     var cands = Evaluate(matcher, lines, options).Where(c => c.Key != "!indice").ToList();
-                    if (cands.Count > 0) scans[group[k] - 1] = sc with { Candidates = cands, Lines = sc.Lines.Concat(lines).ToList() };
+                    if (cands.Count > 0) scans[group[k] - 1] = sc with { Candidates = cands, Lines = lines.Concat(sc.Lines).ToList() };
                 }
                 await Task.Yield();
             }
@@ -164,12 +179,37 @@ public static class PartDetector
 
         bool HasTitle(PageScan s) => s.Candidates.Any(c => c.Confidence >= options.MinConfidence);
 
+        // i righi del pentagramma dicono se la pagina è di lato o no: restano da provare due rotazioni invece di quattro
+        StaffOrientation staff;
+        try { staff = await ocr.DetectStaffOrientationAsync(page, ct); }
+        catch (OperationCanceledException) { throw; }
+        catch { staff = StaffOrientation.Unknown; }
+        var allowed = staff switch
+        {
+            StaffOrientation.Horizontal => new[] { 0, 180 },
+            StaffOrientation.Vertical => new[] { 90, 270 },
+            _ => RotationOrder,
+        };
+        // la rotazione della pagina precedente vale se è compatibile con i righi; altrimenti la più vicina
+        if (!allowed.Contains(hint)) hint = staff == StaffOrientation.Vertical ? (hint == 180 ? 270 : 90) : (hint == 270 ? 180 : 0);
+
         // prima la rotazione dell'ultima pagina letta: di solito è quella giusta
         var first = await Try(hint);
         if (first is not null && (HasTitle(first) || (first.Quality >= 0.55 && first.Words >= 5))) return first;
+        if (staff != StaffOrientation.Unknown)
+        {
+            // righi noti: resta da scegliere tra due versi opposti. Il testo scritto al contrario non si legge, quindi qui si può
+            // scegliere il verso più leggibile (una filigrana di lato non inganna: girata di 180° resta illeggibile)
+            var flipped = await Try((hint + 180) % 360);
+            ct.ThrowIfCancellationRequested();
+            if (flipped is not null && HasTitle(flipped)) return flipped with { Decisive = true };
+            if (first is null) return flipped ?? new PageScan(page, TextSource.None, hint, Array.Empty<PageLine>(), new List<Candidate>());
+            if (flipped is not null && flipped.Quality > first.Quality * 1.5 && flipped.Quality >= 0.2) return flipped with { Decisive = true };
+            return first with { Decisive = first.Quality > (flipped?.Quality ?? 0) * 1.5 && first.Quality >= 0.2 };
+        }
 
         // altrimenti le altre rotazioni, tutte insieme (l'app può leggerle in parallelo)
-        var others = RotationOrder.Where(r => r != hint).ToList();
+        var others = allowed.Where(r => r != hint).ToList();
         var results = (await Task.WhenAll(others.Select(Try))).Where(r => r is not null).Select(r => r!).ToList();
         if (first is not null) results.Insert(0, first);
         ct.ThrowIfCancellationRequested();
@@ -187,6 +227,7 @@ public static class PartDetector
     private static List<Candidate> Evaluate(InstrumentMatcher matcher, IReadOnlyList<PageLine> lines, DetectionOptions options)
     {
         var found = new Dictionary<string, Candidate>();
+        var mentions = new HashSet<string>();
         var n = lines.Count;
         if (n == 0) return new List<Candidate>();
         var maxSize = lines.Max(l => l.Size);
@@ -203,12 +244,15 @@ public static class PartDetector
 
             foreach (var m in matcher.Find(line.Text))
             {
+                mentions.Add(string.Join(",", m.BaseKeys.OrderBy(k => k, StringComparer.Ordinal)) + "#" + string.Join(",", m.Numbers));
                 var baseConf = loc + (maxSize > 0 && line.Size >= 0.9 * maxSize ? 0.05 : 0) - (m.Strict ? 0.15 : 0);
                 var resolved = matcher.Resolve(m);
                 var label = Short(m.Raw);
                 if (resolved.Count == 0)
                 {
-                    Keep(found, "?" + TextTools.Normalize(label), null, label, baseConf);
+                    // strumento che la banda non ha: la chiave è lo strumento (non il testo), così "Piano" e "2 Piano" sono la stessa parte
+                    var unknownKey = string.Join(",", m.BaseKeys.OrderBy(k => k, StringComparer.Ordinal)) + "#" + string.Join(",", m.Numbers.OrderBy(x => x));
+                    Keep(found, "?" + (m.BaseKeys.Count > 0 ? unknownKey : TextTools.Normalize(label)), null, label, baseConf);
                     continue;
                 }
                 foreach (var r in resolved)
@@ -217,7 +261,8 @@ public static class PartDetector
         }
         // un elenco di strumenti (indice, organico, partitura con i nomi dei righi) non è il titolo di una parte:
         // con molti strumenti nella stessa pagina si tiene solo la partitura, se c'è
-        if (found.Count >= 5)
+        // (si contano gli strumenti nominati, non le parti: "Flute, Clarinet, Horn 1&2" sono tre nomi anche se valgono sette parti)
+        if (found.Count >= 5 && mentions.Count >= 4)
         {
             foreach (var k in found.Where(kv => !(IsScore(kv.Value) && kv.Value.Confidence >= 0.85)).Select(kv => kv.Key).ToList()) found.Remove(k);
             found["!indice"] = new Candidate("!indice", null, "Elenco di strumenti", 0);
@@ -317,6 +362,10 @@ public static class PartDetector
             {
                 if (open.Count == 0) Unassigned(s.Page);
             }
+            else if (key != currentKey && IsNumberedContinuation(s.Page, active, open))
+            {
+                // "2 Clarinetto basso", "Clarinetto basso 3": è il numero di pagina della stessa parte, non una parte nuova
+            }
             else if (key != currentKey)
             {
                 Close(s.Page - 1);
@@ -333,20 +382,58 @@ public static class PartDetector
         }
         Close(pageCount);
 
+        // con il frontespizio (titolo del brano sulla prima pagina di ogni parte) uno strumento che ha già una parte che inizia
+        // da un frontespizio non può iniziarne un'altra in una pagina qualsiasi: è il nome di un rigo della partitura
+        // (o un'indicazione nella musica). Quelle pagine restano a ciò che le precede.
+        if (markers.Count > 0) DropStrayStarts(parts, unmatched, markers, Unassigned);
+
         // partitura generale: nelle edizioni a stampa precede le parti dei singoli strumenti ed è l'ultimo gruppo di pagine
         // "senza nome" prima della prima parte riconosciuta (l'elenco dell'organico in coda al gruppo non ne fa parte)
-        if (matcher.ScoreInstrument is { } score && parts.All(p => p.Instrument.Id != score.Id) && parts.Count >= 3)
+        if (matcher.ScoreInstrument is { } score && parts.Count(p => p.Instrument.Id != score.Id) >= 3)
         {
-            var firstPart = parts.Min(p => p.FromPage);
+            var firstPart = parts.Where(p => p.Instrument.Id != score.Id).Min(p => p.FromPage);
             var scoreRange = unmatched.Where(u => u.Label == "Parte non riconosciuta" && u.ToPage < firstPart)
                                       .OrderByDescending(u => u.FromPage).FirstOrDefault();
-            if (scoreRange is not null)
+            // la copertina della partitura ("Conductor") può già essere stata riconosciuta: la partitura vera la segue
+            var cover = scoreRange is null ? null : parts.FirstOrDefault(p => p.Instrument.Id == score.Id && p.ToPage == scoreRange.FromPage - 1);
+            if (scoreRange is not null && (cover is not null || parts.All(p => p.Instrument.Id != score.Id)))
             {
                 var to = scoreRange.ToPage;
                 while (to > scoreRange.FromPage && scans[to - 1].Candidates.Any(c => c.Key == "!indice")) to--;
                 unmatched.Remove(scoreRange);
-                parts.Add(new DetectedPart(score, scoreRange.FromPage, to, 0.5, "Partitura generale (dedotta)"));
+                if (cover is not null) { parts.Remove(cover); parts.Add(cover with { ToPage = to }); }
+                else parts.Add(new DetectedPart(score, scoreRange.FromPage, to, 0.5, "Partitura generale (dedotta)"));
                 for (var pg = to + 1; pg <= scoreRange.ToPage; pg++) Unassigned(pg);
+            }
+        }
+
+        // la partitura continua fino alla prima parte: le pagine senza nome tra le due sono sue (i righi della partitura non hanno titolo)
+        if (matcher.ScoreInstrument is { } sc2 && parts.Any(p => p.Instrument.Id != sc2.Id))
+        {
+            var firstPart = parts.Where(p => p.Instrument.Id != sc2.Id).Min(p => p.FromPage);
+            var cover = parts.Where(p => p.Instrument.Id == sc2.Id && p.ToPage < firstPart).OrderByDescending(p => p.ToPage).FirstOrDefault();
+            if (cover is not null && cover.ToPage < firstPart - 1)
+            {
+                var gap = Enumerable.Range(cover.ToPage + 1, firstPart - 1 - cover.ToPage).ToList();
+                bool Free(int pg) => unassigned.Any(r => r.From <= pg && pg <= r.To);
+                if (gap.All(Free))
+                {
+                    var to = firstPart - 1;
+                    while (to > cover.ToPage && scans[to - 1].Candidates.Any(c => c.Key == "!indice")) to--;
+                    if (to > cover.ToPage)
+                    {
+                        parts.Remove(cover);
+                        parts.Add(cover with { ToPage = to });
+                        for (var i = unassigned.Count - 1; i >= 0; i--)
+                        {
+                            var r = unassigned[i];
+                            if (r.To < cover.ToPage + 1 || r.From > to) continue;
+                            unassigned.RemoveAt(i);
+                            if (r.From < cover.ToPage + 1) unassigned.Add(r with { To = cover.ToPage });
+                            if (r.To > to) unassigned.Add(r with { From = to + 1 });
+                        }
+                    }
+                }
             }
         }
 
@@ -360,6 +447,47 @@ public static class PartDetector
     }
 
 
+    private static void DropStrayStarts(List<DetectedPart> parts, List<UnmatchedPart> unmatched, HashSet<int> markers, Action<int> unassigned)
+    {
+        var anchored = parts.Where(p => markers.Contains(p.FromPage)).Select(p => p.Instrument.Id).ToHashSet();
+        var stray = parts.Where(p => !markers.Contains(p.FromPage) && p.Confidence < 0.85 && anchored.Contains(p.Instrument.Id))
+                         .Select(p => (p.FromPage, p.ToPage)).Distinct().OrderBy(r => r.FromPage).ToList();
+        foreach (var (from, to) in stray)
+        {
+            // tutte le parti che iniziano lì (es. Corno 1-4 dallo stesso titolo "Horn"): si tolgono solo se sono tutte "vaganti"
+            var here = parts.Where(p => p.FromPage == from && p.ToPage == to).ToList();
+            if (here.Any(p => markers.Contains(p.FromPage) || p.Confidence >= 0.85 || !anchored.Contains(p.Instrument.Id))) continue;
+            foreach (var p in here) parts.Remove(p);
+            var before = parts.Where(p => p.ToPage == from - 1).ToList();
+            var beforeU = unmatched.Where(u => u.ToPage == from - 1).ToList();
+            if (before.Count == 0 && beforeU.Count == 0) { for (var pg = from; pg <= to; pg++) unassigned(pg); continue; }
+            foreach (var p in before) { parts.Remove(p); parts.Add(p with { ToPage = to }); }
+            foreach (var u in beforeU) { unmatched.Remove(u); unmatched.Add(u with { ToPage = to }); }
+        }
+    }
+
+    /// <summary>
+    /// Vero se i titoli della pagina sono quelli della parte aperta con in più, all'inizio o alla fine, il numero di pagina
+    /// all'interno della parte (le edizioni a stampa scrivono "2 Flute" sulle pagine pari e "Flute 3" sulle dispari).
+    /// </summary>
+    private static bool IsNumberedContinuation(int page, List<Candidate> active, List<(Candidate Cand, int From)> open)
+    {
+        if (open.Count == 0 || active.Count == 0) return false;
+        var n = (page - open[0].From + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (page - open[0].From < 1) return false;
+        var openLabels = open.Select(o => TextTools.Normalize(o.Cand.Label)).ToHashSet();
+        foreach (var c in active)
+        {
+            var t = TextTools.Normalize(c.Label);
+            string? stripped = null;
+            if (t.StartsWith(n + " ", StringComparison.Ordinal)) stripped = t[(n.Length + 1)..];
+            else if (t.EndsWith(" " + n, StringComparison.Ordinal)) stripped = t[..^(n.Length + 1)];
+            if (stripped is null || !openLabels.Contains(stripped))
+                return false;
+        }
+        return true;
+    }
+
     // ---------- inizio parte dal frontespizio ----------
 
     /// <summary>
@@ -371,21 +499,26 @@ public static class PartDetector
         var result = new HashSet<int>();
         if (pageCount < 6) return result;
 
-        var clusters = new List<(string Rep, HashSet<int> Pages)>();
+        var clusters = new List<(string Rep, Dictionary<int, double> Pages)>();
         foreach (var s in scans)
         {
-            foreach (var line in s.Lines.Take(6).Select(l => TextTools.Normalize(l.Text)).Where(t => t.Length >= 10 && t.Contains(' ')).Distinct())
+            foreach (var line in s.Lines.Take(6).Select(l => (Text: TextTools.Normalize(l.Text), l.Size)).Where(t => t.Text.Length >= 10 && t.Text.Contains(' ')).DistinctBy(t => t.Text))
             {
-                var hit = clusters.FindIndex(c => Similar(c.Rep, line));
-                if (hit < 0) clusters.Add((line, new HashSet<int> { s.Page }));
-                else clusters[hit].Pages.Add(s.Page);
+                var hit = clusters.FindIndex(c => Similar(c.Rep, line.Text));
+                if (hit < 0) clusters.Add((line.Text, new Dictionary<int, double> { [s.Page] = line.Size }));
+                else clusters[hit].Pages[s.Page] = Math.Max(line.Size, clusters[hit].Pages.GetValueOrDefault(s.Page));
             }
         }
         var best = clusters.OrderByDescending(c => c.Pages.Count).FirstOrDefault();
         if (best.Pages is null) return result;
+        // con il testo del PDF si conosce il corpo del carattere: il titolo del brano è grande sulla prima pagina di ogni parte
+        // e piccolo nell'intestazione delle pagine seguenti, che quindi non sono inizi di parte
+        // (solo se tutte le pagine hanno il corpo: con l'OCR non si conosce)
+        var maxSize = best.Pages.Values.All(v => v > 0) ? best.Pages.Values.Max() : 0;
+        var pages = maxSize > 0 ? best.Pages.Where(kv => kv.Value >= 0.8 * maxSize).Select(kv => kv.Key).ToHashSet() : best.Pages.Keys.ToHashSet();
         // deve ricorrere su parecchie pagine, ma non su tutte (altrimenti è un'intestazione fissa)
-        if (best.Pages.Count < Math.Max(4, pageCount * 0.12) || best.Pages.Count > pageCount * 0.9) return result;
-        return best.Pages;
+        if (pages.Count < Math.Max(4, pageCount * 0.12) || pages.Count > pageCount * 0.9) return result;
+        return pages;
     }
 
     private static bool Similar(string a, string b)
@@ -417,5 +550,7 @@ public static class PartDetector
     {
         public double Quality { get; init; }
         public int Words { get; init; }
+        /// <summary>Il verso è stato scelto con sicurezza (titolo trovato o testo molto più leggibile che al contrario).</summary>
+        public bool Decisive { get; init; }
     }
 }
