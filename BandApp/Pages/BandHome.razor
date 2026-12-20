@@ -77,6 +77,15 @@ else
             }
         }
 
+        @foreach (var pp in pendingPolls)
+        {
+            <a class="panel poll-card d-block" href="bande/@BandId/sondaggi?sondaggio=@pp.Id">
+                <span class="eyebrow">Sondaggio@(pp.ClosesAt is { } c ? " · chiude " + Dates.Short(c.LocalDateTime) : "")</span>
+                <div class="serif fs-5">@pp.Question</div>
+                <span class="bt bt-primary bt-block mt-2">Rispondi</span>
+            </a>
+        }
+
         @if (CanRead(Features.Board))
         {
             <div class="section-h"><h2 class="h-sm">Bacheca</h2>@if (posts.Count > 0) { <a class="more" href="bande/@BandId/bacheca">tutte <Icon Name="right" Size="15" /></a> }</div>
@@ -98,6 +107,7 @@ else
     private List<BoardItem> posts = new();
     private AgendaEvent? next;
     private Uniform? nextUniform;
+    private List<Poll> pendingPolls = new();
     private DateTime now = DateTime.Now;
     private int openRequests, upcoming;
     private string instruments = "";
@@ -121,6 +131,17 @@ else
             var coming = (await Feed.AgendaAsync(Band!, MyMemberId)).Where(e => e.End > now).OrderBy(e => e.Start).ToList();
             upcoming = coming.Count(e => e.MyResponse is not null);
             next = manageEvents ? coming.FirstOrDefault() : coming.FirstOrDefault(e => e.MyResponse is not null);
+        }
+        pendingPolls = new();
+        if (CanRead(Features.Polls) && !Ctx.IsReinforcement)
+        {
+            try
+            {
+                var mine = (await Bands.GetMyPollVotesAsync(BandId)).Select(v => v.PollId).ToHashSet();
+                var nowUtc = DateTimeOffset.UtcNow;
+                pendingPolls = (await Bands.GetPollsAsync(BandId)).Where(p => !p.IsClosed(nowUtc) && !mine.Contains(p.Id)).Take(2).ToList();
+            }
+            catch { /* script dei sondaggi non ancora eseguito: la Home funziona senza */ }
         }
         nextUniform = null;
         if (next?.UniformId is { } uid && CanRead(Features.Uniforms))

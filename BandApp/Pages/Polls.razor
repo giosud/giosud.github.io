@@ -1,0 +1,370 @@
+@page "/bande/{BandId:guid}/sondaggi"
+@attribute [Authorize]
+@inherits BandPageBase
+@inject IJSRuntime JS
+@inject BrowserTime Time
+
+<PageTitle>Sondaggi - BandApp</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || Band is null)
+{
+    <PageState Loaded="Loaded" Title="Banda" Message="Banda non trovata." />
+}
+else if (!Allowed)
+{
+    <AppTopBar Title="Banda" />
+    <div class="page">
+        <BandNav Active="sondaggi" />
+        <p class="empty">@(Ctx.IsReinforcement ? "I sondaggi sono riservati ai membri della banda." : "Non hai il permesso di vedere i sondaggi.")</p>
+    </div>
+    <BottomTabBar Active="banda" />
+}
+else if (creating)
+{
+    <AppTopBar Title="Nuovo sondaggio" Detail="true" Back="@ListUrl" Close="true" />
+    <div class="page">
+        <FieldBox Label="Domanda" Required="true"><textarea rows="2" maxlength="300" placeholder="Es. Dove facciamo la cena di fine anno?" @bind="newQuestion" @bind:event="oninput"></textarea></FieldBox>
+
+        <span class="eyebrow">Risposte · @newOptions.Count(o => !string.IsNullOrWhiteSpace(o))</span>
+        @for (var i = 0; i < newOptions.Count; i++)
+        {
+            var idx = i;
+            <div class="uni-part-edit" @key="idx">
+                <div class="grow"><input class="nm" aria-label="Risposta @(idx + 1)" placeholder="Risposta @(idx + 1)" maxlength="150" value="@newOptions[idx]" @oninput="e => newOptions[idx] = e.Value?.ToString() ?? string.Empty" /></div>
+                <span class="d-flex">
+                    <button type="button" class="ibtn" disabled="@(idx == 0)" aria-label="Sposta su" title="Sposta su" @onclick="() => MoveOption(idx, -1)"><Icon Name="up" Size="18" /></button>
+                    <button type="button" class="ibtn" disabled="@(idx == newOptions.Count - 1)" aria-label="Sposta giù" title="Sposta giù" @onclick="() => MoveOption(idx, 1)"><Icon Name="down" Size="18" /></button>
+                    <button type="button" class="ibtn red" disabled="@(newOptions.Count <= 2)" aria-label="Togli la risposta" title="Togli" @onclick="() => newOptions.RemoveAt(idx)"><Icon Name="x" Size="18" /></button>
+                </span>
+            </div>
+        }
+        <button type="button" class="bt bt-link align-self-start" @onclick="() => newOptions.Add(string.Empty)"><Icon Name="plus" Size="18" /> Aggiungi una risposta</button>
+
+        <span class="eyebrow">Tipo di risposta</span>
+        <Segmented Items="Kinds" Value="@(newMultiple ? "multi" : "single")" ValueChanged="SetKind" />
+        <FieldBox Label="Chiude il (facoltativo)"><input type="datetime-local" @bind="newCloses" /></FieldBox>
+
+        <span class="eyebrow">Opzioni</span>
+        <section class="panel">
+            <Toggle Title="I membri vedono i risultati" Sub="Se spento, i risultati li vedono solo l'amministratore e chi ha il permesso Sondaggi in Gestione" @bind-Value="newVisible" />
+            <Toggle Title="Risposte anonime" Sub="Si vede quanti hanno scelto ogni risposta, ma non chi" @bind-Value="newAnonymous" />
+            <Toggle Title="Avvisa la banda" Sub="Notifica nell'app e sul telefono a tutti i membri" @bind-Value="newNotify" />
+        </section>
+        <p class="note">I sondaggi sono solo per i membri: i rinforzi non li vedono.</p>
+        @if (formError is not null) { <p class="err">@formError</p> }
+    </div>
+    <ActionBar>
+        <button type="button" class="bt bt-outline" @onclick="Cancel">Annulla</button>
+        <button type="button" class="bt bt-primary" disabled="@saving" @onclick="Publish">Pubblica</button>
+    </ActionBar>
+}
+else if (view is { } p)
+{
+    <AppTopBar Title="Sondaggio" Detail="true" Back="@ListUrl">
+        <Actions>
+            @if (canManage) { <button type="button" class="tb-btn" aria-label="Elimina il sondaggio" title="Elimina" @onclick="Delete"><Icon Name="trash" /></button> }
+        </Actions>
+    </AppTopBar>
+    <div class="page">
+        <h2 class="serif poll-q">@p.Question</h2>
+        <p class="note">@Status(p)</p>
+
+        @if (!closed && (changing || myIds.Count == 0))
+        {
+            <p class="note">@(p.Multiple ? "Puoi scegliere più risposte." : "Scegli una sola risposta.") Puoi cambiarla finché il sondaggio è aperto.</p>
+            @foreach (var o in options)
+            {
+                var on = selected.Contains(o.Id);
+                <button type="button" class="poll-opt @(on ? "on" : "")" role="@(p.Multiple ? "checkbox" : "radio")" aria-checked="@(on ? "true" : "false")" @onclick="() => Toggle(o.Id)">
+                    <span class="poll-mark @(p.Multiple ? "sq" : "")"></span><span>@o.Label</span>
+                </button>
+            }
+            <div class="two">
+                @if (changing) { <button type="button" class="bt bt-outline" @onclick="() => { changing = false; selected = new(myIds); }">Annulla</button> }
+                <button type="button" class="bt bt-primary" style="@(changing ? "" : "grid-column: 1 / -1")" disabled="@(selected.Count == 0 || saving)" @onclick="Send">@(changing ? "Salva la risposta" : "Invia la risposta")</button>
+            </div>
+        }
+        else if (myIds.Count > 0)
+        {
+            <section class="panel" style="text-align:center">
+                <div class="bigcheck sm"><Icon Name="check" Size="26" /></div>
+                <b>Hai risposto</b>
+                <div class="note">@(myIds.Count == 1 ? "La tua scelta: " : "Le tue scelte: ")@string.Join(", ", options.Where(o => myIds.Contains(o.Id)).Select(o => o.Label))</div>
+            </section>
+            @if (!closed) { <button type="button" class="bt bt-outline bt-block" @onclick="() => changing = true">Cambia la risposta</button> }
+        }
+        else if (closed)
+        {
+            <p class="empty">Il sondaggio è chiuso e non hai risposto.</p>
+        }
+
+        @if (!canSeeResults && myIds.Count > 0)
+        {
+            <p class="note">I risultati di questo sondaggio non sono visibili ai membri.</p>
+        }
+        else if (!canSeeResults && closed)
+        {
+            <p class="note">I risultati di questo sondaggio non sono visibili ai membri.</p>
+        }
+
+        @if (canSeeResults && results.Count > 0)
+        {
+            <span class="eyebrow">Risultati@(stat is null ? "" : $" · {stat.Voted} su {stat.Eligible} hanno risposto")</span>
+            @foreach (var o in options)
+            {
+                var r = results.FirstOrDefault(x => x.OptionId == o.Id);
+                var votes = r?.Votes ?? 0;
+                var pct = stat is { Voted: > 0 } ? (int)Math.Round(100.0 * votes / stat.Voted) : 0;
+                <div class="poll-res">
+                    <div class="h"><span>@o.Label</span><span>@votes · @pct%</span></div>
+                    <div class="poll-bar"><i style="width:@(pct)%"></i></div>
+                    @if (r?.Voters is { Count: > 0 } v) { <div class="names">@string.Join(", ", v)</div> }
+                </div>
+            }
+            @if (p.Anonymous) { <p class="note">Sondaggio anonimo: non si vede chi ha scelto cosa.</p> }
+        }
+
+        @if (canManage)
+        {
+            @if (!p.Anonymous && missing.Count > 0)
+            {
+                <span class="eyebrow">Non hanno ancora risposto · @missing.Count</span>
+                <section class="panel"><span class="note">@string.Join(", ", missing.Select(m => m.FullName))</span></section>
+            }
+            @if (!closed)
+            {
+                <div class="two">
+                    <button type="button" class="bt bt-outline" disabled="@saving" @onclick="Remind"><Icon Name="bell" Size="16" /> Ricorda</button>
+                    <button type="button" class="bt bt-outline" disabled="@saving" @onclick="CloseNow"><Icon Name="pause" Size="16" /> Chiudi ora</button>
+                </div>
+            }
+        }
+    </div>
+    <BottomTabBar Active="banda" />
+}
+else
+{
+    <AppTopBar Title="Banda" />
+    <div class="page">
+        <BandNav Active="sondaggi" />
+        @if (canManage) { <a class="bt bt-primary bt-block" href="@($"bande/{BandId}/sondaggi?nuovo=1")"><Icon Name="plus" Size="18" /> Nuovo sondaggio</a> }
+        @if (polls.Count == 0) { <p class="empty">@(canManage ? "Nessun sondaggio: creane uno." : "Nessun sondaggio.")</p> }
+        @if (openPolls.Count > 0)
+        {
+            <span class="eyebrow">Aperti · @openPolls.Count</span>
+            @foreach (var x in openPolls) { @Row(x, false) }
+        }
+        @if (closedPolls.Count > 0)
+        {
+            <span class="eyebrow">Chiusi · @closedPolls.Count</span>
+            @foreach (var x in closedPolls) { @Row(x, true) }
+        }
+    </div>
+    <BottomTabBar Active="banda" />
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "sondaggio")] public Guid? ViewId { get; set; }
+    [SupplyParameterFromQuery(Name = "nuovo")] public int? NewFlag { get; set; }
+
+    private static readonly (string, string)[] Kinds = { ("single", "Una sola"), ("multi", "Più risposte") };
+
+    private List<Poll> polls = new();
+    private List<PollVote> myVotes = new();
+    private Dictionary<Guid, PollStat> stats = new();
+    private Dictionary<Guid, string> closesText = new();
+    private bool canManage, creating, saving, changing, closed, canSeeResults;
+    private Poll? view;
+    private List<PollOption> options = new();
+    private HashSet<Guid> myIds = new(), selected = new();
+    private List<PollResultRow> results = new();
+    private List<PollMissing> missing = new();
+    private PollStat? stat;
+    private string? viewClosesText;
+
+    // nuovo sondaggio
+    private string newQuestion = "";
+    private List<string> newOptions = new() { "", "" };
+    private bool newMultiple, newVisible, newAnonymous, newNotify = true;
+    private DateTime? newCloses;
+    private string? formError;
+
+    private bool Allowed => CanRead(Features.Polls) && !Ctx.IsReinforcement;
+    private string ListUrl => $"bande/{BandId}/sondaggi";
+    private DateTimeOffset Now => DateTimeOffset.UtcNow;
+    private List<Poll> openPolls => polls.Where(p => !p.IsClosed(Now)).ToList();
+    private List<Poll> closedPolls => polls.Where(p => p.IsClosed(Now)).ToList();
+
+    protected override async Task LoadAsync()
+    {
+        creating = false; view = null; changing = false;
+        if (!Allowed) return;
+        canManage = CanManage(Features.Polls);
+
+        if (canManage && NewFlag == 1)
+        {
+            creating = true; saving = false; formError = null;
+            newQuestion = ""; newOptions = new() { "", "" }; newMultiple = false; newVisible = false; newAnonymous = false; newNotify = true; newCloses = null;
+            return;
+        }
+
+        polls = await Bands.GetPollsAsync(BandId);
+        myVotes = await Bands.GetMyPollVotesAsync(BandId);
+        stats = (await SafeStats()).ToDictionary(s => s.PollId);
+        var timed = polls.Where(p => p.ClosesAt is not null).ToList();
+        var local = await Time.ToLocalAsync(timed.Select(p => p.ClosesAt!.Value));
+        closesText = timed.Select((p, i) => (p.Id, Text: $"{Dates.Short(local[i])}, {local[i]:HH:mm}")).ToDictionary(x => x.Id, x => x.Text);
+
+        if (ViewId is { } id && polls.FirstOrDefault(p => p.Id == id) is { } found) await OpenAsync(found);
+    }
+
+    private async Task<List<PollStat>> SafeStats()
+    {
+        try { return await Bands.GetPollStatsAsync(BandId); } catch { return new(); }
+    }
+
+    private async Task OpenAsync(Poll p)
+    {
+        view = p;
+        closed = p.IsClosed(Now);
+        options = await Bands.GetPollOptionsAsync(p.Id);
+        myIds = myVotes.Where(v => v.PollId == p.Id).Select(v => v.OptionId).ToHashSet();
+        selected = new(myIds);
+        canSeeResults = canManage || p.ResultsVisible;
+        stat = stats.GetValueOrDefault(p.Id);
+        results = new(); missing = new();
+        if (canSeeResults)
+        {
+            results = await Bands.GetPollResultsAsync(p.Id);
+            if (canManage && !p.Anonymous) missing = await Bands.GetPollMissingAsync(p.Id);
+        }
+    }
+
+    private RenderFragment Row(Poll p, bool isClosed) =>
+        @<ListRow @key="p.Id" Title="@p.Question" Sub="@RowSub(p)" Href="@($"bande/{BandId}/sondaggi?sondaggio={p.Id}")" Wrap="true">
+            <Right>
+                @if (isClosed) { <span class="poll-pill done">Chiuso</span> }
+                else if (myVotes.Any(v => v.PollId == p.Id)) { <span class="poll-pill ok">Hai risposto</span> }
+                else { <span class="poll-pill todo">Da rispondere</span> }
+            </Right>
+        </ListRow>;
+
+    private string RowSub(Poll p)
+    {
+        var parts = new List<string>();
+        if (p.ClosedAt is not null) parts.Add("chiuso a mano");
+        else if (closesText.TryGetValue(p.Id, out var c)) parts.Add((p.IsClosed(Now) ? "chiuso il " : "chiude ") + c);
+        if (stats.TryGetValue(p.Id, out var s)) parts.Add($"{s.Voted} su {s.Eligible} hanno risposto");
+        return string.Join(" · ", parts);
+    }
+
+    private string Status(Poll p)
+    {
+        var parts = new List<string>();
+        if (p.ClosedAt is not null) parts.Add("Chiuso");
+        else if (closesText.TryGetValue(p.Id, out var c)) parts.Add(closed ? $"Chiuso il {c}" : $"Chiude {c}");
+        else parts.Add("Aperto");
+        if (p.Anonymous) parts.Add("anonimo");
+        return string.Join(" · ", parts);
+    }
+
+    // ---------- Risposta ----------
+
+    private void Toggle(Guid id)
+    {
+        if (view is null) return;
+        if (view.Multiple) { if (!selected.Remove(id)) selected.Add(id); }
+        else selected = new() { id };
+    }
+
+    private async Task Send()
+    {
+        if (view is null || selected.Count == 0) return;
+        saving = true;
+        await Run(async () =>
+        {
+            await Bands.CastVoteAsync(view.Id, selected);
+            myVotes = await Bands.GetMyPollVotesAsync(BandId);
+            stats = (await SafeStats()).ToDictionary(s => s.PollId);
+            await OpenAsync(view);
+        }, "Risposta inviata.");
+        saving = false;
+        changing = false;
+    }
+
+    // ---------- Gestione ----------
+
+    private async Task Remind()
+    {
+        if (view is null) return;
+        saving = true;
+        var n = 0;
+        await Run(async () => n = await Bands.PollNotifyAsync(view.Id, true));
+        if (Error is null) Info = n == 0 ? "Hanno risposto tutti." : n == 1 ? "Promemoria inviato a 1 persona." : $"Promemoria inviato a {n} persone.";
+        saving = false;
+    }
+
+    private async Task CloseNow()
+    {
+        if (view is null) return;
+        if (!await JS.InvokeAsync<bool>("confirm", "Chiudere il sondaggio? Nessuno potrà più rispondere o cambiare la risposta.")) return;
+        saving = true;
+        await Run(async () =>
+        {
+            await Bands.ClosePollAsync(view.Id);
+            polls = await Bands.GetPollsAsync(BandId);
+            await OpenAsync(polls.First(p => p.Id == view.Id));
+        }, "Sondaggio chiuso.");
+        saving = false;
+    }
+
+    private async Task Delete()
+    {
+        if (view is null) return;
+        if (!await JS.InvokeAsync<bool>("confirm", "Eliminare il sondaggio? Spariranno anche tutte le risposte.")) return;
+        await Run(() => Bands.DeletePollAsync(view.Id));
+        if (Error is null) Nav.NavigateTo(ListUrl);
+    }
+
+    // ---------- Creazione ----------
+
+    private void MoveOption(int i, int d)
+    {
+        var j = i + d;
+        if (j < 0 || j >= newOptions.Count) return;
+        (newOptions[i], newOptions[j]) = (newOptions[j], newOptions[i]);
+    }
+
+    private void SetKind(string k) => newMultiple = k == "multi";
+
+    private void Cancel() => Nav.NavigateTo(ListUrl);
+
+    private async Task Publish()
+    {
+        formError = null;
+        var labels = newOptions.Select(o => o.Trim()).Where(o => o.Length > 0).ToList();
+        if (string.IsNullOrWhiteSpace(newQuestion)) { formError = "Scrivi la domanda."; return; }
+        if (labels.Count < 2) { formError = "Servono almeno due risposte."; return; }
+        if (labels.Select(l => l.ToLowerInvariant()).Distinct().Count() != labels.Count) { formError = "Ci sono due risposte uguali."; return; }
+        DateTimeOffset? closes = null;
+        if (newCloses is { } c)
+        {
+            closes = await Time.FromLocalAsync(c);
+            if (closes <= DateTimeOffset.UtcNow) { formError = "La scadenza deve essere nel futuro."; return; }
+        }
+        saving = true;
+        Guid? id = null;
+        await Run(async () =>
+        {
+            var poll = new Poll
+            {
+                BandId = BandId, Question = newQuestion.Trim(), Multiple = newMultiple, Anonymous = newAnonymous,
+                ResultsVisible = newVisible, ClosesAt = closes, AuthorMemberId = MyMemberId,
+            };
+            id = (await Bands.CreatePollAsync(poll, labels, newNotify)).Id;
+        });
+        saving = false;
+        if (Error is null && id is { } pid) Nav.NavigateTo($"bande/{BandId}/sondaggi?sondaggio={pid}");
+    }
+}

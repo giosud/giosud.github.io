@@ -350,6 +350,7 @@ public static class Features
     public const string Board = "board";
     public const string Repertoire = "repertoire";
     public const string Uniforms = "uniforms";
+    public const string Polls = "polls";
 
     /// <summary>Funzionalità dell'app, nell'ordine in cui compaiono nei permessi.</summary>
     public static readonly (string Key, string Label)[] All =
@@ -362,6 +363,7 @@ public static class Features
         (Attendance, "Presenze"),
         (Board, "Bacheca"),
         (Uniforms, "Divise"),
+        (Polls, "Sondaggi"),
     };
 
     public static string LevelLabel(int level) => level switch
@@ -485,6 +487,8 @@ public class AppNotification : BaseModel
     [Column("piece_id")] public Guid? PieceId { get; set; }
     /// <summary>Avviso della bacheca a cui si riferisce la notifica.</summary>
     [Column("post_id")] public Guid? PostId { get; set; }
+    /// <summary>Sondaggio a cui si riferisce la notifica.</summary>
+    [Column("poll_id")] public Guid? PollId { get; set; }
     [Column("title")] public string Title { get; set; } = "";
     [Column("body")] public string? Body { get; set; }
     [Column("created_at")] public DateTimeOffset CreatedAt { get; set; }
@@ -544,4 +548,65 @@ public class Uniform : BaseModel
         var shown = string.Join(", ", names.Take(max));
         return names.Count > max ? $"{shown}, +{names.Count - max}" : shown;
     }
+}
+
+
+[Table("polls")]
+public class Poll : BaseModel
+{
+    [PrimaryKey("id", false)] public Guid Id { get; set; }
+    [Column("band_id")] public Guid BandId { get; set; }
+    [Column("question")] public string Question { get; set; } = "";
+    [Column("multiple")] public bool Multiple { get; set; }
+    [Column("anonymous")] public bool Anonymous { get; set; }
+    [Column("results_visible")] public bool ResultsVisible { get; set; }
+    [Column("closes_at")] public DateTimeOffset? ClosesAt { get; set; }
+    [Column("closed_at")] public DateTimeOffset? ClosedAt { get; set; }
+    [Column("author_member_id")] public Guid? AuthorMemberId { get; set; }
+    [Column("created_at", ignoreOnInsert: true, ignoreOnUpdate: true)] public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Chiuso a mano o scaduto.</summary>
+    public bool IsClosed(DateTimeOffset now) => ClosedAt is not null || (ClosesAt is { } c && c <= now);
+}
+
+[Table("poll_options")]
+public class PollOption : BaseModel
+{
+    [PrimaryKey("id", false)] public Guid Id { get; set; }
+    [Column("poll_id")] public Guid PollId { get; set; }
+    [Column("band_id")] public Guid BandId { get; set; }
+    [Column("label")] public string Label { get; set; } = "";
+    [Column("position")] public int Position { get; set; }
+}
+
+/// <summary>Una mia risposta (le altre persone non si leggono mai direttamente).</summary>
+[Table("poll_votes")]
+public class PollVote : BaseModel
+{
+    [PrimaryKey("option_id", true)] public Guid OptionId { get; set; }
+    [PrimaryKey("member_id", true)] public Guid MemberId { get; set; }
+    [Column("poll_id")] public Guid PollId { get; set; }
+    [Column("band_id")] public Guid BandId { get; set; }
+}
+
+/// <summary>Riga di poll_results: voti per risposta e, se il sondaggio non è anonimo, i nomi.</summary>
+public class PollResultRow
+{
+    [JsonPropertyName("option_id")] public Guid OptionId { get; set; }
+    [JsonPropertyName("votes")] public int Votes { get; set; }
+    [JsonPropertyName("voters")] public List<string>? Voters { get; set; }
+}
+
+/// <summary>Riga di poll_stats: quanti hanno risposto su quanti.</summary>
+public class PollStat
+{
+    [JsonPropertyName("poll_id")] public Guid PollId { get; set; }
+    [JsonPropertyName("eligible")] public int Eligible { get; set; }
+    [JsonPropertyName("voted")] public int Voted { get; set; }
+}
+
+public class PollMissing
+{
+    [JsonPropertyName("member_id")] public Guid MemberId { get; set; }
+    [JsonPropertyName("full_name")] public string FullName { get; set; } = "";
 }

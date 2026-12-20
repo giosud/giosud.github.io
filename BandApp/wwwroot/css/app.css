@@ -462,3 +462,24 @@ svg.ic { flex: none; display: block; }
 .ticket .uni .t { font-weight: 700; display: block; }
 .ticket .uni .eyebrow { display: block; font-size: .6rem; }
 .ticket .uni .go { margin-left: auto; opacity: .8; }
+
+/* Sondaggi */
+.poll-q { font-size: 1.3rem; line-height: 1.25; margin: .2rem 0 0; }
+.poll-opt { display: flex; align-items: center; gap: .7rem; width: 100%; text-align: left; background: var(--surface); color: var(--text); border: 1.5px solid var(--line); border-radius: 14px; padding: .75rem .9rem; font-weight: 600; }
+.poll-opt.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
+.poll-mark { flex: none; width: 1.2rem; height: 1.2rem; border-radius: 50%; border: 2px solid var(--muted); display: inline-flex; align-items: center; justify-content: center; }
+.poll-mark.sq { border-radius: 6px; }
+.poll-opt.on .poll-mark { border-color: var(--primary); }
+.poll-opt.on .poll-mark::after { content: ''; width: .58rem; height: .58rem; border-radius: 50%; background: var(--primary); }
+.poll-opt.on .poll-mark.sq::after { border-radius: 3px; }
+.poll-res { background: var(--surface); border-radius: 14px; padding: .6rem .8rem; }
+.poll-res .h { display: flex; justify-content: space-between; gap: .6rem; font-weight: 700; margin-bottom: .35rem; }
+.poll-res .h span:last-child { color: var(--sub); font-weight: 600; white-space: nowrap; }
+.poll-bar { height: .5rem; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.poll-bar i { display: block; height: 100%; background: var(--primary); border-radius: 6px; }
+.poll-res .names { color: var(--sub); font-size: .76rem; margin-top: .35rem; line-height: 1.4; }
+.poll-pill { flex: none; font-size: .64rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: .18rem .55rem; border-radius: 999px; }
+.poll-pill.ok { background: var(--green-bg); color: var(--green-fg); }
+.poll-pill.todo { background: var(--red-bg); color: var(--red-fg); }
+.poll-pill.done { background: var(--surface-2); color: var(--sub); }
+.poll-card { border: 1.5px solid var(--accent); }
