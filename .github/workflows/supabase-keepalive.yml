@@ -1,0 +1,45 @@
+name: Tiene sveglio Supabase
+
+# Il piano gratuito di Supabase mette in pausa il progetto dopo circa 7 giorni senza attivita'.
+# Ogni 3 giorni questa azione fa due richieste alla sua API (con la chiave PUBBLICA gia' presente in appsettings.json:
+# non servono segreti). Se il progetto e' gia' in pausa o non risponde, l'azione fallisce e GitHub manda una email.
+on:
+  schedule:
+    - cron: '17 6 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Richieste a Supabase
+        run: |
+          set -u
+          URL=$(jq -r '.Supabase.Url' BandApp/wwwroot/appsettings.json)
+          KEY=$(jq -r '.Supabase.PublishableKey' BandApp/wwwroot/appsettings.json)
+          if [ -z "$URL" ] || [ "$URL" = "null" ] || [ -z "$KEY" ] || [ "$KEY" = "null" ]; then
+            echo "Url o chiave non trovati in appsettings.json"; exit 1
+          fi
+
+          # 1) schema dell'API
+          C1=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -H "apikey: $KEY" "$URL/rest/v1/")
+          echo "Schema API: HTTP $C1"
+
+          # 2) una funzione del database aperta a tutti (verifica di un codice d'invito inesistente)
+          C2=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X POST \
+                 -H "apikey: $KEY" -H "Content-Type: application/json" \
+                 -d '{"p_code":"keepalive"}' "$URL/rest/v1/rpc/invite_info")
+          echo "Funzione database: HTTP $C2"
+
+          # Qualsiasi risposta sotto 500 vuol dire che il progetto e' sveglio (un 400 per il codice finto e' normale)
+          for c in "$C1" "$C2"; do
+            if [ "$c" = "000" ] || [ "$c" -ge 500 ]; then
+              echo "Supabase non risponde (probabilmente in pausa): riattivalo dalla dashboard."; exit 1
+            fi
+          done
+          echo "Supabase e' sveglio."
