@@ -408,4 +408,158 @@ public class PartDetectorTests
         Assert.Equal((5, 5), Range(r, Fl1));
         Assert.Contains(r.UnassignedPages, p => p.From <= 4 && p.To >= 4);
     }
+
+    // ---------- casi trovati sui PDF veri (dicembre 2026) ----------
+
+    private static readonly InstrumentRef Co1 = I("Corno 1");
+    private static readonly InstrumentRef Co2 = I("Corno 2");
+    private static readonly InstrumentRef ClB = I("Clarinetto basso");
+    private static readonly InstrumentRef ClP = I("Clarinetto piccolo");
+    private static readonly InstrumentRef Cl3 = I("Clarinetto 3");
+
+    [Fact]
+    public async Task Clarinetto_Basso_In_Sib_Non_E_Il_Clarinetto_Soprano()
+    {
+        var pdf = new TestPdf();
+        pdf.Add("Copertina");
+        pdf.Add("Bass Clarinet in Bb");
+        pdf.Add("Clarinet in Bb 1");
+        var r = await Run(pdf, null, Cl1, Cl2, Cl3, ClB);
+        Assert.Equal((2, 2), Range(r, ClB));
+        Assert.Equal((3, 3), Range(r, Cl1));
+        Assert.Null(Range(r, Cl3));
+    }
+
+    [Fact]
+    public async Task Numero_Di_Pagina_Accanto_Al_Nome_Non_Apre_Una_Parte_Nuova()
+    {
+        var pdf = new TestPdf();
+        pdf.Add("Xylophone");      // la banda non ha lo xilofono
+        pdf.Add("2 Xylophone");
+        pdf.Add("Xylophone 3");
+        pdf.Add("Flauto 1");
+        pdf.Add("2 Flauto 1");
+        var r = await Run(pdf);
+        var u = Assert.Single(r.UnmatchedParts);
+        Assert.Equal((1, 3), (u.FromPage, u.ToPage));
+        Assert.Equal((4, 5), Range(r, Fl1));
+    }
+
+    [Theory]
+    [InlineData("1st & 2nd Horns in F")]
+    [InlineData("Ist & 2nd HORNS IN F")]
+    [InlineData("Corni 1 e 2")]
+    public async Task Due_Numeri_Prima_Del_Nome(string title)
+    {
+        var pdf = new TestPdf();
+        pdf.Add("Copertina");
+        pdf.Add(title);
+        var r = await Run(pdf, null, Co1, Co2, Fl1);
+        Assert.Equal((2, 2), Range(r, Co1));
+        Assert.Equal((2, 2), Range(r, Co2));
+    }
+
+    [Theory]
+    [InlineData("FLUTE2", "Flauto 2")]
+    [InlineData("Ist FLUTE", "Flauto 1")]
+    [InlineData("FHORN 1", "Corno 1")]
+    [InlineData("Clarinet in E~", "Clarinetto piccolo")]
+    [InlineData("E> CLARINET", "Clarinetto piccolo")]
+    [InlineData("Clarinet in E~ MEMORY arr. Naohiro lwai", "Clarinetto piccolo")]
+    [InlineData("B> CLARINET 1", "Clarinetto 1")]
+    public async Task Errori_Tipici_Dell_Ocr(string title, string expected)
+    {
+        var ocr = new FakeOcr(new() { [1] = ("Copertina del brano", 0), [2] = (title + "\nAllegro", 0) });
+        var r = await PartDetector.DetectAsync(EmptyPagesPdf(2), new[] { Fl1, Fl2, Co1, Co2, Cl1, Cl2, ClP }, ocr);
+        var part = Assert.Single(r.Parts, p => p.FromPage == 2);
+        Assert.Equal(expected, part.Instrument.Name);
+    }
+
+    [Theory]
+    [InlineData(90, 0, 90)]     // testo che si legge dal basso in alto: la pagina va girata di 90° in senso orario
+    [InlineData(270, 0, 270)]
+    [InlineData(180, 0, 180)]
+    [InlineData(0, 90, 270)]    // pagina con /Rotate 90: appare girata in senso orario, si raddrizza con 270°
+    [InlineData(90, 90, 0)]
+    public async Task Rotazione_Delle_Pagine_Con_Testo_E_Quella_Da_Applicare(int textAngle, int pageRotate, int expected)
+    {
+        var pdf = new TestPdf();
+        pdf.Add("Flauto 1", textAngle, pageRotate, "Brano di prova");
+        var r = await Run(pdf);
+        Assert.Equal(expected, r.Pages[0].RotationDegrees);
+    }
+
+    [Fact]
+    public async Task Titolo_Piccolo_Nell_Intestazione_Delle_Pagine_Seguenti_Non_E_Un_Frontespizio()
+    {
+        const string titolo = "Brano famoso di prova";
+        var pdf = new TestPdf();
+        for (var part = 0; part < 4; part++)
+        {
+            var first = pdf.Add(part switch { 0 => "Flauto 1", 1 => "Flauto 2", 2 => "Clarinetto 1", _ => "Clarinetto 2" });
+            first.Lines.Add(new TestPdf.Line(titolo, 20, 150, 30));
+            for (var k = 0; k < 2; k++)
+            {
+                var cont = pdf.Add(null);
+                if (k == 0) cont.Lines.Add(new TestPdf.Line(titolo, 8, 200, 20));     // intestazione piccola
+                cont.Lines.Add(new TestPdf.Line($"battuta {part * 10 + k} e musica", 10, 72, 300));
+            }
+        }
+        var r = await Run(pdf);
+        Assert.Equal((1, 3), Range(r, Fl1));
+        Assert.Equal((4, 6), Range(r, Fl2));
+        Assert.Equal((10, 12), Range(r, Cl2));
+        Assert.Empty(r.UnmatchedParts);
+    }
+
+    /// <summary>OCR finto che conosce anche la direzione dei righi.</summary>
+    private sealed class FakeOcrWithStaff : IOcrEngine
+    {
+        private readonly Dictionary<int, (string Text, int NeededRotation)> _pages;
+        public List<(int Page, int Rot)> Calls { get; } = new();
+        public FakeOcrWithStaff(Dictionary<int, (string, int)> pages) => _pages = pages;
+
+        public Task<OcrPageResult> RecognizeAsync(int page, int rotationDegrees, OcrRegion region, CancellationToken ct)
+        {
+            lock (Calls) Calls.Add((page, rotationDegrees));
+            if (_pages.TryGetValue(page, out var p) && p.NeededRotation == rotationDegrees)
+                return Task.FromResult(new OcrPageResult(p.Text, 85));
+            return Task.FromResult(new OcrPageResult("l1 .- I| ~~ ' ,", 12));
+        }
+
+        public Task<StaffOrientation> DetectStaffOrientationAsync(int page, CancellationToken ct) =>
+            Task.FromResult(_pages.TryGetValue(page, out var p) && p.NeededRotation is 90 or 270 ? StaffOrientation.Vertical : StaffOrientation.Horizontal);
+    }
+
+    [Fact]
+    public async Task Righi_Del_Pentagramma_Riducono_Le_Rotazioni_Da_Provare_E_Raddrizzano_Le_Continuazioni()
+    {
+        var ocr = new FakeOcrWithStaff(new()
+        {
+            [1] = ("Flauto 1\nBrano di prova", 0),
+            [2] = ("Flauto 2\nBrano di prova", 270),
+            [3] = ("Allegro moderato con brio cantabile", 270),   // continuazione girata, senza titolo
+            [4] = ("Clarinetto 1\nBrano di prova", 0),
+        });
+        var r = await PartDetector.DetectAsync(EmptyPagesPdf(4), Band, ocr);
+        Assert.Equal((2, 3), Range(r, Fl2));
+        Assert.Contains(r.Pages, p => p.Page == 3 && p.RotationDegrees == 270);
+        Assert.DoesNotContain(ocr.Calls, c => c.Page == 3 && c.Rot is 0 or 180);
+        Assert.True(ocr.Calls.Count(c => c.Page == 3) <= 2, "troppe prove per una pagina di continuazione");
+    }
+
+    [Fact]
+    public async Task Partitura_Con_I_Nomi_Dei_Righi_Su_Ogni_Pagina_Va_Al_Direttore()
+    {
+        var pdf = new TestPdf();
+        for (var i = 0; i < 3; i++)
+            pdf.Add(null, 0, 0, "Fl. 1, 2", "Clarinetto 1", "Clarinetto 2", "Sax contralto", "Tromba 1", "Tromba 2", $"battuta {i * 10}");  // 1-3 partitura
+        pdf.Add("Flauto 1");        // 4
+        pdf.Add("Flauto 2");        // 5
+        pdf.Add("Timpani");         // 6
+        pdf.Add("Basso tuba");      // 7
+        var r = await Run(pdf);
+        Assert.Equal((1, 3), Range(r, Dir));
+        Assert.Equal((4, 4), Range(r, Fl1));
+    }
 }

@@ -20,6 +20,26 @@ public sealed class BrowserOcrEngine : IOcrEngine, IAsyncDisposable
         return new OcrPageResult(r.Text ?? "", r.Confidence);
     }
 
+    public async Task<StaffOrientation> DetectStaffOrientationAsync(int page, CancellationToken ct)
+    {
+        await EnsureOpenAsync(ct);
+        var r = await _module!.InvokeAsync<string>("staffOrientation", ct, _docId, page);
+        return Enum.TryParse<StaffOrientation>(r, out var o) ? o : StaffOrientation.Unknown;
+    }
+
+    public async Task ReleaseMemoryAsync()
+    {
+        if (_module is null) return;
+        await _module.InvokeVoidAsync("trim", _docId);
+    }
+
+    /// <summary>Chiude i lettori OCR (Tesseract) a riconoscimento finito: sul telefono libera molta memoria. Il PDF resta aperto per le miniature.</summary>
+    public async Task ReleaseOcrAsync()
+    {
+        if (_module is null) return;
+        try { await _module.InvokeVoidAsync("releaseOcr"); await _module.InvokeVoidAsync("trim", _docId); } catch { /* pagina chiusa */ }
+    }
+
     private sealed class Result
     {
         public string? Text { get; set; }
@@ -85,6 +105,6 @@ public sealed class BrowserOcrEngine : IOcrEngine, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (_module is null) return;
-        try { await _module.InvokeVoidAsync("close", _docId); await _module.DisposeAsync(); } catch { /* pagina chiusa */ }
+        try { await _module.InvokeVoidAsync("releaseOcr"); await _module.InvokeVoidAsync("close", _docId); await _module.DisposeAsync(); } catch { /* pagina chiusa */ }
     }
 }

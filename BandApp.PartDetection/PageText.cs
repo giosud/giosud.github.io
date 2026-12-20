@@ -8,6 +8,7 @@ namespace BandApp.PartDetection;
 public sealed record PageLine(string Text, double Size = 0);
 
 /// <summary>Testo di una pagina in ordine di lettura, dall'alto verso il basso, già raddrizzato se la pagina è girata.</summary>
+/// <param name="RotationDegrees">Gradi (0, 90, 180, 270), in senso orario, di cui ruotare la pagina così come appare (con il suo /Rotate) perché il testo sia dritto: stesso significato della rotazione usata per l'OCR.</param>
 public sealed record PageContent(IReadOnlyList<PageLine> Lines, int RotationDegrees = 0)
 {
     public string Text => string.Join("\n", Lines.Select(l => l.Text));
@@ -108,6 +109,9 @@ public sealed class PdfTextProvider : IPageTextProvider
     /// <summary>Porta le lettere in un riferimento "dritto" (leggibile da sinistra a destra, dall'alto in basso) e le raggruppa in righe.</summary>
     private static PageContent Raddrizza(IReadOnlyList<Letter> letters)
     {
+        // i simboli musicali (note, chiavi, pause) dei font musicali sono "testo" nel PDF, ma con caratteri dell'area privata Unicode:
+        // vanno tolti, altrimenti una parte scritta con un programma di notazione sembra una pagina di testo illeggibile
+        letters = letters.Where(l => !string.IsNullOrEmpty(l.Value) && TextTools.IsReadable(l.Value)).ToList();
         if (letters.Count == 0) return new PageContent(Array.Empty<PageLine>());
 
         var groups = letters.GroupBy(l => l.TextOrientation).Where(g => g.Key != TextOrientation.Other)
@@ -128,11 +132,13 @@ public sealed class PdfTextProvider : IPageTextProvider
 
         var result = BuildLines(glyphs);
 
+        // PdfPig tiene già conto del /Rotate della pagina: "Rotate90" è il testo che, a pagina visualizzata, si legge dall'alto in basso
+        // e va girato di 90° in senso antiorario (270° in senso orario) per raddrizzarlo
         var degrees = orientation switch
         {
-            TextOrientation.Rotate90 => 90,
+            TextOrientation.Rotate90 => 270,
             TextOrientation.Rotate180 => 180,
-            TextOrientation.Rotate270 => 270,
+            TextOrientation.Rotate270 => 90,
             _ => 0,
         };
         return new PageContent(result, degrees);

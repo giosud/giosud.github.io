@@ -301,6 +301,8 @@ else
         catch (OperationCanceledException) { }
         catch (PartDetectionException ex) { Error = ex.Message; }
         catch (Exception ex) { Error = "Non sono riuscito ad analizzare il PDF: " + ex.Message; }
+        // i lettori OCR occupano molta memoria: sul telefono si chiudono appena finito (al prossimo riconoscimento si riaprono)
+        await engine.ReleaseOcrAsync();
         running = false;
         StateHasChanged();
         await ShowAsync();
@@ -313,7 +315,8 @@ else
         foreach (var part in r.Parts)
             if (instruments.Any(i => i.Id == part.Instrument.Id))
                 for (var pg = part.FromPage; pg <= part.ToPage && pg <= pageCount; pg++) Put(pg, part.Instrument.Id);
-        foreach (var d in r.Pages) if (d.Source == TextSource.Ocr) { if (d.RotationDegrees % 360 != 0) rot[d.Page] = ((d.RotationDegrees % 360) + 360) % 360; else rot.Remove(d.Page); }
+        // raddrizza le pagine girate, sia quelle lette con l'OCR sia quelle con il testo nel PDF scritto di traverso
+        foreach (var d in r.Pages) if (d.Source != TextSource.None) { if (d.RotationDegrees % 360 != 0) rot[d.Page] = ((d.RotationDegrees % 360) + 360) % 360; else rot.Remove(d.Page); }
         forceDirty = true;
         detected = true;
         thumbs.Clear();

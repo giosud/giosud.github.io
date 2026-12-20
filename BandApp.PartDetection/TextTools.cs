@@ -9,11 +9,16 @@ internal static partial class TextTools
     [GeneratedRegex(@"(\d+)\s*[-–—]\s*(\d+)")]
     private static partial Regex RangeRegex();
 
+    [GeneratedRegex(@"(?<![\p{L}\d])([A-G8])\s?[~>»♭](?![\p{L}\d])")]
+    private static partial Regex FlatRegex();
+
     /// <summary>Minuscolo, senza accenti né punteggiatura; "1-3" diventa "1 rangeto 3". I token sono separati da uno spazio.</summary>
     public static string Normalize(string? s)
     {
         if (string.IsNullOrEmpty(s)) return "";
         s = RangeRegex().Replace(s, "$1 rangeto $2");
+        // il segno del bemolle letto male dall'OCR: "B~", "E>", "8~" sono Bb ed Eb
+        s = FlatRegex().Replace(s, m => (m.Groups[1].Value == "8" ? "B" : m.Groups[1].Value) + "b");
         var d = s.Normalize(NormalizationForm.FormD);
         var sb = new StringBuilder(d.Length);
         foreach (var c in d)
@@ -22,6 +27,8 @@ internal static partial class TextTools
             if (cat == UnicodeCategory.NonSpacingMark) continue;
             if (c is 'º' or 'ª' or '°') { sb.Append(' '); continue; }
             if (c == '♭') { sb.Append('b'); continue; }
+            // "FLUTE2" (OCR che perde lo spazio) diventa "flute 2"; "1st", "2nd" restano interi
+            if (char.IsDigit(c) && sb.Length > 0 && char.IsLetter(sb[^1])) sb.Append(' ');
             sb.Append(char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : ' ');
         }
         return string.Join(' ', sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
@@ -53,6 +60,17 @@ internal static partial class TextTools
             if (char.IsLetter(c) || char.IsDigit(c)) letters++;
         }
         return visible == 0 ? 0 : (double)letters / visible;
+    }
+
+    /// <summary>Falso per i caratteri dell'area privata Unicode (simboli dei font musicali) e per i caratteri di controllo.</summary>
+    public static bool IsReadable(string value)
+    {
+        foreach (var c in value)
+        {
+            if (c is >= '\uE000' and <= '\uF8FF') return false;
+            if (char.IsControl(c) || char.IsSurrogate(c)) return false;
+        }
+        return true;
     }
 
     public static int AlphaCount(string text) => text.Count(char.IsLetter);
