@@ -498,3 +498,61 @@ svg.ic { flex: none; display: block; }
 .inv-alert .note, .inv-alert div { color: inherit; }
 .inv-loan { background: var(--surface); }
 .srch-box input { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: .6rem .8rem; color: var(--text); }
+
+/* ---------- Layout adattivo: tablet (da 768 px) e computer (da 1100 px) ---------- */
+.rail-brand, .fab-label, .sidenav, .subnav { display: none; }
+
+@media (min-width: 768px) {
+    :root { --col: 780px; --rail: 4.6rem; }
+
+    /* Barra delle sezioni: da barra in basso a barra laterale */
+    .tabbar:not(.sidenav) { display: none; }
+    .sidenav { display: flex; }
+    .tabbar { top: 0; bottom: 0; left: 0; transform: none; width: var(--rail); flex-direction: column; align-items: stretch; gap: .35rem; padding: 1rem .35rem 1rem; border-top: 0; border-right: 1px solid var(--line); overflow-y: auto; }
+    .tabbar a { flex: none; padding: .55rem 0; border-radius: 12px; }
+    .tabbar a:hover { background: var(--surface-2); }
+    .fab-slot { order: 9; flex: none; margin-top: auto; padding-top: .8rem; }
+    .fab { margin-top: 0; width: 3.2rem; height: 3.2rem; }
+
+    /* Il contenuto si sposta a destra della barra e resta centrato nello spazio rimasto */
+    .app:has(.sidenav) { margin-left: var(--rail); margin-right: 0; max-width: none; }
+    .app > main { max-width: var(--col); margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; }
+    .app > main > .page { flex: 1; }
+    .page { padding-bottom: 2.5rem; }
+    .page:has(+ .actionbar), .page:has(+ .tabbar) { padding-bottom: 2.5rem; }
+
+    /* Barra delle azioni: in fondo alla pagina, non attaccata al bordo dello schermo */
+    .actionbar { position: sticky; left: auto; bottom: 0; transform: none; width: auto; margin-top: auto; border: 1px solid var(--line); border-bottom: 0; border-radius: 16px 16px 0 0; }
+
+    /* Fogli dal basso: diventano finestre al centro */
+    .sheet { top: 50%; bottom: auto; left: 50%; translate: -50% -50%; width: min(calc(100% - 3rem), 30rem); max-height: 85dvh; border-radius: 20px; padding: 1.1rem 1.3rem 1.3rem; animation: fade .15s; }
+    .sheet .grip { display: none; }
+    .veil { animation: fade .15s; }
+
+    /* Schede di una stessa fila su due colonne (elenchi di eventi e di oggetti) */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; align-items: start; }
+}
+
+@media (min-width: 1100px) {
+    :root { --col: 980px; --rail: 15rem; }
+
+    /* Menu laterale completo, con il nome della banda */
+    .tabbar { background: var(--header-bg); color: var(--header-fg); border-right: 0; padding: 1.1rem .8rem; gap: .2rem; }
+    .rail-brand { display: flex; align-items: center; gap: .6rem; padding: .2rem .5rem 1rem; font-family: var(--serif); font-weight: 700; font-size: 1.05rem; color: var(--header-fg); }
+    .rail-brand span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tabbar a { flex-direction: row; justify-content: flex-start; gap: .75rem; padding: .6rem .8rem; font-size: .92rem; color: color-mix(in srgb, var(--header-fg) 78%, transparent); }
+    .tabbar a:hover { background: rgba(255, 255, 255, .08); }
+    .tabbar a.on { background: rgba(255, 255, 255, .14); color: #fff; }
+    .fab-slot { padding-top: 1rem; }
+    .subnav { display: flex; flex-direction: column; margin: -.05rem 0 .3rem; }
+    .subnav .sub { padding: .38rem .8rem .38rem 3.05rem; font-size: .84rem; border-radius: 9px; color: color-mix(in srgb, var(--header-fg) 68%, transparent); }
+    .subnav .sub:hover { background: rgba(255, 255, 255, .06); }
+    .subnav .sub.on { color: #fff; background: rgba(255, 255, 255, .1); font-weight: 600; }
+    .fab { width: 100%; height: auto; border: 0; border-radius: 14px; gap: .5rem; padding: .7rem 1rem; box-shadow: none; font-weight: 700; }
+    .fab-label { display: inline; font-size: .92rem; }
+    .fab svg { width: 20px; height: 20px; }
+    .topbar { padding-left: 1.4rem; padding-right: 1.4rem; }
+    .page { padding-left: 1.4rem; padding-right: 1.4rem; }
+}
+
+@media (min-width: 768px) and (prefers-reduced-motion: reduce) { .sheet, .veil { animation: none; } }
