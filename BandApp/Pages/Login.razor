@@ -36,6 +36,10 @@
                 <button type="button" class="bt bt-link p-0 align-self-start" @onclick="() => Forgot(true)">Password dimenticata?</button>
             }
         }
+        @if (register)
+        {
+            <div class="d-flex align-items-center gap-2"><Check @bind-Value="acceptPrivacy" Label="Ho letto l'informativa sulla privacy" /><span>Ho letto l'<a href="privacy.html" target="_blank" rel="noopener">informativa sulla privacy</a></span></div>
+        }
         <button class="bt bt-primary bt-block" type="submit" disabled="@busy">@(busy ? "Attendi..." : forgot ? "Invia il link" : register ? "Registrati" : "Accedi")</button>
     </form>
 
@@ -44,13 +48,17 @@
         else if (register) { <span>Hai già un account?</span> <button type="button" class="bt bt-link" @onclick="() => Switch(false)">Accedi</button> }
         else { <span>Non hai un account?</span> <button type="button" class="bt bt-link" @onclick="() => Switch(true)">Registrati</button> }
     </p>
+    <p class="note"><a href="privacy.html" target="_blank" rel="noopener">Informativa sulla privacy</a></p>
 </div>
 
 @code {
     [SupplyParameterFromQuery(Name = "ritorno")] public string? ReturnUrl { get; set; }
     [SupplyParameterFromQuery(Name = "registrati")] public int? Register { get; set; }
 
-    private bool register, forgot, showPwd, remember = true;
+    /// <summary>Versione dell'informativa accettata alla registrazione (data in testa a wwwroot/privacy.html).</summary>
+    private const string PrivacyVersion = "2026-12-21";
+
+    private bool register, forgot, showPwd, remember = true, acceptPrivacy;
     private bool busy;
     private string fullName = "", email = "", password = "";
     private string? error, info;
@@ -89,9 +97,20 @@
             }
             else if (register)
             {
+                if (!acceptPrivacy)
+                {
+                    error = "Per creare l'account devi dichiarare di aver letto l'informativa sulla privacy.";
+                    return;
+                }
                 var state = await Db.Auth.SignUpAsync(Supabase.Gotrue.Constants.SignUpType.Email, email.Trim(), password, new Supabase.Gotrue.SignUpOptions
                 {
-                    Data = new Dictionary<string, object> { ["full_name"] = fullName.Trim() },
+                    Data = new Dictionary<string, object>
+                    {
+                        ["full_name"] = fullName.Trim(),
+                        // traccia dell'accettazione, salvata nei dati dell'utente su Supabase
+                        ["privacy_version"] = PrivacyVersion,
+                        ["privacy_accepted_at"] = DateTime.UtcNow.ToString("o"),
+                    },
                     RedirectTo = Nav.BaseUri,
                 });
                 if (state.Session?.AccessToken is null)
