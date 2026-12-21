@@ -80,7 +80,7 @@ else
             @if (ev.UniformId is { } uid && ev.Kind != EventKinds.Rehearsal && uniforms.FirstOrDefault(x => x.Id == uid) is { } shown)
             {
                 <span class="eyebrow">Divisa</span>
-                <ListRow Href="@($"bande/{BandId}/divise?divisa={shown.Id}")" Title="@shown.Name" Sub="@shown.Summary()"><Left><UniformThumb Url="@shown.PhotoUrl" Size="40" /></Left></ListRow>
+                <ListRow Href="@(CanRead(Features.Uniforms) ? $"bande/{BandId}/divise?divisa={shown.Id}" : null)" Title="@shown.Name" Sub="@shown.Summary()"><Left><UniformThumb Url="@shown.PhotoUrl" Size="40" /></Left></ListRow>
             }
             @if (mine is not null)
             {
@@ -316,7 +316,7 @@ else
             ev = null; uniformId = null;
             var d = now.Date.AddDays(1).AddHours(21);
             kind = EventKinds.Rehearsal; title = "Prova"; start = lastStart = d; end = d.AddHours(2);
-            location = Band!.RehearsalAddress ?? ""; notes = ""; notify = false; reminders = new() { 1440, 180 };
+            location = Band!.RehearsalAddress ?? ""; notes = ""; notify = true; reminders = new() { 1440, 180 };
             return;
         }
 
@@ -325,6 +325,13 @@ else
         evStart = await Time.ToLocalAsync(ev.StartsAt);
         evEnd = await Time.ToLocalAsync(ev.EndsAt);
         ResetForm();
+
+        // chi è convocato vede la divisa dell'evento anche senza il permesso Divise
+        if (ev.UniformId is { } evUid && !uniforms.Any(x => x.Id == evUid))
+        {
+            try { if (await Bands.GetUniformAsync(evUid) is { } u1) uniforms.Add(u1); }
+            catch { /* script delle divise non ancora eseguito */ }
+        }
 
         await LoadLists();
         // chi è convocato vede comunque i brani della scaletta (anche senza il permesso Repertorio)
@@ -342,7 +349,7 @@ else
     private void ResetForm()
     {
         kind = ev!.Kind; title = ev.Title; start = lastStart = evStart; end = evEnd;
-        location = ev.Location ?? ""; notes = ev.Notes ?? ""; notify = false; reminders = ev.Reminders.OrderByDescending(x => x).ToList();
+        location = ev.Location ?? ""; notes = ev.Notes ?? ""; notify = true; reminders = ev.Reminders.OrderByDescending(x => x).ToList();
         uniformId = ev.UniformId;
     }
 

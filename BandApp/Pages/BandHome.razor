@@ -34,7 +34,7 @@ else
 
         @if (next is not null)
         {
-            <div @ref="ticketBox"><Ticket Event="next" Uniform="nextUniform" Now="now" Guest="@Ctx.IsReinforcement" Counts="@manageEvents" OnRespond="Respond" /></div>
+            <div @ref="ticketBox"><Ticket Event="next" Uniform="nextUniform" UniformLink="@CanRead(Features.Uniforms)" Now="now" Guest="@Ctx.IsReinforcement" Counts="@manageEvents" OnRespond="Respond" /></div>
         }
         else if (CanRead(Features.Events))
         {
@@ -160,7 +160,7 @@ else
             catch { /* script dei sondaggi non ancora eseguito: la Home funziona senza */ }
         }
         nextUniform = null;
-        if (next?.UniformId is { } uid && CanRead(Features.Uniforms))
+        if (next?.UniformId is { } uid)
         {
             try { nextUniform = await Bands.GetUniformAsync(uid); }
             catch { /* script delle divise non ancora eseguito: il biglietto si vede senza */ }
