@@ -6,7 +6,7 @@
 - La nuova versione si scarica in sottofondo e resta in attesa. Quando è pronta compare una barra in basso con **Aggiorna** e una X.
 - "Aggiorna" attiva la nuova versione e ricarica la pagina una volta sola. Se l'app è aperta in più schede, si ricaricano tutte.
 - Con la X la barra si chiude e ricompare al controllo successivo o alla riapertura dell'app.
-- Il controllo avviene all'avvio, ogni 30 minuti e ogni volta che si torna sull'app.
+- Il controllo avviene all'avvio, ogni 60 minuti e ogni volta che si torna sull'app.
 - Chi non tocca "Aggiorna" riceve comunque la nuova versione dopo aver chiuso del tutto l'app.
 
 **Novità**

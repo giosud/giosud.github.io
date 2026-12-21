@@ -3,7 +3,7 @@
 (() => {
     if (!('serviceWorker' in navigator)) return;
 
-    const OGNI = 30 * 60 * 1000;
+    const OGNI = 60 * 60 * 1000;
     const sw = navigator.serviceWorker;
     const avviso = document.getElementById('nuova-versione');
     const tasto = avviso?.querySelector('[data-aggiorna]');
