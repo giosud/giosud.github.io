@@ -28,7 +28,7 @@ else
         </div>
         @if (Uniform is not null)
         {
-            <a class="uni" href="bande/@Event.BandId/divise?divisa=@Uniform.Id">
+            <a class="uni" href="@(UniformLink ? $"bande/{Event.BandId}/divise?divisa={Uniform.Id}" : null)">
                 <UniformThumb Url="@Uniform.PhotoUrl" Size="34" />
                 <span><span class="eyebrow">Divisa</span><span class="t">@Uniform.Name</span></span>
                 <span class="go"><Icon Name="right" Size="18" /></span>
@@ -59,6 +59,8 @@ else
     [Parameter] public bool Counts { get; set; }
     /// <summary>Divisa dell'evento, se c'è e l'utente può vederla.</summary>
     [Parameter] public Uniform? Uniform { get; set; }
+    /// <summary>Se falso la divisa si vede ma non si apre la pagina Divise (chi non ha il permesso).</summary>
+    [Parameter] public bool UniformLink { get; set; } = true;
     [Parameter] public EventCallback<string> OnRespond { get; set; }
 
     private string Href => $"bande/{Event.BandId}/eventi/{Event.Id}";
