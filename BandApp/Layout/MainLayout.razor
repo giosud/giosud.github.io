@@ -1,11 +1,53 @@
-@* Colonna unica: ogni pagina mette la propria barra superiore e, in basso, le schede o le azioni *@
+@* Colonna unica: ogni pagina mette la propria barra superiore e, in basso, le schede o le azioni.
+   Sul computer, aprendo il dettaglio di una voce l'elenco resta visibile a sinistra. *@
 @inherits LayoutComponentBase
-<div class="app">
+@implements IDisposable
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@{
+    var master = wide ? MasterDetail.Resolve(Nav.ToBaseRelativePath(Nav.Uri)) : null;
+}
+<div class="app @(master is not null ? "app-split" : "")">
     <AuthorizeView>
         <Authorized><PushPrompt /></Authorized>
     </AuthorizeView>
     <AuthorizeView>
         <Authorized><SideNav /><AddSheet /></Authorized>
     </AuthorizeView>
+    @if (master is not null)
+    {
+        @if (master.SelectedId is { } sel)
+        {
+            @* evidenzia nell'elenco la voce aperta *@
+            <style>.master-pane a.lrow[href$="/@sel"], .master-pane a.lrow[href$="=@sel"] { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }</style>
+        }
+        <aside class="master-pane" aria-label="Elenco"><DynamicComponent Type="master.ListType" Parameters="master.Params" /></aside>
+    }
     <main>@Body</main>
 </div>
+
+@code {
+    private bool wide;
+    private DotNetObjectReference<MainLayout>? self;
+
+    protected override void OnInitialized() => Nav.LocationChanged += OnNav;
+    private void OnNav(object? s, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            await using var m = await JS.InvokeAsync<IJSObjectReference>("import", "./js/schermo.js");
+            self = DotNetObjectReference.Create(this);
+            wide = await m.InvokeAsync<bool>("watch", self, "(min-width: 1100px)");
+            if (wide) StateHasChanged();
+        }
+        catch { /* senza questo l'app resta a colonna unica */ }
+    }
+
+    [JSInvokable]
+    public void WideChanged(bool value) { wide = value; InvokeAsync(StateHasChanged); }
+
+    public void Dispose() { Nav.LocationChanged -= OnNav; self?.Dispose(); }
+}

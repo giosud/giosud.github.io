@@ -20,7 +20,7 @@ else if (!CanRead(Features.Uniforms))
     </div>
     <BottomTabBar Active="banda" />
 }
-else if (editing)
+else if (editing && !ListOnly)
 {
     <AppTopBar Title="@(isNew ? "Nuova divisa" : "Modifica divisa")" Detail="true" Back="@(isNew ? ListUrl : ViewUrl(editId))" Close="true">
         <Actions>
@@ -73,7 +73,7 @@ else if (editing)
         <button type="button" class="bt bt-primary" disabled="@(string.IsNullOrWhiteSpace(editName) || saving)" @onclick="Save">Salva</button>
     </ActionBar>
 }
-else if (view is { } u)
+else if (view is { } u && !ListOnly)
 {
     <AppTopBar Title="@u.Name" Detail="true" Back="@ListUrl">
         <Chips>
@@ -123,6 +123,8 @@ else
 }
 
 @code {
+    /// <summary>Mostra solo l'elenco (è la colonna a sinistra, con il dettaglio aperto a destra).</summary>
+    [Parameter] public bool ListOnly { get; set; }
     [SupplyParameterFromQuery(Name = "divisa")] public Guid? ViewId { get; set; }
     [SupplyParameterFromQuery(Name = "modifica")] public Guid? EditId { get; set; }
     [SupplyParameterFromQuery(Name = "nuova")] public int? NewFlag { get; set; }
