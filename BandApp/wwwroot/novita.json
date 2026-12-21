@@ -1,5 +1,14 @@
 [
   {
+    "versione": "2026.12.21.3",
+    "data": "2026-12-21",
+    "titolo": "Elimina il tuo account",
+    "punti": [
+      "Dal profilo puoi eliminare il tuo account: vengono cancellati profilo, foto, iscrizioni e notifiche.",
+      "Chi è amministratore di una banda deve prima passare il ruolo a un altro membro o eliminare la banda."
+    ]
+  },
+  {
     "versione": "2026.12.21.2",
     "data": "2026-12-21",
     "titolo": "Privacy",
