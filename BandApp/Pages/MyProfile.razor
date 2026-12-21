@@ -5,6 +5,7 @@
 @inject Supabase.Client Db
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@inject PushService Push
 
 <PageTitle>Il mio profilo - diAPPason</PageTitle>
 <StatusMessages Error="@error" Info="@info" />
@@ -41,7 +42,28 @@ else
         @* pagina statica fuori dall'app: si apre in una nuova scheda, altrimenti la intercetterebbe il router *@
         <a class="lrow" href="privacy.html" target="_blank" rel="noopener"><span class="sq"><Icon Name="shield" /></span><span class="body"><span class="t">Privacy</span><span class="s">come trattiamo i tuoi dati e i tuoi diritti</span></span><Icon Name="external" Size="18" /></a>
         <button type="button" class="bt bt-outline mt-3" @onclick="Logout"><Icon Name="logout" Size="18" /> Esci dall'app</button>
+
+        <span class="eyebrow mt-3">Account</span>
+        @if (adminOf is not null)
+        {
+            <p class="note">Sei amministratore di «@adminOf»: per eliminare l'account passa prima il ruolo a un altro membro o elimina la banda.</p>
+        }
+        else
+        {
+            <button type="button" class="bt bt-danger bt-sm align-self-start" @onclick="() => confirmDelete = true"><Icon Name="trash" Size="16" /> Elimina il mio account</button>
+        }
     </div>
+
+    <Dialog Open="confirmDelete" Title="Eliminare l'account?">
+        <ChildContent>
+            <p>Verranno cancellati per sempre il tuo profilo, la foto, le iscrizioni alle bande con strumenti, presenze e voti, le notifiche e i dispositivi collegati. Gli avvisi e i contenuti che hai scritto restano nella banda senza il tuo nome.</p>
+            <p class="note">Non si può annullare. Per tornare dovrai registrarti di nuovo e farti invitare.</p>
+        </ChildContent>
+        <Buttons>
+            <button type="button" class="bt bt-outline" disabled="@deleting" @onclick="() => confirmDelete = false">Annulla</button>
+            <button type="button" class="bt bt-primary" disabled="@deleting" @onclick="DeleteAccount">@(deleting ? "Attendi..." : "Elimina")</button>
+        </Buttons>
+    </Dialog>
 }
 <BottomTabBar />
 
@@ -58,6 +80,30 @@ else
     private async Task SetTheme(string t) { theme = t; await JS.InvokeVoidAsync("bandappTema.set", t); }
 
     private async Task SetLarge(bool on) { large = on; await JS.InvokeVoidAsync("bandappTema.setLarge", on); }
+
+    private bool confirmDelete, deleting;
+    /// <summary>Nome di una banda che l'utente amministra: finché c'è, l'account non si può eliminare.</summary>
+    private string? adminOf;
+
+    private async Task DeleteAccount()
+    {
+        error = info = null;
+        deleting = true;
+        try
+        {
+            await Bands.EnsureCanDeleteAccountAsync(); // prima di toccare notifiche e foto
+            try { await Push.DisableAsync(); } catch { /* le iscrizioni push si cancellano comunque con l'account */ }
+            await Bands.DeleteMyAccountAsync();
+            try { await Db.Auth.SignOut(); } catch { }
+            Ctx.Clear();
+            Nav.NavigateTo("accesso", replace: true);
+        }
+        catch (Exception ex)
+        {
+            error = BandService.ErrorText(ex);
+            confirmDelete = deleting = false;
+        }
+    }
 
     private async Task Logout()
     {
@@ -102,6 +148,7 @@ else
             profile = await Bands.GetMyProfileAsync();
             savedKey = Key;
             bandList = await Bands.GetMyBandsAsync();
+            adminOf = bandList.FirstOrDefault(b => b.Role == "admin")?.Name;
             if (Ctx.Current is null) await Ctx.LoadAsync();
         }
         catch (Exception ex) { error = BandService.ErrorText(ex); }

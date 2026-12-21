@@ -48,6 +48,36 @@ public class BandService
         if (oldPath is not null) await TryRemoveAvatar(oldPath);
     }
 
+    /// <summary>
+    /// Lancia un'eccezione con il motivo se l'account non si può eliminare (amministratore di una banda, oggetti in
+    /// prestito). Va chiamato prima di disattivare le notifiche e togliere la foto, così un rifiuto non fa perdere nulla.
+    /// </summary>
+    public async Task EnsureCanDeleteAccountAsync()
+    {
+        var r = await _db.Rpc("account_deletion_blocker", new Dictionary<string, object?>());
+        var reason = string.IsNullOrEmpty(r.Content) ? null : JsonSerializer.Deserialize<string?>(r.Content);
+        if (!string.IsNullOrEmpty(reason)) throw new InvalidOperationException(reason);
+    }
+
+    /// <summary>
+    /// Elimina l'account dell'utente collegato: toglie le sue foto profilo dallo storage, poi la funzione
+    /// delete_my_account (script 11) cancella l'utente e, a cascata, profilo, iscrizioni, notifiche e push.
+    /// Non è permesso a chi è amministratore di una banda o ha oggetti in prestito: lo blocca il database.
+    /// </summary>
+    public async Task DeleteMyAccountAsync()
+    {
+        if (CurrentUserId is not { } uid) return;
+        await EnsureCanDeleteAccountAsync();
+        try
+        {
+            var files = await _db.Storage.From(AvatarBucket).ListAsync(uid.ToString());
+            var paths = files?.Where(f => !string.IsNullOrEmpty(f.Name)).Select(f => $"{uid}/{f.Name}").ToList();
+            if (paths is { Count: > 0 }) await _db.Storage.From(AvatarBucket).RemoveAsync(paths, CancellationToken.None);
+        }
+        catch { /* se la foto non si toglie, la cancellazione dell'account va avanti lo stesso */ }
+        await _db.Rpc("delete_my_account", new Dictionary<string, object?>());
+    }
+
     private async Task TryRemoveAvatar(string path)
     {
         try { await _db.Storage.From(AvatarBucket).RemoveAsync(new List<string> { path }, CancellationToken.None); }
