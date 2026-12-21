@@ -1,0 +1,27 @@
+@* "Cosa c'è di nuovo": mostrato una volta dopo un aggiornamento dell'app *@
+@inject NewsService News
+
+<Dialog Open="@(version is not null)" Title="Cosa c'è di nuovo">
+    <ChildContent>
+        <p class="sub">@version!.Titolo</p>
+        <NewsList Version="version" />
+    </ChildContent>
+    <Buttons><button type="button" class="bt bt-primary" @onclick="Close">Ho capito</button></Buttons>
+</Dialog>
+
+@code {
+    private NewsVersion? version;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { version = await News.GetUnseenAsync(); }
+        catch { /* non è essenziale: si riprova al prossimo avvio */ }
+    }
+
+    private async Task Close()
+    {
+        var seen = version!;
+        version = null;
+        try { await News.MarkSeenAsync(seen); } catch { }
+    }
+}

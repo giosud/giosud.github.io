@@ -1,0 +1,45 @@
+[
+  {
+    "versione": "2026.12.21",
+    "data": "2026-12-21",
+    "titolo": "Nuovo nome e avviso di aggiornamento",
+    "punti": [
+      "L'app ora si chiama diAPPason e ha una nuova icona.",
+      "Quando esce una nuova versione compare un avviso: tocca «Aggiorna» e sei a posto.",
+      "In «Novità», nel tuo profilo, trovi cosa è cambiato in ogni versione.",
+      "Su tablet e computer il menu è a lato e l'elenco resta visibile accanto a quello che apri."
+    ]
+  },
+  {
+    "versione": "2026.12.20",
+    "data": "2026-12-20",
+    "titolo": "Divise, sondaggi e inventario",
+    "punti": [
+      "Divise: vedi quale indossare a ogni evento.",
+      "Sondaggi: rispondi alle domande della banda e guarda i risultati.",
+      "Inventario: il materiale della banda, i prestiti e quello che hai tu.",
+      "Le parti dei singoli strumenti nei PDF degli spartiti vengono riconosciute meglio."
+    ]
+  },
+  {
+    "versione": "2026.12.19",
+    "data": "2026-12-19",
+    "titolo": "Bacheca, agenda e notifiche",
+    "punti": [
+      "Nuovo aspetto dell'app, chiaro e scuro.",
+      "Bacheca con gli avvisi della banda.",
+      "Agenda di prove e concerti: rispondi se ci sei e segna la presenza con il QR code.",
+      "Notifiche e promemoria sul telefono, anche ad app chiusa."
+    ]
+  },
+  {
+    "versione": "2026.12.18",
+    "data": "2026-12-18",
+    "titolo": "Profilo e repertorio",
+    "punti": [
+      "Puoi mettere la tua foto e scegliere i tuoi strumenti nel profilo.",
+      "Repertorio della banda con le parti divise per strumento.",
+      "L'app può ricordare la password quando accedi."
+    ]
+  }
+]

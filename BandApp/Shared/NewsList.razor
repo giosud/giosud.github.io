@@ -1,0 +1,8 @@
+@* Punti delle novità di una versione *@
+<ul class="news">
+    @foreach (var p in Version.Punti) { <li>@p</li> }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public NewsVersion Version { get; set; } = default!;
+}

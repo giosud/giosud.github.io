@@ -3,6 +3,11 @@
 // be reflected on the first load after each change).
 self.addEventListener('fetch', () => { });
 
+// Tasto "Aggiorna" dell'avviso (js/aggiornamenti.js)
+self.addEventListener('message', event => {
+    if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
 // Notifiche push
 self.addEventListener('push', event => {
     let data = {};

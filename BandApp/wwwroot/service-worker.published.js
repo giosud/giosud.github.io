@@ -25,9 +25,27 @@ async function onInstall(event) {
         .filter(asset => !offlineAssetsExclude.some(pattern => pattern.test(asset.url)))
         .map(asset => new Request(asset.url, { integrity: asset.hash, cache: 'no-cache' }));
     await caches.open(cacheName).then(cache => cache.addAll(assetsRequests));
-    // la nuova versione (con le notifiche push) prende subito il posto della vecchia, senza aspettare che l'app venga chiusa
-    self.skipWaiting();
+    // La nuova versione aspetta: la pagina mostra "È disponibile una nuova versione" e la attiva col tasto Aggiorna.
+    // Solo se quella in uso è così vecchia da non avere l'avviso prende subito il suo posto, altrimenti resterebbe
+    // in attesa finché l'app non viene chiusa del tutto.
+    if (await vecchiaSenzaAvviso()) self.skipWaiting();
 }
+
+async function vecchiaSenzaAvviso() {
+    let vecchia = false;
+    for (const key of await caches.keys()) {
+        if (!key.startsWith(cacheNamePrefix) || key === cacheName) continue;
+        const cache = await caches.open(key);
+        if (await cache.match('js/aggiornamenti.js')) return false;
+        if (await cache.match('index.html')) vecchia = true;
+    }
+    return vecchia;
+}
+
+// Tasto "Aggiorna" dell'avviso (js/aggiornamenti.js)
+self.addEventListener('message', event => {
+    if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+});
 
 async function onActivate(event) {
     console.info('Service worker: Activate');
