@@ -12,9 +12,12 @@
 -- La foto profilo la toglie l'app dallo storage prima di chiamare questa funzione.
 -- Lo script si puo' rieseguire senza danni.
 
-create or replace function public.delete_my_account()
-returns void
+-- Motivo per cui l'account non si puo' eliminare, oppure null se si puo'.
+-- L'app la chiama prima di togliere foto e notifiche push, cosi' un rifiuto non fa perdere nulla.
+create or replace function public.account_deletion_blocker()
+returns text
 language plpgsql
+stable
 security definer
 set search_path = public
 as $$
@@ -24,7 +27,7 @@ declare
     v_items int;
 begin
     if v_uid is null then
-        raise exception 'Devi aver fatto l''accesso per eliminare l''account.';
+        return 'Devi aver fatto l''accesso per eliminare l''account.';
     end if;
 
     select b.name into v_band
@@ -32,14 +35,43 @@ begin
     where m.user_id = v_uid and m.role = 'admin'
     limit 1;
     if v_band is not null then
-        raise exception 'Sei amministratore di «%»: per eliminare l''account passa prima il ruolo a un altro membro o elimina la banda.', v_band;
+        return format('Sei amministratore di «%s»: per eliminare l''account passa prima il ruolo a un altro membro o elimina la banda.', v_band);
     end if;
 
     select count(*) into v_items
     from public.inventory_items i join public.band_members m on m.id = i.holder_member_id
     where m.user_id = v_uid;
     if v_items > 0 then
-        raise exception 'Hai ancora in prestito % oggetti dell''inventario: restituiscili prima di eliminare l''account.', v_items;
+        return format('Hai ancora in prestito %s oggetti dell''inventario: restituiscili prima di eliminare l''account.', v_items);
+    end if;
+
+    if exists (
+        select 1 from public.bands b
+        where b.created_by = v_uid
+          and not exists (select 1 from public.band_members m where m.band_id = b.id and m.role = 'admin')
+    ) then
+        return 'Una banda creata da te non ha un amministratore: contatta il supporto.';
+    end if;
+
+    return null;
+end;
+$$;
+
+revoke all on function public.account_deletion_blocker() from public, anon;
+grant execute on function public.account_deletion_blocker() to authenticated;
+
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+    v_uid uuid := auth.uid();
+    v_msg text := public.account_deletion_blocker();
+begin
+    if v_msg is not null then
+        raise exception '%', v_msg;
     end if;
 
     -- le bande create da questo utente (ora amministrate da altri) passano al loro amministratore,
@@ -48,10 +80,6 @@ begin
     set created_by = m.user_id
     from public.band_members m
     where b.created_by = v_uid and m.band_id = b.id and m.role = 'admin';
-
-    if exists (select 1 from public.bands where created_by = v_uid) then
-        raise exception 'Una banda creata da te non ha un amministratore: contatta il supporto.';
-    end if;
 
     delete from auth.users where id = v_uid;
 end;

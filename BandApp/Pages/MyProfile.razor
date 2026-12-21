@@ -91,6 +91,7 @@ else
         deleting = true;
         try
         {
+            await Bands.EnsureCanDeleteAccountAsync(); // prima di toccare notifiche e foto
             try { await Push.DisableAsync(); } catch { /* le iscrizioni push si cancellano comunque con l'account */ }
             await Bands.DeleteMyAccountAsync();
             try { await Db.Auth.SignOut(); } catch { }
