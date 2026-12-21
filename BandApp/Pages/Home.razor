@@ -6,15 +6,15 @@
 @inject PendingInvite Pending
 @inject PendingRecovery Recovery
 
-<PageTitle>BandApp</PageTitle>
+<PageTitle>diAPPason</PageTitle>
 <StatusMessages Error="@error" />
 
 @if (empty)
 {
-    <AppTopBar Title="BandApp" />
+    <AppTopBar Title="diAPPason" />
     <div class="center">
         <img class="app-mark" src="icon-192.png" alt="" />
-        <h1>Benvenuto in BandApp</h1>
+        <h1>Benvenuto in diAPPason</h1>
         <p class="sub">Non fai ancora parte di nessuna banda. Creane una, oppure entra con il codice che ti ha dato la tua banda.</p>
         <form @onsubmit="Join" @onsubmit:preventDefault="true">
             <FieldBox Label="Codice ricevuto dalla banda"><input class="text-uppercase" maxlength="8" placeholder="Es. AB12CD34" autocomplete="off" @bind="code" @bind:event="oninput" /></FieldBox>

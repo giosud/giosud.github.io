@@ -6,8 +6,8 @@ self.addEventListener('fetch', () => { });
 // Notifiche push
 self.addEventListener('push', event => {
     let data = {};
-    try { data = event.data ? event.data.json() : {}; } catch { data = { title: 'BandApp', body: event.data ? event.data.text() : '' }; }
-    event.waitUntil(self.registration.showNotification(data.title || 'BandApp', {
+    try { data = event.data ? event.data.json() : {}; } catch { data = { title: 'diAPPason', body: event.data ? event.data.text() : '' }; }
+    event.waitUntil(self.registration.showNotification(data.title || 'diAPPason', {
         body: data.body || '',
         icon: 'icon-192.png',
         badge: 'badge-96.png',
