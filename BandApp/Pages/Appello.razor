@@ -22,10 +22,11 @@ else
         </Actions>
     </AppTopBar>
     <div class="page">
-        @if (manage) { <Segmented Items="Tabs" @bind-Value="tab" /> }
+        @if (Tabs.Count > 1) { <Segmented Items="Tabs" @bind-Value="tab" /> }
         <section class="panel">
-            <div class="d-flex align-items-baseline gap-2"><span class="num">@present</span><span>@(present == 1 ? "presente" : "presenti") su @rows.Count</span><span class="sub ms-auto">@absent assenti · @unmarked da segnare</span></div>
-            <div class="bar mt-2"><i style="width:@(rows.Count == 0 ? 0 : present * 100 / rows.Count)%"></i></div>
+            <div class="d-flex align-items-baseline gap-2"><span class="num">@present</span><span>@(present == 1 ? "presente" : "presenti") su @shown.Count@(ShownLabel)</span><span class="sub ms-auto">@absent assenti · @unmarked da segnare</span></div>
+            <div class="bar mt-2"><i style="width:@(shown.Count == 0 ? 0 : present * 100 / shown.Count)%"></i></div>
+            @if (split && tab != "qr") { <p class="sub mt-2 mb-0">In totale @totalPresent @(totalPresent == 1 ? "presente" : "presenti") su @rows.Count</p> }
         </section>
 
         @if (manage && tab == "qr")
@@ -37,10 +38,14 @@ else
         {
             <p class="empty">Nessun partecipante: aggiungili dalla pagina dell'evento.</p>
         }
+        else if (shown.Count == 0)
+        {
+            <p class="empty">@(tab == "rinforzi" ? "Nessun rinforzo convocato per questo evento." : "Nessun membro convocato per questo evento.")</p>
+        }
         else
         {
             <section class="panel py-1">
-                @foreach (var r in rows)
+                @foreach (var r in shown)
                 {
                     <div class="lrow flat" @key="r.Member.MemberId">
                         <Avatar Url="@r.Photo" Name="@r.Name" />
@@ -69,14 +74,40 @@ else
 
     private record Row(EventMember Member, string Name, string Role, string? Instrument, string? Photo);
 
-    private static readonly (string, string)[] Tabs = { ("elenco", "Elenco"), ("qr", "QR code") };
-    private string tab = "elenco";
+    /// <summary>I ruoli si conoscono solo con il permesso di vedere i membri: senza, l'elenco resta unico.</summary>
+    private bool split => CanRead(Features.Members);
+    private string tab = "membri";
+
+    private List<(string, string)> Tabs
+    {
+        get
+        {
+            var tabs = new List<(string, string)>();
+            if (split)
+            {
+                tabs.Add(("membri", $"Membri {rows.Count(r => !IsReinforcement(r))}"));
+                tabs.Add(("rinforzi", $"Rinforzi {rows.Count(IsReinforcement)}"));
+            }
+            else tabs.Add(("membri", "Elenco"));
+            if (manage) tabs.Add(("qr", "QR code"));
+            return tabs;
+        }
+    }
+
+    private static bool IsReinforcement(Row r) => r.Role == Roles.Reinforcement;
+
+    /// <summary>Le persone della scheda aperta (tutte nella scheda QR code): su queste si fanno i conteggi in alto.</summary>
+    private List<Row> shown => !split || tab == "qr" ? rows : rows.Where(r => IsReinforcement(r) == (tab == "rinforzi")).ToList();
+
+    private string ShownLabel => !split || tab == "qr" ? ""
+        : tab == "rinforzi" ? (shown.Count == 1 ? " rinforzo" : " rinforzi") : (shown.Count == 1 ? " membro" : " membri");
+
     private bool manage => CanManage(Features.Attendance);
     private CancellationTokenSource? poll;
 
     private static string Note(Row r) => string.Join(" · ", new[]
     {
-        r.Role == Roles.Reinforcement ? "Rinforzo" : "", r.Instrument,
+        r.Instrument,
         r.Member.Attended is not null ? (r.Member.CheckIn == "qr" ? "con QR code" : "segnato a mano")
             : r.Member.Response == EventResponses.Declined ? "aveva avvisato che non viene" : ""
     }.Where(s => !string.IsNullOrEmpty(s)));
@@ -87,9 +118,10 @@ else
     private Guid myMemberId;
     private bool busy;
 
-    private int present => rows.Count(r => r.Member.Attended == true);
-    private int absent => rows.Count(r => r.Member.Attended == false);
-    private int unmarked => rows.Count(r => r.Member.Attended is null);
+    private int totalPresent => rows.Count(r => r.Member.Attended == true);
+    private int present => shown.Count(r => r.Member.Attended == true);
+    private int absent => shown.Count(r => r.Member.Attended == false);
+    private int unmarked => shown.Count(r => r.Member.Attended is null);
 
     protected override async Task LoadAsync()
     {

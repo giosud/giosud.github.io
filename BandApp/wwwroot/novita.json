@@ -1,5 +1,14 @@
 [
   {
+    "versione": "2026.12.21.4",
+    "data": "2026-12-21",
+    "titolo": "Appello: membri e rinforzi separati",
+    "punti": [
+      "Nell'appello di un evento membri e rinforzi sono ora in due schede separate.",
+      "Ogni scheda mostra i propri presenti, assenti e da segnare; sotto trovi il totale."
+    ]
+  },
+  {
     "versione": "2026.12.21.3",
     "data": "2026-12-21",
     "titolo": "Elimina il tuo account",
