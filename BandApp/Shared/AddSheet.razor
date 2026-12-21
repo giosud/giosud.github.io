@@ -10,7 +10,7 @@
         @if (choosing)
         {
             @if (rollCall is null) { <p class="loading">Caricamento...</p> }
-            else if (rollCall.Count == 0) { <p class="empty">Nessun evento recente o in programma.</p> }
+            else if (rollCall.Count == 0) { <p class="empty">Nessun evento in programma.</p> }
             else
             {
                 @foreach (var (e, start) in rollCall)
@@ -61,7 +61,7 @@
             <PermBadge Feature="@feature" />
         </a>;
 
-    /// <summary>Per l'appello propone gli eventi più vicini: in corso, dei prossimi giorni e dell'ultimo mese, in ordine di data.</summary>
+    /// <summary>Per l'appello propone solo gli eventi non ancora conclusi: in corso e i prossimi, in ordine di data.</summary>
     private async Task ChooseEvent()
     {
         choosing = true;
@@ -70,9 +70,8 @@
         {
             var now = DateTimeOffset.UtcNow;
             var near = (await Bands.GetEventsAsync(Ctx.Current!.Id))
-                .Where(e => e.StartsAt > now.AddDays(-31) && e.StartsAt < now.AddDays(7))
-                .OrderBy(e => e.StartsAt <= now && e.EndsAt >= now ? 0 : Math.Abs((e.StartsAt - now).TotalMinutes)).Take(8)
-                .OrderBy(e => e.StartsAt).ToList();
+                .Where(e => e.EndsAt > now)
+                .OrderBy(e => e.StartsAt).Take(8).ToList();
             var starts = await Time.ToLocalAsync(near.Select(e => e.StartsAt));
             rollCall = near.Zip(starts).ToList();
         }

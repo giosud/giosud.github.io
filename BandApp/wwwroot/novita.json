@@ -1,5 +1,14 @@
 [
   {
+    "versione": "2026.12.21.6",
+    "data": "2026-12-21",
+    "titolo": "Appello: solo eventi non passati",
+    "punti": [
+      "Quando scegli l'evento per l'appello vedi solo quelli in corso e i prossimi.",
+      "Per un evento già passato, apri l'evento dall'Agenda, scheda Passati, e tocca «Appello e presenze»."
+    ]
+  },
+  {
     "versione": "2026.12.21.5",
     "data": "2026-12-21",
     "titolo": "Eventi in ordine di data",
