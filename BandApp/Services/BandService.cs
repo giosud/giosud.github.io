@@ -727,7 +727,6 @@ public class BandService
         var m when m.Contains("Password should be") => "La password deve avere almeno 6 caratteri.",
         var m when m.Contains("duplicate key") => "Esiste già un elemento con questo nome.",
         var m when m.Contains("Bucket not found") => "Manca lo spazio per i loghi: esegui lo script SQL 5 in Supabase.",
-        var m when m.Contains("reorder_instruments") => "Manca una funzione nel database: esegui lo script SQL 5 in Supabase.",
         var m when m.Contains("exceeded the maximum allowed size") || m.Contains("Payload too large") => "L'immagine è troppo grande (massimo 1 MB).",
         var m when m.Contains("row-level security") => "Non hai il permesso per questa operazione.",
         _ => msg
