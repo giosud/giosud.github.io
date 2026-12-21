@@ -349,7 +349,7 @@ else
     private void ResetForm()
     {
         kind = ev!.Kind; title = ev.Title; start = lastStart = evStart; end = evEnd;
-        location = ev.Location ?? ""; notes = ev.Notes ?? ""; notify = false; reminders = ev.Reminders.OrderByDescending(x => x).ToList();
+        location = ev.Location ?? ""; notes = ev.Notes ?? ""; notify = true; reminders = ev.Reminders.OrderByDescending(x => x).ToList();
         uniformId = ev.UniformId;
     }
 
