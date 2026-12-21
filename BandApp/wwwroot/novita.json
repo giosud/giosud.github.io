@@ -1,5 +1,14 @@
 [
   {
+    "versione": "2026.12.21.5",
+    "data": "2026-12-21",
+    "titolo": "Eventi in ordine di data",
+    "punti": [
+      "Gli eventi sono sempre in ordine di data, dal più vecchio al più recente.",
+      "Vale anche quando scegli l'evento per l'appello e nell'Agenda, scheda Passati."
+    ]
+  },
+  {
     "versione": "2026.12.21.4",
     "data": "2026-12-21",
     "titolo": "Appello: membri e rinforzi separati",

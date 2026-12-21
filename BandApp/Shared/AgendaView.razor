@@ -19,7 +19,7 @@
 }
 else
 {
-    @foreach (var g in (past ? Shown.GroupBy(e => Section(e.Start)).OrderByDescending(g => g.Max(e => e.Start)) : Shown.GroupBy(e => Section(e.Start)).OrderBy(g => g.Min(e => e.Start))))
+    @foreach (var g in Shown.GroupBy(e => Section(e.Start)))
     {
         <span class="eyebrow">@g.Key</span>
         @foreach (var e in g)
@@ -51,10 +51,8 @@ else
     private string filter = "";
     private bool past;
 
-    private List<AgendaEvent> Shown => (past
-        ? Events.Where(e => e.End < Now).OrderByDescending(e => e.Start)
-        : Events.Where(e => e.End >= Now).OrderBy(e => e.Start))
-        .Where(e => filter == "" || e.Kind == filter).ToList();
+    private List<AgendaEvent> Shown => Events.Where(e => past ? e.End < Now : e.End >= Now)
+        .Where(e => filter == "" || e.Kind == filter).OrderBy(e => e.Start).ToList();
 
     private string Section(DateTime d)
     {
