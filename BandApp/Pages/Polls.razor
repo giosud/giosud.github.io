@@ -20,7 +20,7 @@ else if (!Allowed)
     </div>
     <BottomTabBar Active="banda" />
 }
-else if (creating)
+else if (creating && !ListOnly)
 {
     <AppTopBar Title="Nuovo sondaggio" Detail="true" Back="@ListUrl" Close="true" />
     <div class="page">
@@ -59,7 +59,7 @@ else if (creating)
         <button type="button" class="bt bt-primary" disabled="@saving" @onclick="Publish">Pubblica</button>
     </ActionBar>
 }
-else if (view is { } p)
+else if (view is { } p && !ListOnly)
 {
     <AppTopBar Title="Sondaggio" Detail="true" Back="@ListUrl">
         <Actions>
@@ -165,6 +165,8 @@ else
 }
 
 @code {
+    /// <summary>Mostra solo l'elenco (è la colonna a sinistra, con il dettaglio aperto a destra).</summary>
+    [Parameter] public bool ListOnly { get; set; }
     [SupplyParameterFromQuery(Name = "sondaggio")] public Guid? ViewId { get; set; }
     [SupplyParameterFromQuery(Name = "nuovo")] public int? NewFlag { get; set; }
 
