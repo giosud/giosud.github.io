@@ -1,0 +1,40 @@
+@page "/novita"
+@attribute [Authorize]
+@inject NewsService Service
+@inject BandContext Ctx
+
+<PageTitle>Novità - diAPPason</PageTitle>
+<StatusMessages Error="@error" />
+
+<AppTopBar Title="Novità" Back="profilo" Detail="true" />
+<div class="page">
+    @if (items is null) { <p class="loading"><span class="spin"></span></p> }
+    else if (items.Count == 0) { <p class="empty">Nessuna novità.</p> }
+    else
+    {
+        @foreach (var v in items)
+        {
+            <section class="panel" @key="v.Versione">
+                <span class="eyebrow">@v.Data.ToString("d MMMM yyyy", Dates.It)</span>
+                <h2 class="h-sm">@v.Titolo</h2>
+                <NewsList Version="v" />
+            </section>
+        }
+    }
+</div>
+<BottomTabBar />
+
+@code {
+    private List<NewsVersion>? items;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            items = await Service.GetAllAsync();
+            if (Ctx.Current is null) await Ctx.LoadAsync();   // arrivati da un collegamento diretto: serve per le schede in basso
+        }
+        catch (Exception ex) { error = BandService.ErrorText(ex); items ??= new(); }
+    }
+}

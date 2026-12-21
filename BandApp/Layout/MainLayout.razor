@@ -9,7 +9,7 @@
 }
 <div class="app @(master is not null ? "app-split" : "")">
     <AuthorizeView>
-        <Authorized><PushPrompt /></Authorized>
+        <Authorized><PushPrompt /><NewsPrompt /></Authorized>
     </AuthorizeView>
     <AuthorizeView>
         <Authorized><SideNav /><AddSheet /></Authorized>
