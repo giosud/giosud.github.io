@@ -6,7 +6,7 @@
 @inject BrowserTime Time
 @inject PdfTools Pdf
 
-<PageTitle>@(IsNew ? "Nuovo evento" : "Evento") - BandApp</PageTitle>
+<PageTitle>@(IsNew ? "Nuovo evento" : "Evento") - diAPPason</PageTitle>
 <StatusMessages Error="@Error" Info="@Info" />
 
 @if (!Loaded || Band is null || (!IsNew && ev is null) || (IsNew && !canEdit))

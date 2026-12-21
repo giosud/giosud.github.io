@@ -3,7 +3,7 @@
 
 <article class="panel post @(Post.Pinned ? "pinned" : "")" data-unread="@(Post.IsRead ? null : Post.Id.ToString())">
     <div class="post-head">
-        @if (Auto) { <BandLogo Url="@Ctx.Current?.LogoUrl" Name="@(Ctx.Current?.Name ?? "BandApp")" Size="38" /> }
+        @if (Auto) { <BandLogo Url="@Ctx.Current?.LogoUrl" Name="@(Ctx.Current?.Name ?? "diAPPason")" Size="38" /> }
         else { <Avatar Url="@Post.AuthorAvatar" Name="@Author" /> }
         <div class="who"><b>@Author</b><span class="sub">@Source · @Dates.Ago(Post.CreatedAt)</span></div>
         <span class="tag @Tag.Css">@Tag.Text</span>
@@ -56,7 +56,7 @@
     [Parameter] public EventCallback<string> OnRespond { get; set; }
 
     private bool Auto => Post.Kind != PostKinds.Notice;
-    private string Author => Auto ? Ctx.Current?.Name ?? "BandApp" : string.IsNullOrWhiteSpace(Post.AuthorName) ? "Chi non è più nella banda" : Post.AuthorName!;
+    private string Author => Auto ? Ctx.Current?.Name ?? "diAPPason" : string.IsNullOrWhiteSpace(Post.AuthorName) ? "Chi non è più nella banda" : Post.AuthorName!;
 
     private string Source => Post.Kind switch
     {

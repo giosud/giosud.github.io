@@ -14,10 +14,10 @@
         else
         {
             <button type="button" class="tb-logo" aria-label="Le mie bande" title="Le mie bande" @onclick="() => bandsOpen = true">
-                <BandLogo Url="@Ctx.Current?.LogoUrl" Name="@(Ctx.Current?.Name ?? "BandApp")" Size="36" />
+                <BandLogo Url="@Ctx.Current?.LogoUrl" Name="@(Ctx.Current?.Name ?? "diAPPason")" Size="36" />
             </button>
         }
-        <h1 tabindex="-1">@(Title ?? Ctx.Current?.Name ?? "BandApp")</h1>
+        <h1 tabindex="-1">@(Title ?? Ctx.Current?.Name ?? "diAPPason")</h1>
         @Actions
         @if (!Detail)
         {

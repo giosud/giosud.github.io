@@ -4,11 +4,11 @@
 @inject PendingInvite Pending
 @inject IJSRuntime JS
 
-<PageTitle>Accesso - BandApp</PageTitle>
+<PageTitle>Accesso - diAPPason</PageTitle>
 
 <div class="center">
     <img class="app-mark" src="icon-192.png" alt="" />
-    <h1>@(forgot ? "Recupera la password" : register ? "Crea un account" : "BandApp")</h1>
+    <h1>@(forgot ? "Recupera la password" : register ? "Crea un account" : "diAPPason")</h1>
     @if (!forgot && !register) { <p class="sub">La tua banda, in tasca</p> }
 
     @if (!string.IsNullOrEmpty(info)) { <section class="panel tint-green" role="status">@info</section> }

@@ -3,7 +3,7 @@
 @inherits BandPageBase
 @inject IJSRuntime JS
 
-<PageTitle>Invita nella banda - BandApp</PageTitle>
+<PageTitle>Invita nella banda - diAPPason</PageTitle>
 <StatusMessages Error="@Error" Info="@Info" />
 
 @if (!Loaded || Band is null || codes is null)
@@ -77,7 +77,7 @@ else
         (inviteRole == Roles.Reinforcement ? codes!.ReinforcementCode : codes!.MemberCode);
 
     private string InviteText =>
-        $"Ciao! Ti invito a unirti a {Band!.Name} su BandApp" +
+        $"Ciao! Ti invito a unirti a {Band!.Name} su diAPPason" +
         (inviteRole == Roles.Reinforcement ? " come rinforzo" : "") +
         $".\n\nApri questo link per entrare (ti registri o accedi e entri subito nella banda):\n{InviteLink}" +
         "\n\nCome installare l'app sul telefono (non serve nessuno store):" +
@@ -89,7 +89,7 @@ else
         "\n1. Apri il link con Safari." +
         "\n2. Tocca il pulsante Condividi (il quadrato con la freccia verso l'alto)." +
         "\n3. Scegli \"Aggiungi alla schermata Home\" e tocca \"Aggiungi\"." +
-        "\n\nL'icona di BandApp comparirà tra le tue app.";
+        "\n\nL'icona di diAPPason comparirà tra le tue app.";
 
     private string MailtoUrl =>
         $"mailto:{Uri.EscapeDataString(inviteEmail?.Trim() ?? "")}?subject={Uri.EscapeDataString($"Invito in {Band!.Name}")}&body={Uri.EscapeDataString(InviteText)}";

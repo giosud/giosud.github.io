@@ -7,7 +7,7 @@
 @inject PdfTools Pdf
 @inject BrowserTime Time
 
-<PageTitle>@(string.IsNullOrWhiteSpace(f.Title) ? "Brano" : f.Title) - BandApp</PageTitle>
+<PageTitle>@(string.IsNullOrWhiteSpace(f.Title) ? "Brano" : f.Title) - diAPPason</PageTitle>
 <StatusMessages Error="@Error" Info="@Info" />
 
 @if (!Loaded || Band is null || !(CanRead(Features.Repertoire) || CanRead(Features.Events)) || (isNew && !canEdit) || (!isNew && piece is null))
