@@ -1,5 +1,15 @@
 [
   {
+    "versione": "2026.12.21.2",
+    "data": "2026-12-21",
+    "titolo": "Privacy",
+    "punti": [
+      "Nel profilo trovi la nuova voce «Privacy»: spiega quali dati usa l'app, chi li vede e come esercitare i tuoi diritti.",
+      "Chi si registra ora conferma di aver letto l'informativa sulla privacy.",
+      "Le notifiche più vecchie di 6 mesi vengono cancellate in automatico."
+    ]
+  },
+  {
     "versione": "2026.12.21",
     "data": "2026-12-21",
     "titolo": "Nuovo nome e avviso di aggiornamento",

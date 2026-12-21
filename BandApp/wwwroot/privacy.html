@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="it" data-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Informativa sulla privacy - diAPPason</title>
+    <meta name="description" content="Come diAPPason tratta i dati personali di chi usa l'app." />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="stylesheet" href="css/app.css" />
+    <script>
+        // stesso tema scelto nell'app (chiaro / scuro / automatico)
+        (() => {
+            let t = null; try { t = localStorage.getItem('bandapp.theme'); } catch { }
+            if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            document.documentElement.dataset.theme = t;
+        })();
+    </script>
+    <style>
+        .legal { max-width: 44rem; margin: 0 auto; padding: calc(1.6rem + var(--safe-t)) 1.2rem 3rem; font-size: .95rem; line-height: 1.6; }
+        .legal header { display: flex; align-items: center; gap: .8rem; margin-bottom: 1rem; }
+        .legal header img { width: 3rem; height: 3rem; border-radius: 12px; }
+        .legal h1 { font-family: var(--serif); font-size: 1.7rem; margin: 0; }
+        .legal h2 { font-family: var(--serif); font-size: 1.2rem; margin: 1.8rem 0 .5rem; }
+        .legal p, .legal ul { margin: 0 0 .7rem; }
+        .legal ul { padding-left: 1.2rem; }
+        .legal li { margin-bottom: .3rem; }
+        .legal a { color: var(--primary); }
+        .legal table { width: 100%; border-collapse: collapse; margin: .4rem 0 .9rem; font-size: .88rem; }
+        .legal th, .legal td { text-align: left; vertical-align: top; padding: .45rem .5rem; border-bottom: 1px solid var(--line); }
+        .legal th { color: var(--sub); font-weight: 600; }
+        .legal .box { background: var(--surface); border-radius: 14px; padding: .9rem 1rem; margin: .6rem 0 1rem; }
+        .legal .meta { color: var(--sub); font-size: .82rem; }
+    </style>
+</head>
+<body>
+<main class="legal">
+    <header>
+        <img src="icon-192.png" alt="" />
+        <div>
+            <h1>Informativa sulla privacy</h1>
+            <div class="meta">diAPPason · versione del 21 dicembre 2026</div>
+        </div>
+    </header>
+
+    <p>diAPPason è un'app per organizzare la vita di una banda musicale: membri, strumenti, eventi, presenze, repertorio, avvisi, sondaggi, divise e inventario. Questa pagina spiega quali dati personali tratta, perché, chi li vede, per quanto tempo li conserva e come puoi esercitare i tuoi diritti, secondo il Regolamento europeo 2016/679 (GDPR) e il Codice privacy italiano.</p>
+
+    <h2>1. Chi è il titolare</h2>
+    <div class="box">
+        <p><strong>Giorgio</strong>, che gestisce l'app diAPPason.</p>
+        <p style="margin:0">Contatto per la privacy: <a href="mailto:giosud@gmail.com">giosud@gmail.com</a></p>
+    </div>
+    <p><strong>I dati inseriti all'interno di una banda</strong> (chi ne fa parte, ruoli, strumenti, eventi, presenze, sondaggi, prestiti, avvisi) sono gestiti dalla banda stessa, che decide chi invitare e cosa registrare: per questi dati la banda è titolare del trattamento e diAPPason li tratta per suo conto, come responsabile, solo per far funzionare l'app. Per domande su questi dati puoi rivolgerti all'amministratore della tua banda oppure scriverci: inoltreremo la richiesta.</p>
+
+    <h2>2. Quali dati trattiamo</h2>
+    <ul>
+        <li><strong>Account:</strong> email, password (conservata solo in forma cifrata, nessuno può leggerla), nome e cognome, data di registrazione e di accettazione di questa informativa.</li>
+        <li><strong>Profilo, se li inserisci:</strong> numero di telefono e foto profilo.</li>
+        <li><strong>Dati della banda:</strong> bande di cui fai parte, ruolo (membro, rinforzo, amministratore), sezione, strumenti suonati, permessi, partecipazione prevista agli eventi e presenze registrate (anche tramite QR), voti ai sondaggi, letture degli avvisi, richieste di parti, oggetti dell'inventario ricevuti in prestito.</li>
+        <li><strong>Contenuti caricati dalla banda:</strong> spartiti in PDF, logo, foto delle divise e dell'inventario, testi degli avvisi e degli eventi.</li>
+        <li><strong>Notifiche:</strong> le notifiche ricevute nell'app e, se attivi le notifiche sul telefono, l'indirizzo tecnico del dispositivo fornito dal browser.</li>
+        <li><strong>Dati tecnici:</strong> indirizzo IP e informazioni sul browser registrati automaticamente nei log dei fornitori indicati al punto 5.</li>
+    </ul>
+    <p>L'app non usa cookie di profilazione, pubblicità o strumenti di statistica. Nella memoria del browser salva solo quello che serve a farla funzionare: la sessione di accesso, il tema scelto, la dimensione del testo e la copia offline dell'app.</p>
+    <p>Il riconoscimento automatico delle parti negli spartiti avviene interamente sul tuo dispositivo: il testo letto nei PDF non viene inviato a servizi esterni.</p>
+
+    <h2>3. Perché li trattiamo e su quale base</h2>
+    <table>
+        <tr><th>Finalità</th><th>Base giuridica</th></tr>
+        <tr><td>Creare e gestire l'account, far funzionare l'app e le bande di cui fai parte</td><td>Esecuzione del servizio che hai chiesto (art. 6.1.b GDPR)</td></tr>
+        <tr><td>Foto profilo e numero di telefono</td><td>Tuo consenso: sono facoltativi e puoi toglierli in qualsiasi momento dal Profilo (art. 6.1.a)</td></tr>
+        <tr><td>Notifiche sul telefono</td><td>Tuo consenso, dato al browser; puoi disattivarle dal Profilo o dalle impostazioni del telefono (art. 6.1.a)</td></tr>
+        <tr><td>Sicurezza, prevenzione degli abusi, log tecnici</td><td>Legittimo interesse a proteggere il servizio (art. 6.1.f)</td></tr>
+        <tr><td>Rispondere a richieste delle autorità</td><td>Obbligo di legge (art. 6.1.c)</td></tr>
+    </table>
+    <p>Non usiamo i dati per pubblicità, non li vendiamo e non prendiamo decisioni automatiche che ti riguardino.</p>
+
+    <h2>4. Chi vede i tuoi dati</h2>
+    <ul>
+        <li>Chi fa parte della tua banda può vedere il tuo nome, la foto e gli strumenti. Telefono, ruolo, presenze e gli altri dettagli li vede chi ha il permesso di consultarli, secondo i profili di permesso decisi dall'amministratore della banda.</li>
+        <li>I rinforzi non vedono chi altro partecipa agli eventi.</li>
+        <li>Le immagini (foto profilo, logo della banda, foto di divise e inventario) sono salvate in cartelle raggiungibili da chi conosce il loro indirizzo web, che è lungo e non indovinabile. Gli spartiti invece sono protetti e li apre solo chi ha accesso.</li>
+        <li>Chi ha il permesso può esportare in Excel le presenze o l'inventario della propria banda.</li>
+    </ul>
+
+    <h2>5. Fornitori che trattano i dati per nostro conto</h2>
+    <table>
+        <tr><th>Fornitore</th><th>Cosa fa</th></tr>
+        <tr><td>Supabase Inc.</td><td>Database, accesso con email e password, archivio dei file, invio delle email di conferma e di recupero password, invio delle notifiche</td></tr>
+        <tr><td>GitHub Inc. (GitHub Pages)</td><td>Pubblica il sito dell'app; riceve l'indirizzo IP di chi lo apre</td></tr>
+        <tr><td>jsDelivr</td><td>Fornisce alcune librerie usate per leggere e preparare i PDF; riceve l'indirizzo IP quando vengono scaricate</td></tr>
+        <tr><td>Google, Apple, Mozilla o Microsoft (secondo il tuo browser)</td><td>Recapitano le notifiche sul telefono, solo se le hai attivate; ricevono il titolo e il testo della notifica</td></tr>
+    </table>
+    <p>Alcuni di questi fornitori hanno sede negli Stati Uniti. I trasferimenti di dati fuori dall'Unione europea avvengono sulla base del EU-US Data Privacy Framework o delle clausole contrattuali standard approvate dalla Commissione europea.</p>
+
+    <h2>6. Per quanto tempo li conserviamo</h2>
+    <ul>
+        <li><strong>Account e profilo:</strong> finché l'account esiste.</li>
+        <li><strong>Dati di una banda:</strong> finché ne fai parte; se esci, o l'amministratore ti toglie, vengono cancellati la tua iscrizione e i dati collegati (strumenti, presenze, voti, letture). Se la banda viene eliminata, si cancellano tutti i suoi dati.</li>
+        <li><strong>Notifiche nell'app:</strong> cancellate automaticamente dopo 6 mesi.</li>
+        <li><strong>Iscrizioni alle notifiche sul telefono:</strong> finché non le disattivi o il dispositivo smette di essere valido.</li>
+        <li><strong>Log tecnici dei fornitori:</strong> per il tempo previsto dai fornitori stessi, di solito pochi giorni o settimane.</li>
+    </ul>
+
+    <h2>7. I tuoi diritti</h2>
+    <p>Puoi chiedere in qualsiasi momento di accedere ai tuoi dati, di correggerli, di cancellarli, di limitarne il trattamento, di riceverli in un formato leggibile (portabilità), di opporti al trattamento basato sul legittimo interesse e di revocare il consenso, senza conseguenze su quanto fatto prima della revoca.</p>
+    <ul>
+        <li>Nome, telefono e foto si modificano direttamente nel <strong>Profilo</strong>; da ogni banda puoi uscire con <strong>Esci dalla banda</strong>.</li>
+        <li>Per la <strong>cancellazione dell'account</strong> e per le altre richieste scrivi a <a href="mailto:giosud@gmail.com">giosud@gmail.com</a> dall'indirizzo con cui sei registrato. Rispondiamo entro 30 giorni.</li>
+    </ul>
+    <p>Se ritieni che il trattamento non sia corretto puoi presentare reclamo al Garante per la protezione dei dati personali (<a href="https://www.garanteprivacy.it" rel="noopener">www.garanteprivacy.it</a>).</p>
+
+    <h2>8. Minori</h2>
+    <p>diAPPason è pensata per chi ha almeno 14 anni. Chi ha meno di 14 anni può usarla solo con il consenso di chi esercita la responsabilità genitoriale, che può scriverci per qualsiasi richiesta sui dati del minore.</p>
+
+    <h2>9. Sicurezza</h2>
+    <p>Le comunicazioni sono cifrate (HTTPS), l'accesso è protetto da password e il database applica regole che limitano ogni dato a chi ne ha diritto nella propria banda. Nessun sistema è sicuro al 100%: in caso di violazione che ti riguardi ti avviseremo come previsto dalla legge.</p>
+
+    <h2>10. Modifiche</h2>
+    <p>Se questa informativa cambia in modo importante te lo diremo nell'app. La data della versione in vigore è indicata in alto.</p>
+
+    <p class="meta" style="margin-top:2rem"><a href="./">Apri diAPPason</a></p>
+</main>
+</body>
+</html>
