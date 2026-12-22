@@ -562,4 +562,32 @@ public class PartDetectorTests
         Assert.Equal((1, 3), Range(r, Dir));
         Assert.Equal((4, 4), Range(r, Fl1));
     }
+
+    [Fact]
+    public async Task Tuba_Con_Nome_Alternativo_Riconosce_Bass_In_C_E_Non_Il_Contrabbasso()
+    {
+        var tuba = I("Tuba", "Bassi");
+        var cb = I("Contrabbasso");
+        var pdf = new TestPdf();
+        pdf.Add("Flute 1");         // 1
+        pdf.Add("Bass in C");       // 2
+        pdf.Add("Contrabass");      // 3
+        var r = await Run(pdf, null, Fl1, tuba, cb, Timp);
+        Assert.Equal((2, 2), Range(r, tuba));
+        Assert.Equal((3, 3), Range(r, cb));
+    }
+
+    [Fact]
+    public async Task Pagina_Della_Parte_Con_Scritta_Full_Score_Nascosta_Non_Va_Al_Direttore()
+    {
+        var pdf = new TestPdf();
+        pdf.Add("Full Score", 0, 0, "Brano");                // 1 partitura
+        pdf.Add(null, more: "note note note partitura");       // 2
+        pdf.Add("Flauto 1", 0, 0, "Full Score");               // 3 parte con la scritta della partitura rimasta nel PDF
+        pdf.Add("Flauto 2");                                   // 4
+        pdf.Add("Timpani");                                    // 5
+        var r = await Run(pdf);
+        Assert.Equal((1, 2), Range(r, Dir));
+        Assert.Equal((3, 3), Range(r, Fl1));
+    }
 }
