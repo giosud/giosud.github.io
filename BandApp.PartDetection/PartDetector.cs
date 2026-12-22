@@ -348,6 +348,9 @@ public static class PartDetector
         foreach (var s in scans)
         {
             var active = s.Candidates.Where(c => c.Confidence >= options.MinConfidence && !IsNoise(c)).ToList();
+            // "Full score" insieme al nome di una parte (testo nascosto rimasto nel PDF, intestazione dell'edizione): conta la parte
+            if (matcher.ScoreInstrument is { } scoreI && active.Count > 1 && active.Any(c => c.Instrument?.Id == scoreI.Id) && active.Any(c => c.Instrument is not null && c.Instrument.Id != scoreI.Id))
+                active = active.Where(c => c.Instrument?.Id != scoreI.Id).ToList();
             // pagina con il frontespizio del brano (titolo ripetuto solo sulle prime pagine di ogni parte) ma senza strumento riconosciuto:
             // è l'inizio di una parte che non so nominare
             if (active.Count == 0 && markers.Contains(s.Page) && !s.Candidates.Any(c => c.Key == "!indice"))
@@ -371,8 +374,10 @@ public static class PartDetector
             {
                 // "2 Clarinetto basso", "Clarinetto basso 3": è il numero di pagina della stessa parte, non una parte nuova
             }
-            else if (key != currentKey)
+            else if (key != currentKey || (markers.Contains(s.Page) && open.Count > 0 && !markers.Contains(open.Min(o => o.From))))
             {
+                // un frontespizio apre una parte nuova anche con lo stesso strumento, se ciò che precede non parte da un frontespizio
+                // (es. "Picc." ultimo rigo letto nella partitura, poi la parte "Piccolo")
                 Close(s.Page - 1);
                 foreach (var c in active) open.Add((c, s.Page));
                 currentKey = key;
@@ -526,13 +531,17 @@ public static class PartDetector
     private static void DropStrayStarts(List<DetectedPart> parts, List<UnmatchedPart> unmatched, HashSet<int> markers, Action<int> unassigned)
     {
         var anchored = parts.Where(p => markers.Contains(p.FromPage)).Select(p => p.Instrument.Id).ToHashSet();
-        var stray = parts.Where(p => !markers.Contains(p.FromPage) && p.Confidence < 0.85 && anchored.Contains(p.Instrument.Id))
+        // prima della prima parte con frontespizio c'è la partitura: lì un nome di strumento è il nome di un rigo,
+        // anche se letto bene (l'OCR può leggere "Flute" con sicurezza a sinistra di un rigo)
+        var firstAnchored = parts.Where(p => markers.Contains(p.FromPage)).Select(p => p.FromPage).DefaultIfEmpty(int.MaxValue).Min();
+        bool Weak(DetectedPart p) => p.Confidence < 0.85 || p.FromPage < firstAnchored;
+        var stray = parts.Where(p => !markers.Contains(p.FromPage) && Weak(p) && anchored.Contains(p.Instrument.Id))
                          .Select(p => (p.FromPage, p.ToPage)).Distinct().OrderBy(r => r.FromPage).ToList();
         foreach (var (from, to) in stray)
         {
             // tutte le parti che iniziano lì (es. Corno 1-4 dallo stesso titolo "Horn"): si tolgono solo se sono tutte "vaganti"
             var here = parts.Where(p => p.FromPage == from && p.ToPage == to).ToList();
-            if (here.Any(p => markers.Contains(p.FromPage) || p.Confidence >= 0.85 || !anchored.Contains(p.Instrument.Id))) continue;
+            if (here.Any(p => markers.Contains(p.FromPage) || !Weak(p) || !anchored.Contains(p.Instrument.Id))) continue;
             foreach (var p in here) parts.Remove(p);
             var before = parts.Where(p => p.ToPage == from - 1).ToList();
             var beforeU = unmatched.Where(u => u.ToPage == from - 1).ToList();

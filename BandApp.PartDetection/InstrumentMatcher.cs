@@ -104,7 +104,7 @@ internal sealed partial class InstrumentMatcher
         ["violino"] = new[] { "violin", "violon", "violini", "violine", "geige", "violines" },
         ["viola"] = new[] { "viole", "bratsche", "violas" },
         ["violoncello"] = new[] { "cello", "violoncelle", "violoncelli", "celli", "violonchelo", "cellos" },
-        ["contrabbasso"] = new[] { "double bass", "stringbass", "string bass", "contrabasso", "kontrabass", "contrebasse", "contrabbassi", "string bass", "doublebass" },
+        ["contrabbasso"] = new[] { "double bass", "stringbass", "string bass", "contrabasso", "kontrabass", "contrebasse", "contrabbassi", "string bass", "doublebass", "contrabass", "contrabasses", "contrebasse" },
         ["arpa"] = new[] { "harp", "harpe", "harfe", "arpa" },
         ["chitarra"] = new[] { "guitar", "guitare", "gitarre", "guitarra", "chitarra classica", "chitarra acustica" },
         ["chitarra elettrica"] = new[] { "electric guitar", "el guitar", "gtr el" },
@@ -152,8 +152,17 @@ internal sealed partial class InstrumentMatcher
             AddSynonym(baseKey, baseKey);
             foreach (var plural in Plurals(baseKey)) AddSynonym(plural, baseKey);
 
-            if (Builtin.TryGetValue(baseKey, out var extra))
-                foreach (var a in extra) { AddSynonym(a, baseKey); foreach (var p in Plurals(TextTools.Normalize(a))) AddSynonym(p, baseKey); }
+            // nomi comuni: dal nome dello strumento ("Basso tuba") o, se la banda lo chiama con un nome alternativo ("Tuba", "Bassi"),
+            // dalla voce del catalogo che ha quel nome tra gli alternativi
+            var builtinKeys = Builtin.ContainsKey(baseKey)
+                ? new List<string> { baseKey }
+                : Builtin.Where(kv => kv.Value.Any(a => TextTools.Normalize(a) == baseKey)).Select(kv => kv.Key).ToList();
+            if (builtinKeys.Count == 1)
+            {
+                var key = builtinKeys[0];
+                if (key != baseKey) AddSynonym(key, baseKey);
+                foreach (var a in Builtin[key]) { AddSynonym(a, baseKey); foreach (var p in Plurals(TextTools.Normalize(a))) AddSynonym(p, baseKey); }
+            }
 
             foreach (var e in entries)
                 foreach (var alias in e.Instrument.Aliases ?? Array.Empty<string>())
