@@ -30,7 +30,7 @@ else
                 <span class="eyebrow">@openRequests.Count @(openRequests.Count == 1 ? "richiesta di parte" : "richieste di parti")</span>
                 @foreach (var g in openRequests.GroupBy(r => r.PieceId))
                 {
-                    <ListRow Flat="true" Href="@($"bande/{BandId}/repertorio/{g.Key}")" Title="@(pieces.FirstOrDefault(p => p.Id == g.Key)?.Title ?? "Brano")" Sub="@string.Join(", ", g.Select(r => instrumentNames.GetValueOrDefault(r.InstrumentId) ?? "strumento").Distinct())" />
+                    <ListRow Flat="true" Href="@($"bande/{BandId}/repertorio/{g.Key}")" Title="@(pieces.FirstOrDefault(p => p.Id == g.Key)?.Title ?? "Brano")" Sub="@string.Join(", ", g.Select(r => set.NameOf(r.InstrumentId) ?? "strumento").Distinct())" />
                 }
             </section>
         }
@@ -101,7 +101,7 @@ else
     private RenderFragment? Badge(Piece p)
     {
         if (parts is null) return null;
-        var with = parts[p.Id].Where(x => x.PageFrom is not null && x.FileId is not null).Select(x => x.InstrumentId).Distinct().Count();
+        var with = parts[p.Id].Where(x => x.PageFrom is not null && x.FileId is not null).Select(x => set.ChoiceOf(x.InstrumentId)).Distinct().Count();
         if (!canEdit)
             return with > 0 ? @<span class="st ok" title="La tua parte è disponibile" role="img" aria-label="La tua parte è disponibile"><Icon Name="download" Size="14" /></span>
                             : @<span class="tag red low">Chiedi</span>;
@@ -120,7 +120,7 @@ else
 
     private List<Piece> pieces = new();
     private List<PartRequest> openRequests = new();
-    private Dictionary<Guid, string> instrumentNames = new();
+    private InstrumentSet set = new(new(), false);
     private bool canEdit, addOpen, busy, desc = true;
     private string search = "", sortBy = "date";
     private string? activeTag;
@@ -133,8 +133,8 @@ else
         if (canEdit)
         {
             openRequests = await Bands.GetOpenPartRequestsAsync(BandId);
-            instrumentNames = (await Bands.GetInstrumentsAsync(BandId)).ToDictionary(i => i.Id, i => i.Name);
-            instrumentCount = instrumentNames.Count;
+            set = await Bands.GetInstrumentSetAsync(Band!);
+            instrumentCount = set.Choices.Count;
             if (New == 1) addOpen = true;
         }
         _ = LoadBadgesAsync();

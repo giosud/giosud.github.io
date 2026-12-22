@@ -5,6 +5,15 @@ namespace BandApp.Services;
 /// <summary>Le pagine di uno strumento in un file PDF del brano (un brano può avere più file).</summary>
 public sealed record PartGroup(string Key, Instrument? Instrument, PieceFile? File, List<PiecePart> Rows, List<int> Pages)
 {
+    /// <summary>Nome della parte: lo strumento, o più percussioni con le stesse pagine.</summary>
+    public string Label { get; init; } = Instrument?.Name ?? "Strumento eliminato";
+
+    /// <summary>"Percussioni" se la parte appartiene alle percussioni raggruppate.</summary>
+    public string? Section { get; init; }
+
+    /// <summary>Per i nomi dei file: "Percussioni - Timpani".</summary>
+    public string FileLabel => Section is null || Label.StartsWith(Section, StringComparison.OrdinalIgnoreCase) ? Label : $"{Section} - {Label}";
+
     public bool HasPages => File is not null && Pages.Count > 0;
 
     /// <summary>Pagine scritte a gruppi: "1-2, 5".</summary>

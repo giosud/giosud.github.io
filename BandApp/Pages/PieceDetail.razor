@@ -41,18 +41,18 @@ else
             }
             @foreach (var iid in MyInstruments)
             {
-                var inst = instruments.FirstOrDefault(i => i.Id == iid);
-                var mineGroups = Groups.Where(x => x.Instrument?.Id == iid && x.HasPages).ToList();
+                var inst = set.All.FirstOrDefault(i => i.Id == iid);
+                var mineGroups = Groups.Where(x => x.Instrument is { } gi && set.ChoiceOf(gi.Id) == iid && x.HasPages).ToList();
                 @foreach (var g in mineGroups)
                 {
-                    <ListRow @key="g.Key" Title="@(inst?.Name ?? "Strumento")" Sub="@($"Pag. {g.Ranges} · {g.File!.Name}")">
-                        <Left><InstrumentIcon Icon="@inst?.Icon" Size="38" /></Left>
-                        <Actions><button type="button" class="@("ibtn" + (IsSaved(g) ? " on" : ""))" disabled="@downloading" aria-label="@OfflineLabel(g)" title="@OfflineLabel(g)" @onclick="() => ToggleOffline(g)"><Icon Name="@(IsSaved(g) && !IsStale(g) ? "check" : "smartphone")" /></button><button type="button" class="ibtn red" disabled="@downloading" aria-label="Scarica la parte di @inst?.Name" title="Scarica la parte" @onclick="() => DownloadGroup(g)">@if (downloading) { <span class="spin"></span> } else { <Icon Name="download" /> }</button></Actions>
+                    <ListRow @key="g.Key" Title="@g.Label" Sub="@($"{(g.Section is { } sec ? sec + " · pag." : "Pag.")} {g.Ranges} · {g.File!.Name}")">
+                        <Left><InstrumentIcon Icon="@g.Instrument?.Icon" Size="38" /></Left>
+                        <Actions><button type="button" class="@("ibtn" + (IsSaved(g) ? " on" : ""))" disabled="@downloading" aria-label="@OfflineLabel(g)" title="@OfflineLabel(g)" @onclick="() => ToggleOffline(g)"><Icon Name="@(IsSaved(g) && !IsStale(g) ? "check" : "smartphone")" /></button><button type="button" class="ibtn red" disabled="@downloading" aria-label="Scarica la parte di @g.Label" title="Scarica la parte" @onclick="() => DownloadGroup(g)">@if (downloading) { <span class="spin"></span> } else { <Icon Name="download" /> }</button></Actions>
                     </ListRow>
                 }
                 @if (mineGroups.Count == 0)
                 {
-                    @if (requests.Any(r => r.InstrumentId == iid && r.Status == "open"))
+                    @if (requests.Any(r => set.ChoiceOf(r.InstrumentId) == iid && r.Status == "open"))
                     {
                         <section class="panel text-center" @key="iid">
                             <span class="bigcheck sm"><Icon Name="check" Size="26" /></span>
@@ -111,7 +111,7 @@ else
                         @foreach (var r in OpenRequests)
                         {
                             <div class="lrow flat flex-wrap" @key="r.Id">
-                                <span class="body w-100" style="flex-basis: 100%"><span class="t wrap">@(instruments.FirstOrDefault(i => i.Id == r.InstrumentId)?.Name ?? "Strumento")</span><span class="s">@(memberNames.GetValueOrDefault(r.MemberId) is { Length: > 0 } nm ? nm : "Un membro") · @Dates.AgoLong(r.CreatedAt)</span></span>
+                                <span class="body w-100" style="flex-basis: 100%"><span class="t wrap">@(set.NameOf(r.InstrumentId) ?? "Strumento")</span><span class="s">@(memberNames.GetValueOrDefault(r.MemberId) is { Length: > 0 } nm ? nm : "Un membro") · @Dates.AgoLong(r.CreatedAt)</span></span>
                                 <span class="d-flex gap-1">
                                     @if (files.Count > 0) { <a class="bt bt-primary bt-sm" href="@Editor(null)">Aggiungi la parte</a> }
                                     <button type="button" class="bt bt-outline bt-sm" disabled="@requesting" @onclick='() => ResolveRequest(r, "done")'>Fatto</button>
@@ -141,7 +141,7 @@ else
                             @if (inFile.Count == 0) { <p class="sub py-2">Nessuno strumento ha ancora pagine in questo file: apri la matita per associarle.</p> }
                             @foreach (var g in inFile)
                             {
-                                <ListRow Flat="true" @key="g.Key" Title="@(g.Instrument?.Name ?? "Strumento eliminato")" Sub="@Members(g.Instrument)" OnClick="() => openMenu = g" Chevron="false">
+                                <ListRow Flat="true" @key="g.Key" Title="@g.Label" Sub="@MembersOf(g)" OnClick="() => openMenu = g" Chevron="false">
                                     <Left><InstrumentIcon Icon="@g.Instrument?.Icon" Size="32" /></Left>
                                     <Right><span class="pages">pag. @g.Ranges</span></Right>
                                 </ListRow>
@@ -156,7 +156,7 @@ else
                         @if (Without.Count == 0) { <p class="sub py-2">Tutti gli strumenti della banda hanno già le pagine assegnate.</p> }
                         @foreach (var g in Without)
                         {
-                            <ListRow Flat="true" @key="g.Key" Title="@(g.Instrument?.Name ?? "Strumento eliminato")" Sub="@(g.File is not null ? g.File.Name : Members(g.Instrument))" OnClick="() => openMenu = g" Chevron="false">
+                            <ListRow Flat="true" @key="g.Key" Title="@g.Label" Sub="@(g.File is not null ? g.File.Name : Members(g.Instrument))" OnClick="() => openMenu = g" Chevron="false">
                                 <Left><InstrumentIcon Icon="@g.Instrument?.Icon" Size="32" /></Left>
                                 <Right><span class="tag grey low">da assegnare</span></Right>
                             </ListRow>
@@ -187,7 +187,7 @@ else
         </ActionBar>
     }
 
-    <ActionSheet Open="@(openMenu is not null)" OpenChanged="_ => openMenu = null" Title="@(openMenu?.Instrument?.Name ?? "Strumento")">
+    <ActionSheet Open="@(openMenu is not null)" OpenChanged="_ => openMenu = null" Title="@(openMenu?.Label ?? "Strumento")">
         @if (openMenu is { } g)
         {
             @if (g.HasPages)
@@ -225,6 +225,7 @@ else
     };
 
     private string? Members(Instrument? i) => i is null || memberCounts is null ? null : memberCounts.GetValueOrDefault(i.Id) is var n && n == 1 ? "1 membro" : $"{n} membri";
+    private string? MembersOf(PartGroup g) => g.Section is { } s ? string.Join(" · ", new[] { s, Members(g.Instrument) }.Where(x => x is not null)) : Members(g.Instrument);
     private string Editor(PartGroup? g) => $"bande/{BandId}/repertorio/{PieceId}/sezioni?file={EditorFile(g)}";
 
     /// <summary>Video: lettore YouTube integrato nella pagina.</summary>
@@ -246,7 +247,7 @@ else
     private Piece? piece;
     private List<PieceFile> files = new();
     private List<PiecePart> parts = new();
-    private List<Instrument> instruments = new();
+    private InstrumentSet set = new(new(), false);
     private string newTag = "";
     private bool restricted => !canEdit;
     private List<BandEvent> upcoming = new();
@@ -258,7 +259,7 @@ else
     private Dictionary<Guid, int>? memberCounts;   // solo per chi gestisce il repertorio
     private List<PartRequest> OpenRequests => requests.Where(r => r.Status == "open").ToList();
     private IEnumerable<Guid> MyInstruments =>
-        myInstrumentIds.OrderBy(i => instruments.FirstOrDefault(x => x.Id == i)?.Name ?? "", Comparer<string>.Create(InstrumentSort.Compare));
+        myInstrumentIds.OrderBy(i => set.NameOf(i) ?? "", Comparer<string>.Create(InstrumentSort.Compare));
     private Form f = new();
     private Form orig = new();
 
@@ -282,7 +283,7 @@ else
     {
         canEdit = CanManage(Features.Repertoire);
         if (!(CanRead(Features.Repertoire) || CanRead(Features.Events))) return;
-        instruments = await Bands.GetInstrumentsAsync(BandId);
+        set = await Bands.GetInstrumentSetAsync(Band!);
         if (isNew) { piece = null; f = new Form(); orig = new Form(); return; }
         piece = await Bands.GetPieceAsync(PieceId);
         if (piece is null || piece.BandId != BandId) { piece = null; return; }
@@ -297,12 +298,12 @@ else
         {
             // chi non gestisce il repertorio vede solo le parti dei propri strumenti
             var me = (await Bands.GetMyBandsAsync()).FirstOrDefault(b => b.Id == BandId)?.MemberId ?? Guid.Empty;
-            myInstrumentIds = me == Guid.Empty ? new() : (await Bands.GetMemberInstrumentsAsync(me)).Select(x => x.InstrumentId).ToHashSet();
+            myInstrumentIds = me == Guid.Empty ? new() : (await Bands.GetMemberInstrumentsAsync(me)).Select(x => set.ChoiceOf(x.InstrumentId)).ToHashSet();
         }
         else if (CanRead(Features.Members))
         {
             memberNames = (await Bands.GetMembersAsync(BandId)).ToDictionary(m => m.Id, m => m.FullName);
-            memberCounts = await Bands.GetInstrumentMemberCountsAsync(instruments.Select(i => i.Id));
+            memberCounts = await Bands.GetInstrumentMemberCountsAsync(set);
         }
         // chi ha richieste da gestire trova subito le parti
         if (tabFor != PieceId) { tabFor = PieceId; videoOpen = false; tab = OpenRequests.Count > 0 ? "parti" : "info"; }
@@ -434,18 +435,19 @@ else
     private string sectionFilter = "with";
     private bool downloading;
 
-    private List<PartGroup> Groups => PartGroup.Build(parts, instruments, files);
+    private List<PartGroup> Groups => set.Merge(PartGroup.Build(parts, set.All, files));
 
-    /// <summary>Strumenti della banda che in questo brano non hanno ancora pagine.</summary>
+    /// <summary>Strumenti della banda che in questo brano non hanno ancora pagine (le percussioni raggruppate contano come uno).</summary>
     private List<PartGroup> Without
     {
         get
         {
             var all = Groups;
-            var havePages = all.Where(g => g.HasPages).Select(g => g.Instrument?.Id).ToHashSet();
-            var listed = all.Select(g => g.Instrument?.Id).ToHashSet();
-            return PartGroup.Sort(all.Where(g => !g.HasPages && !havePages.Contains(g.Instrument?.Id))
-                .Concat(instruments.Where(i => !listed.Contains(i.Id)).Select(i => new PartGroup("vuoto|" + i.Id, i, null, new(), new()))));
+            Guid? Choice(PartGroup g) => g.Instrument is { } i ? set.ChoiceOf(i.Id) : null;
+            var havePages = all.Where(g => g.HasPages).Select(Choice).ToHashSet();
+            var listed = all.Select(Choice).ToHashSet();
+            return PartGroup.Sort(all.Where(g => !g.HasPages && !havePages.Contains(Choice(g)))
+                .Concat(set.Choices.Where(i => !listed.Contains(i.Id)).Select(i => new PartGroup("vuoto|" + i.Id, i, null, new(), new()))));
         }
     }
 
@@ -464,7 +466,7 @@ else
         openMenu = null;
         return Run(async () =>
         {
-            if (!await JS.InvokeAsync<bool>("confirm", $"Togliere {g.Instrument?.Name ?? "lo strumento"} da questo file? Il PDF resta caricato.")) return;
+            if (!await JS.InvokeAsync<bool>("confirm", $"Togliere {g.Label} da questo file? Il PDF resta caricato.")) return;
             foreach (var p in g.Rows) { await Bands.DeletePiecePartAsync(p.Id); parts.Remove(p); }
         });
     }
@@ -480,7 +482,7 @@ else
         {
             await using var src = await Pdf.OpenAsync(await Bands.GetPieceFileBytesAsync(g.File));
             var bytes = await src.ExtractAsync(g.Pages, g.File!);
-            await Pdf.DownloadPdfAsync(PdfTools.SafeName($"{piece!.Title} - {g.Instrument?.Name}") + ".pdf", bytes);
+            await Pdf.DownloadPdfAsync(PdfTools.SafeName($"{piece!.Title} - {g.FileLabel}") + ".pdf", bytes);
         });
         downloading = false;
     }
@@ -511,7 +513,7 @@ else
             if (IsSaved(g) && !IsStale(g)) { await Offline.RemoveAsync(key); saved.Remove(key); Info = "Parte tolta dalla memoria del telefono."; return; }
             await using var src = await Pdf.OpenAsync(await Bands.GetPieceFileBytesAsync(g.File));
             var bytes = await src.ExtractAsync(g.Pages, g.File!);
-            var meta = new OfflinePart { Key = key, BandId = BandId, PieceId = PieceId, Title = piece!.Title, Instrument = g.Instrument?.Name ?? "", Version = VersionOf(g), Size = bytes.Length };
+            var meta = new OfflinePart { Key = key, BandId = BandId, PieceId = PieceId, Title = piece!.Title, Instrument = g.Label, Version = VersionOf(g), Size = bytes.Length };
             await Offline.SaveAsync(meta, bytes);
             saved[key] = meta;
             Info = "Parte salvata sul telefono: la trovi anche senza rete in Profilo → Parti offline.";
@@ -534,7 +536,7 @@ else
                 foreach (var g in byFile)
                 {
                     var bytes = await src.ExtractAsync(g.Pages, g.File!);
-                    var name = PdfTools.SafeName($"{piece!.Title} - {g.Instrument?.Name}");
+                    var name = PdfTools.SafeName($"{piece!.Title} - {g.FileLabel}");
                     if (used.Contains(name + ".pdf")) name = PdfTools.SafeName($"{name} ({FileBase(g.File!)})");
                     var unique = name; var n = 2;
                     while (!used.Add(unique + ".pdf")) unique = $"{name} {n++}";

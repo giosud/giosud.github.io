@@ -168,8 +168,8 @@ else
         if (CanManage(Features.Repertoire)) openRequests = (await Bands.GetOpenPartRequestsAsync(BandId)).Count;
         if (Ctx.IsReinforcement)
         {
-            var names = (await Bands.GetInstrumentsAsync(BandId)).ToDictionary(i => i.Id, i => i.Name);
-            instruments = string.Join(", ", (await Bands.GetMemberInstrumentsAsync(MyMemberId)).OrderByDescending(i => i.IsPrimary).Select(i => names.GetValueOrDefault(i.InstrumentId)).Where(n => n is not null));
+            var set = await Bands.GetInstrumentSetAsync(Band!);
+            instruments = string.Join(", ", (await Bands.GetMemberInstrumentsAsync(MyMemberId)).OrderByDescending(i => i.IsPrimary).Select(i => set.NameOf(i.InstrumentId)).Where(n => n is not null).Distinct());
         }
         if (CanRead(Features.Board))
         {

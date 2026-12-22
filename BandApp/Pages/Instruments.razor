@@ -45,10 +45,15 @@ else
         else
         {
             @if (canEdit) { <button type="button" class="bt bt-primary bt-block" @onclick="OpenAdd"><Icon Name="plus" Size="18" /> Aggiungi strumento</button> }
+            @if (IsAdmin)
+            {
+                <Toggle Value="@Band.GroupPercussion" ValueChanged="SetGroup" Disabled="@savingGroup" Title="Raggruppa le percussioni" Sub="i membri scelgono solo «Percussioni» e scaricano le singole parti; se spento, ognuno sceglie le sue percussioni" />
+            }
             @if (instruments.Count == 0) { <p class="empty">Nessuno strumento.</p> }
             @foreach (var (family, items) in InstrumentSort.ByFamily(instruments, i => i.Family, i => i.Name))
             {
                 <span class="eyebrow">@Families.Label(family) · @items.Count</span>
+                @if (Band.GroupPercussion && family == Families.Percussion) { <p class="note">Raggruppate: i membri vedono la sola voce «Percussioni». Questi strumenti servono ad assegnare le pagine dei brani.</p> }
                 @foreach (var i in items)
                 {
                     <ListRow @key="i.Id" Title="@i.Name" Sub="@string.Join(", ", i.Aliases)" Href="@(canEdit ? $"bande/{BandId}/strumenti?modifica={i.Id}" : null)"><Left><InstrumentIcon Icon="@i.Icon" Size="36" /></Left></ListRow>
@@ -138,12 +143,26 @@ else
     protected override async Task LoadAsync()
     {
         canEdit = CanManage(Features.Instruments);
-        instruments = await Bands.GetInstrumentsAsync(BandId);
+        await Reload();
         if (canEdit && catalog.Count == 0) catalog = await Bands.GetCatalogAsync();
         if (EditId != editing) StartEdit(EditId);
     }
 
-    private async Task Reload() => instruments = await Bands.GetInstrumentsAsync(BandId);
+    private async Task Reload() => instruments = (await Bands.GetInstrumentsAsync(BandId)).Where(i => !i.IsGroup).ToList();
+
+    // ---------- Percussioni raggruppate ----------
+
+    private bool savingGroup;
+
+    private async Task SetGroup(bool on)
+    {
+        var ask = on ? "Raggruppare le percussioni? I membri vedranno la sola voce «Percussioni» e chi ne suona almeno una vedrà le parti di tutte. Le pagine dei brani non cambiano."
+                     : "Separare le percussioni? Chi ha scelto solo «Percussioni» riceverà tutte le percussioni della banda; gli altri ritrovano le loro. Le pagine dei brani non cambiano.";
+        if (!await JS.InvokeAsync<bool>("confirm", ask)) return;
+        savingGroup = true;
+        await Run(() => Bands.SetGroupPercussionAsync(Band!, on), on ? "Percussioni raggruppate." : "Percussioni separate.");
+        savingGroup = false;
+    }
 
     private static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 
