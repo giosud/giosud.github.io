@@ -36,7 +36,7 @@ else
 }
 
 @code {
-    private List<Instrument> instruments = new();
+    private List<Instrument> instruments = new();   // con le percussioni raggruppate: una voce sola
     private Dictionary<Guid, int?> selected = new();
     private Guid? primary;
     private Guid memberId;
@@ -45,11 +45,11 @@ else
 
     protected override async Task LoadAsync()
     {
-        instruments = await Bands.GetInstrumentsAsync(BandId);
+        var set = await Bands.GetInstrumentSetAsync(Band!);
+        instruments = set.Choices;
         memberId = (await Bands.GetMyBandsAsync()).First(b => b.Id == BandId).MemberId;
         var mine = await Bands.GetMemberInstrumentsAsync(memberId);
-        selected = mine.ToDictionary(x => x.InstrumentId, x => x.Part);
-        primary = mine.FirstOrDefault(x => x.IsPrimary)?.InstrumentId;
+        (selected, primary) = set.ToChoices(mine);
         locked = Band!.LockMemberInstruments && selected.Count > 0;
     }
 

@@ -238,6 +238,17 @@ public class BandService
         return r.Models;
     }
 
+    /// <summary>Strumenti della banda secondo l'opzione "Raggruppa le percussioni".</summary>
+    public async Task<InstrumentSet> GetInstrumentSetAsync(Band band) =>
+        new(await GetInstrumentsAsync(band.Id), band.GroupPercussion);
+
+    /// <summary>Accende o spegne il raggruppamento delle percussioni (solo l'amministratore).</summary>
+    public async Task SetGroupPercussionAsync(Band band, bool on)
+    {
+        await _db.Rpc("set_group_percussion", new Dictionary<string, object?> { ["p_band_id"] = band.Id, ["p_on"] = on });
+        band.GroupPercussion = on;
+    }
+
     public async Task<List<CatalogInstrument>> GetCatalogAsync()
     {
         var r = await _db.From<CatalogInstrument>().Order("sort_order", Ordering.Ascending).Get();
@@ -258,12 +269,14 @@ public class BandService
     }
 
     /// <summary>Quante persone della banda hanno ciascuno strumento associato.</summary>
-    public async Task<Dictionary<Guid, int>> GetInstrumentMemberCountsAsync(IEnumerable<Guid> instrumentIds)
+    public async Task<Dictionary<Guid, int>> GetInstrumentMemberCountsAsync(InstrumentSet set)
     {
-        var ids = instrumentIds.Select(x => x.ToString()).ToList();
+        var ids = set.All.Select(x => x.Id.ToString()).ToList();
         if (ids.Count == 0) return new();
         var r = await _db.From<MemberInstrument>().Filter("instrument_id", Operator.In, ids).Get();
-        return r.Models.GroupBy(x => x.InstrumentId).ToDictionary(g => g.Key, g => g.Count());
+        // con le percussioni raggruppate ogni percussione conta tutti i percussionisti, una volta sola
+        var counts = r.Models.GroupBy(x => set.ChoiceOf(x.InstrumentId)).ToDictionary(g => g.Key, g => g.Select(x => x.MemberId).Distinct().Count());
+        return set.All.Where(i => counts.ContainsKey(set.ChoiceOf(i.Id))).ToDictionary(i => i.Id, i => counts[set.ChoiceOf(i.Id)]);
     }
 
     public Task SetMemberInstrumentsAsync(Guid memberId, IEnumerable<InstrumentChoice> choices, Guid? primaryId) =>

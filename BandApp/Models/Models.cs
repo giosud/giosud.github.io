@@ -32,6 +32,8 @@ public class Band : BaseModel
     [Column("email")] public string? Email { get; set; }
     [Column("phone")] public string? Phone { get; set; }
     [Column("lock_member_instruments")] public bool LockMemberInstruments { get; set; }
+    /// <summary>I membri scelgono la sola voce "Percussioni". Si cambia con set_group_percussion, non salvando la banda.</summary>
+    [Column("group_percussion", ignoreOnInsert: true, ignoreOnUpdate: true)] public bool GroupPercussion { get; set; }
 }
 
 [Table("band_codes")]
@@ -63,6 +65,8 @@ public class Instrument : BaseModel
     [Column("icon")] public string? Icon { get; set; }
     [Column("parts")] public int Parts { get; set; } = 1;
     [Column("family")] public string Family { get; set; } = Families.Other;
+    /// <summary>La voce unica "Percussioni": non è uno strumento vero e non ha mai pagine.</summary>
+    [Column("is_group", ignoreOnInsert: true, ignoreOnUpdate: true)] public bool IsGroup { get; set; }
 }
 
 [Table("instrument_catalog")]

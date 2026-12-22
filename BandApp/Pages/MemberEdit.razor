@@ -140,10 +140,10 @@ else
     private async Task LoadInstruments()
     {
         var mine = await Bands.GetMemberInstrumentsAsync(MemberId);
-        selected = mine.ToDictionary(x => x.InstrumentId, x => x.Part);
-        primary = mine.FirstOrDefault(x => x.IsPrimary)?.InstrumentId;
+        (selected, primary) = set.ToChoices(mine);
     }
-    private List<Instrument> instruments = new();
+    private InstrumentSet set = new(new(), false);
+    private List<Instrument> instruments => set.Choices;
     private Dictionary<Guid, int?> selected = new();
     private Guid? primary;
     private string role = Roles.Member;
@@ -165,7 +165,7 @@ else
         role = member.Role;
         section = member.Section;
 
-        instruments = await Bands.GetInstrumentsAsync(BandId);
+        set = await Bands.GetInstrumentSetAsync(Band!);
         await LoadInstruments();
         await LoadPermissions();
     }

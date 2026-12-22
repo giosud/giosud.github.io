@@ -132,7 +132,7 @@ else
                     }
                     @foreach (var g in groups)
                     {
-                        <ListRow Title="@p.Title" Sub="@($"{g.Instrument?.Name} · pag. {g.Ranges}")">
+                        <ListRow Title="@p.Title" Sub="@($"{g.Label} · pag. {g.Ranges}")">
                             <Left><span class="sq"><Icon Name="file" /></span></Left>
                             <Actions><button type="button" class="ibtn red" disabled="@downloading" aria-label="Scarica la parte di @p.Title" title="Scarica" @onclick="() => DownloadPart(p, g)"><Icon Name="download" /></button></Actions>
                         </ListRow>
@@ -508,14 +508,14 @@ else
 
     private async Task LoadMyParts()
     {
-        var instruments = await Bands.GetInstrumentsAsync(BandId);
-        var my = (await Bands.GetMemberInstrumentsAsync(myMemberId)).Select(x => x.InstrumentId).ToHashSet();
+        var set = await Bands.GetInstrumentSetAsync(Band!);
+        var my = (await Bands.GetMemberInstrumentsAsync(myMemberId)).Select(x => set.ChoiceOf(x.InstrumentId)).ToHashSet();
         var list = new List<(Piece, List<PartGroup>)>();
         foreach (var p in setlist.Select(s => pieces.FirstOrDefault(x => x.Id == s.PieceId)).OfType<Piece>())
         {
-            var parts = (await Bands.GetPiecePartsAsync(p.Id)).Where(x => my.Contains(x.InstrumentId)).ToList();
+            var parts = (await Bands.GetPiecePartsAsync(p.Id)).Where(x => my.Contains(set.ChoiceOf(x.InstrumentId))).ToList();
             var files = parts.Count == 0 ? new() : await Bands.GetPieceFilesAsync(p.Id);
-            list.Add((p, PartGroup.Build(parts, instruments, files).Where(g => g.HasPages).ToList()));
+            list.Add((p, set.Merge(PartGroup.Build(parts, set.All, files)).Where(g => g.HasPages).ToList()));
         }
         myParts = my.Count == 0 ? new() : list;
     }
@@ -526,7 +526,7 @@ else
         await Run(async () =>
         {
             await using var src = await Pdf.OpenAsync(await Bands.GetPieceFileBytesAsync(g.File!));
-            await Pdf.DownloadPdfAsync(PdfTools.SafeName($"{p.Title} - {g.Instrument?.Name}") + ".pdf", await src.ExtractAsync(g.Pages, g.File!));
+            await Pdf.DownloadPdfAsync(PdfTools.SafeName($"{p.Title} - {g.FileLabel}") + ".pdf", await src.ExtractAsync(g.Pages, g.File!));
         });
         downloading = false;
     }

@@ -1,5 +1,15 @@
 [
   {
+    "versione": "2026.12.22.2",
+    "data": "2026-12-22",
+    "titolo": "Percussioni raggruppate",
+    "punti": [
+      "L'amministratore può accendere «Raggruppa le percussioni» in Banda → Strumenti: i membri scelgono la sola voce «Percussioni» invece di indicarle una per una.",
+      "Chi suona le percussioni vede le parti di tutte e le scarica una per una, con il loro nome.",
+      "L'opzione si può spegnere in ogni momento: le pagine già assegnate ai brani non cambiano."
+    ]
+  },
+  {
     "versione": "2026.12.22.1",
     "data": "2026-12-22",
     "titolo": "Divise a colori, parti offline, video nel brano",

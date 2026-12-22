@@ -36,7 +36,8 @@
 @code {
     [Parameter, EditorRequired] public MyBand Band { get; set; } = default!;
 
-    private List<Instrument> instruments = new();
+    private InstrumentSet set = new(new(), false);
+    private List<Instrument> instruments => set.Choices;
     private List<(Instrument Instrument, int? Part, bool IsPrimary)> list = new();
     private Dictionary<Guid, int?> selected = new();
     private Guid? primary;
@@ -49,8 +50,11 @@
     {
         try
         {
-            locked = (await Bands.GetBandAsync(Band.Id))?.LockMemberInstruments ?? false;
-            instruments = await Bands.GetInstrumentsAsync(Band.Id);
+            if (await Bands.GetBandAsync(Band.Id) is { } band)
+            {
+                locked = band.LockMemberInstruments;
+                set = await Bands.GetInstrumentSetAsync(band);
+            }
             await LoadMine();
         }
         catch (Exception ex) { error = BandService.ErrorText(ex); }
@@ -60,9 +64,8 @@
     private async Task LoadMine()
     {
         var mine = await Bands.GetMemberInstrumentsAsync(Band.MemberId);
-        selected = mine.ToDictionary(x => x.InstrumentId, x => x.Part);
-        primary = mine.FirstOrDefault(x => x.IsPrimary)?.InstrumentId;
-        list = mine.Select(m => (Instrument: instruments.FirstOrDefault(i => i.Id == m.InstrumentId), m.Part, m.IsPrimary))
+        (selected, primary) = set.ToChoices(mine);
+        list = selected.Select(m => (Instrument: instruments.FirstOrDefault(i => i.Id == m.Key), Part: m.Value, IsPrimary: m.Key == primary))
                    .Where(x => x.Instrument is not null)
                    .OrderByDescending(x => x.IsPrimary).ThenBy(x => x.Instrument!.Name, Comparer<string>.Create(InstrumentSort.Compare))
                    .Select(x => (x.Instrument!, x.Part, x.IsPrimary)).ToList();

@@ -182,7 +182,9 @@ else
         get
         {
             var used = assign.SelectMany(a => a.Value).Concat(parts.Where(p => p.FileId != file!.Id && p.PageFrom is not null).Select(p => p.InstrumentId)).ToHashSet();
-            return InstrumentSort.ByFamily(instruments.Where(i => !used.Contains(i.Id)), i => i.Family, i => i.Name).SelectMany(g => g.Items).ToList();
+            // con le percussioni raggruppate ne basta una con le pagine
+            var done = used.Select(set.ChoiceOf).ToHashSet();
+            return InstrumentSort.ByFamily(instruments.Where(i => !done.Contains(set.ChoiceOf(i.Id))), i => i.Family, i => i.Name).SelectMany(g => g.Items).ToList();
         }
     }
 
@@ -199,7 +201,8 @@ else
     private PieceFile? file;
     private List<PieceFile> files = new();
     private List<PiecePart> parts = new();
-    private List<Instrument> instruments = new();
+    private InstrumentSet set = new(new(), false);
+    private List<Instrument> instruments => set.Real;   // le pagine si associano sempre agli strumenti veri
     private Dictionary<int, HashSet<Guid>> assign = new();
     private Dictionary<int, int> rot = new();
     private Dictionary<int, string> thumbs = new();
@@ -225,12 +228,12 @@ else
         started = true;
         canEdit = CanManage(Features.Repertoire);
         if (!(CanRead(Features.Repertoire) || CanRead(Features.Events))) return;
-        instruments = await Bands.GetInstrumentsAsync(BandId);
+        set = await Bands.GetInstrumentSetAsync(Band!);
         piece = await Bands.GetPieceAsync(PieceId);
         if (piece is null || piece.BandId != BandId) { piece = null; return; }
         files = await Bands.GetPieceFilesAsync(PieceId);
         parts = await Bands.GetPiecePartsAsync(PieceId);
-        if (canEdit && CanRead(Features.Members)) memberCounts = await Bands.GetInstrumentMemberCountsAsync(instruments.Select(i => i.Id));
+        if (canEdit && CanRead(Features.Members)) memberCounts = await Bands.GetInstrumentMemberCountsAsync(set);
         file = files.FirstOrDefault(f => f.Id == FileId) ?? files.FirstOrDefault();
         if (file is null) return;
         await OpenFileAsync(Detect == true && canEdit);
