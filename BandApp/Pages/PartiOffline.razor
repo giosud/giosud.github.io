@@ -1,0 +1,50 @@
+@page "/parti-offline"
+@inject OfflineParts Offline
+@inject IJSRuntime JS
+
+@* Senza [Authorize]: le parti sono già sul telefono, quindi la pagina deve aprirsi anche senza rete. *@
+<PageTitle>Parti offline - diAPPason</PageTitle>
+<StatusMessages Error="@error" />
+
+<AppTopBar Title="Parti offline" Back="profilo" Detail="true" />
+<div class="page">
+    <p class="note">Le parti che hai salvato sul telefono si aprono anche senza connessione. Per salvarne una, apri il brano e tocca l'icona del telefono accanto alla parte. Escono dalla memoria quando esci dall'app.</p>
+    @if (items is null) { <p class="loading"><span class="spin"></span></p> }
+    else if (items.Count == 0) { <p class="empty">Non hai ancora salvato nessuna parte.</p> }
+    else
+    {
+        @foreach (var o in items)
+        {
+            <ListRow @key="o.Key" Title="@o.Title" Sub="@($"{o.Instrument} · {Size(o.Size)} · salvata il {Day(o.SavedAt)}")">
+                <Left><span class="sq"><Icon Name="smartphone" /></span></Left>
+                <Actions><button type="button" class="ibtn red" aria-label="Apri la parte" title="Apri" @onclick="() => Open(o)"><Icon Name="external" /></button><button type="button" class="ibtn" aria-label="Togli dalla memoria" title="Togli dalla memoria" @onclick="() => Remove(o)"><Icon Name="trash" /></button></Actions>
+            </ListRow>
+        }
+        <p class="note">Se chi gestisce il brano sostituisce il PDF, la copia sul telefono resta quella vecchia: riaprendo il brano con la rete ti viene proposto di aggiornarla.</p>
+    }
+</div>
+
+@code {
+    private List<OfflinePart>? items;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { items = (await Offline.ListAsync()).OrderBy(o => o.Title, StringComparer.CurrentCultureIgnoreCase).ThenBy(o => o.Instrument).ToList(); }
+        catch { items = new(); error = "Non riesco a leggere la memoria del telefono."; }
+    }
+
+    private async Task Open(OfflinePart o)
+    {
+        try { if (!await Offline.OpenAsync(o.Key)) error = "La parte non è più disponibile."; else error = null; }
+        catch { error = "Non riesco ad aprire la parte."; }
+    }
+
+    private async Task Remove(OfflinePart o)
+    {
+        try { await Offline.RemoveAsync(o.Key); items?.Remove(o); } catch { error = "Non riesco a togliere la parte."; }
+    }
+
+    private static string Size(long b) => b >= 1024 * 1024 ? $"{b / 1048576.0:0.0} MB" : $"{Math.Max(1, b / 1024)} KB";
+    private static string Day(string iso) => DateTime.TryParse(iso, null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d.ToLocalTime().ToString("dd/MM/yyyy") : "";
+}

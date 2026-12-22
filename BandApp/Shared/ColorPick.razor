@@ -1,0 +1,35 @@
+@* Scelta di un colore: tavolozza di colori pronti, più un colore libero. *@
+<div class="colorpick">
+    <span class="cp-l">@Label</span>
+    <span class="cp-sw">
+        @foreach (var (hex, name) in Palette)
+        {
+            var h = hex;
+            <button type="button" class="@("cp-dot" + (Same(h) ? " on" : ""))" style="background:@h" aria-label="@Label: @name" title="@name" aria-pressed="@(Same(h) ? "true" : "false")" @onclick="() => Pick(h)"></button>
+        }
+        <label class="@("cp-dot cp-any" + (Value is not null && !Palette.Any(p => Same(p.Hex)) ? " on" : ""))" title="Altro colore" style="@(Value is not null && !Palette.Any(p => Same(p.Hex)) ? $"background:{Value}" : "")">
+            <input type="color" value="@(Value ?? "#808080")" aria-label="@Label: altro colore" @onchange="e => Pick(e.Value?.ToString())" />
+        </label>
+        @if (Value is not null) { <button type="button" class="cp-none" aria-label="@Label: nessun colore" title="Nessun colore" @onclick="() => Pick(null)">×</button> }
+    </span>
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    public static readonly (string Hex, string Name)[] Palette =
+    {
+        ("#111827", "Nero"), ("#F8FAFC", "Bianco"), ("#1F3A8A", "Blu"), ("#3B82F6", "Azzurro"), ("#C8372D", "Rosso"), ("#7A1F2B", "Bordeaux"),
+        ("#166534", "Verde"), ("#F2B544", "Oro"), ("#6B7280", "Grigio"), ("#6B4423", "Marrone"), ("#D9C7A3", "Beige"), ("#EA7B1E", "Arancione"),
+    };
+
+    private bool Same(string hex) => string.Equals(Value, hex, StringComparison.OrdinalIgnoreCase);
+
+    private Task Pick(string? hex) { Value = Safe(hex); return ValueChanged.InvokeAsync(Value); }
+
+    /// <summary>Solo colori "#rrggbb": il valore finisce in uno stile, quindi non si accetta altro.</summary>
+    public static string? Safe(string? hex) =>
+        hex is { Length: 7 } && hex[0] == '#' && hex.Skip(1).All(Uri.IsHexDigit) ? hex.ToUpperInvariant() : null;
+}

@@ -459,11 +459,22 @@ body:has(#nuova-versione:not([hidden])) .page { padding-bottom: calc(11rem + var
 .uni-hero { width: 100%; max-height: 18rem; object-fit: cover; border-radius: 16px; background: var(--surface-2); }
 .uni-photo { display: flex; align-items: center; gap: .9rem; }
 .uni-parts { padding-top: .3rem; padding-bottom: .3rem; }
-.uni-part { display: flex; flex-direction: column; padding: .55rem 0; border-bottom: 1px dotted var(--line); }
+.uni-part { display: flex; align-items: center; gap: .7rem; padding: .55rem 0; border-bottom: 1px dotted var(--line); }
+.uni-part-txt { display: flex; flex-direction: column; min-width: 0; }
+.uni-ico { flex: none; }
+.cp-row { flex-basis: 100%; display: flex; flex-direction: column; gap: .2rem; padding: .2rem 0 .3rem; }
+.colorpick { display: flex; align-items: center; gap: .5rem; }
+.cp-l { font-size: .75rem; color: var(--sub); min-width: 4.2rem; flex: none; }
+.cp-sw { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .25rem; }
+.cp-dot { width: 1.35rem; height: 1.35rem; border-radius: 50%; border: 1px solid rgba(128,128,128,.55); padding: 0; cursor: pointer; position: relative; display: inline-block; overflow: hidden; }
+.cp-dot.on { outline: 2px solid var(--primary); outline-offset: 2px; }
+.cp-any { background: conic-gradient(#e44, #ec4, #4c4, #4ce, #84e, #e44); }
+.cp-any input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.cp-none { border: 0; background: none; color: var(--sub); font-size: 1.2rem; line-height: 1; padding: 0 .3rem; cursor: pointer; }
 .uni-part:last-child { border-bottom: 0; }
 .uni-part .t { font-weight: 700; }
 .uni-part .s { color: var(--sub); font-size: .82rem; }
-.uni-part-edit { display: flex; align-items: center; gap: .4rem; background: var(--surface); border-radius: 14px; padding: .4rem .5rem .4rem .8rem; }
+.uni-part-edit { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; background: var(--surface); border-radius: 14px; padding: .4rem .5rem .4rem .8rem; }
 .uni-part-edit .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .uni-part-edit input { border: 0; background: none; color: var(--text); padding: .15rem 0; width: 100%; min-width: 0; outline: none; }
 .uni-part-edit input.nm { font-weight: 700; }
@@ -587,3 +598,4 @@ body:has(#nuova-versione:not([hidden])) .page { padding-bottom: calc(11rem + var
 }
 
 @media (min-width: 768px) and (prefers-reduced-motion: reduce) { .sheet, .veil { animation: none; } }
+.ibtn.on { color: var(--primary); }

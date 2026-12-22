@@ -32,6 +32,7 @@ builder.Services.AddSingleton<PendingInvite>();
 builder.Services.AddSingleton<PendingPdf>();
 builder.Services.AddSingleton<PendingRecovery>();
 builder.Services.AddScoped<PdfTools>();
+builder.Services.AddScoped<OfflineParts>();
 builder.Services.AddScoped<BrowserTime>();
 builder.Services.AddScoped<PushService>();
 builder.Services.AddScoped<NewsService>();

@@ -1,5 +1,17 @@
 [
   {
+    "versione": "2026.12.22.1",
+    "data": "2026-12-22",
+    "titolo": "Divise a colori, parti offline, video nel brano",
+    "punti": [
+      "Divise: per ogni capo puoi scegliere due colori (principale e dettagli) e l'icona del capo si colora di conseguenza. Nuovi capi: giubbotto, polo, tubolari.",
+      "Parti offline: nel brano tocca l'icona del telefono accanto alla tua parte per salvarla sul telefono. Le trovi in Profilo → Parti offline e si aprono anche senza rete.",
+      "Il video del brano si vede direttamente nella pagina, con il lettore integrato.",
+      "Prove ricorrenti: orario proposto 19:30–21:00.",
+      "Excel delle presenze di un evento: ora ha solo Evento, Data, Persona, Ruolo e Presente (Sì/No)."
+    ]
+  },
+  {
     "versione": "2026.12.21.6",
     "data": "2026-12-21",
     "titolo": "Appello: solo eventi non passati",

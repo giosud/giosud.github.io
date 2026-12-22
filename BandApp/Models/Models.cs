@@ -524,11 +524,15 @@ public class UniformPart
 {
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("detail")] public string? Detail { get; set; }
+    /// <summary>Colore principale del capo, "#rrggbb" (facoltativo).</summary>
+    [JsonPropertyName("color")] public string? Color { get; set; }
+    /// <summary>Colore dei dettagli del capo, "#rrggbb" (facoltativo).</summary>
+    [JsonPropertyName("accent")] public string? Accent { get; set; }
 
     /// <summary>Parti più comuni, proposte quando si compone una divisa.</summary>
     public static readonly string[] Suggestions =
     {
-        "Cappello", "Giacca", "Camicia", "Cravatta", "Pantaloni", "Cintura", "Scarpe", "Calze", "Guanti",
+        "Cappello", "Giacca", "Giubbotto", "Camicia", "Polo", "Cravatta", "Pantaloni", "Tubolari", "Cintura", "Scarpe", "Calze", "Guanti",
         "Fascia", "Cordone", "Spilla o stemma", "Accessori",
     };
 }
