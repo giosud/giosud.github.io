@@ -68,7 +68,7 @@ else
 @code {
     private static readonly string[] Days = { "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica" };
 
-    private class Slot { public bool On; public TimeOnly Start = new(21, 0); public TimeOnly End = new(23, 0); }
+    private class Slot { public bool On; public TimeOnly Start = new(19, 30); public TimeOnly End = new(21, 0); }
 
     private EventSeries? open;
     private List<EventSeries> series = new();

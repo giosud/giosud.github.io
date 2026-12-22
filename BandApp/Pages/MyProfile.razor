@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inject BandService Bands
 @inject BandContext Ctx
+@inject OfflineParts Offline
 @inject Supabase.Client Db
 @inject NavigationManager Nav
 @inject IJSRuntime JS
@@ -38,6 +39,7 @@ else
         <Toggle Value="@large" ValueChanged="SetLarge" Title="Testo più grande" />
 
         <ListRow Href="notifiche" Title="Notifiche" Sub="attiva o disattiva quelle sul telefono"><Left><span class="sq"><Icon Name="bell" /></span></Left></ListRow>
+        <ListRow Href="parti-offline" Title="Parti offline" Sub="le parti salvate sul telefono, da aprire anche senza rete"><Left><span class="sq"><Icon Name="smartphone" /></span></Left></ListRow>
         <ListRow Href="novita" Title="Novità" Sub="cosa è cambiato nelle ultime versioni"><Left><span class="sq"><Icon Name="sparkles" /></span></Left></ListRow>
         @* pagina statica fuori dall'app: si apre in una nuova scheda, altrimenti la intercetterebbe il router *@
         <a class="lrow" href="privacy.html" target="_blank" rel="noopener"><span class="sq"><Icon Name="shield" /></span><span class="body"><span class="t">Privacy</span><span class="s">come trattiamo i tuoi dati e i tuoi diritti</span></span><Icon Name="external" Size="18" /></a>
@@ -95,6 +97,7 @@ else
             try { await Push.DisableAsync(); } catch { /* le iscrizioni push si cancellano comunque con l'account */ }
             await Bands.DeleteMyAccountAsync();
             try { await Db.Auth.SignOut(); } catch { }
+            await Offline.ClearAsync();
             Ctx.Clear();
             Nav.NavigateTo("accesso", replace: true);
         }
@@ -108,6 +111,7 @@ else
     private async Task Logout()
     {
         try { await Db.Auth.SignOut(); } catch { }
+        await Offline.ClearAsync();
         Ctx.Clear();
         Nav.NavigateTo("accesso", replace: true);
     }

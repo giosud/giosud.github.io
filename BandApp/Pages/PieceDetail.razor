@@ -6,6 +6,7 @@
 @inject PendingPdf Pending
 @inject PdfTools Pdf
 @inject BrowserTime Time
+@inject OfflineParts Offline
 
 <PageTitle>@(string.IsNullOrWhiteSpace(f.Title) ? "Brano" : f.Title) - diAPPason</PageTitle>
 <StatusMessages Error="@Error" Info="@Info" />
@@ -46,7 +47,7 @@ else
                 {
                     <ListRow @key="g.Key" Title="@(inst?.Name ?? "Strumento")" Sub="@($"Pag. {g.Ranges} · {g.File!.Name}")">
                         <Left><InstrumentIcon Icon="@inst?.Icon" Size="38" /></Left>
-                        <Actions><button type="button" class="ibtn red" disabled="@downloading" aria-label="Scarica la parte di @inst?.Name" title="Scarica la parte" @onclick="() => DownloadGroup(g)">@if (downloading) { <span class="spin"></span> } else { <Icon Name="download" /> }</button></Actions>
+                        <Actions><button type="button" class="@("ibtn" + (IsSaved(g) ? " on" : ""))" disabled="@downloading" aria-label="@OfflineLabel(g)" title="@OfflineLabel(g)" @onclick="() => ToggleOffline(g)"><Icon Name="@(IsSaved(g) && !IsStale(g) ? "check" : "smartphone")" /></button><button type="button" class="ibtn red" disabled="@downloading" aria-label="Scarica la parte di @inst?.Name" title="Scarica la parte" @onclick="() => DownloadGroup(g)">@if (downloading) { <span class="spin"></span> } else { <Icon Name="download" /> }</button></Actions>
                     </ListRow>
                 }
                 @if (mineGroups.Count == 0)
@@ -193,6 +194,7 @@ else
             {
                 <p class="sub">Pag. @g.Ranges di @g.File!.Name</p>
                 <button type="button" class="lrow flat" disabled="@downloading" @onclick="() => DownloadGroup(g)"><span class="sq"><Icon Name="download" /></span><span class="body"><span class="t">Scarica la parte</span></span></button>
+                <button type="button" class="lrow flat" disabled="@downloading" @onclick="() => ToggleOffline(g)"><span class="sq"><Icon Name="smartphone" /></span><span class="body"><span class="t">@OfflineLabel(g)</span><span class="s">@OfflineSub(g)</span></span></button>
             }
             @if (files.Count > 0) { <a class="lrow flat" href="@Editor(g)"><span class="sq"><Icon Name="edit" /></span><span class="body"><span class="t">@(g.HasPages ? "Modifica o aggiungi pagine" : "Assegna le pagine")</span><span class="s">scegli le pagine nell'editor</span></span></a> }
             <button type="button" class="lrow flat" @onclick="PickFile"><span class="sq"><Icon Name="upload" /></span><span class="body"><span class="t">Carica un altro PDF</span></span></button>
@@ -225,12 +227,12 @@ else
     private string? Members(Instrument? i) => i is null || memberCounts is null ? null : memberCounts.GetValueOrDefault(i.Id) is var n && n == 1 ? "1 membro" : $"{n} membri";
     private string Editor(PartGroup? g) => $"bande/{BandId}/repertorio/{PieceId}/sezioni?file={EditorFile(g)}";
 
-    /// <summary>Video: si carica da YouTube solo quando si tocca la riga.</summary>
+    /// <summary>Video: lettore YouTube integrato nella pagina.</summary>
     private RenderFragment VideoBox =>
         @<text>@if (Piece.YoutubeId(f.Youtube) is { } vid)
         {
-            @if (videoOpen) { <div class="video"><iframe src="https://www.youtube.com/embed/@vid?autoplay=1" title="Video del brano" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div> }
-            else { <ListRow Title="Ascolta su YouTube" Sub="@f.Youtube" Chevron="false" OnClick="() => videoOpen = true"><Left><span class="play"><Icon Name="play" Size="18" /></span></Left></ListRow> }
+            <span class="eyebrow">Video</span>
+            <div class="video"><iframe src="https://www.youtube-nocookie.com/embed/@vid" title="Video del brano" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
         }</text>;
 
     private RenderFragment EventsBox =>
@@ -288,6 +290,7 @@ else
         parts = await Bands.GetPiecePartsAsync(PieceId);
         requests = await Bands.GetPartRequestsAsync(PieceId);
         upcoming = await Bands.GetUpcomingEventsOfPieceAsync(PieceId);
+        try { saved = (await Offline.ListAsync()).Where(o => o.PieceId == PieceId).ToDictionary(o => o.Key); } catch { saved = new(); }
         upcomingLocal = new();
         foreach (var u in upcoming) upcomingLocal[u.Id] = await Time.ToLocalAsync(u.StartsAt);
         if (restricted)
@@ -478,6 +481,40 @@ else
             await using var src = await Pdf.OpenAsync(await Bands.GetPieceFileBytesAsync(g.File));
             var bytes = await src.ExtractAsync(g.Pages, g.File!);
             await Pdf.DownloadPdfAsync(PdfTools.SafeName($"{piece!.Title} - {g.Instrument?.Name}") + ".pdf", bytes);
+        });
+        downloading = false;
+    }
+
+    // ---------- Parti offline (solo a mano) ----------
+
+    private Dictionary<string, OfflinePart> saved = new();
+
+    private string OKey(PartGroup g) => OfflineParts.KeyFor(PieceId, g.Key);
+    private bool IsSaved(PartGroup g) => saved.ContainsKey(OKey(g));
+    private static string VersionOf(PartGroup g) =>
+        $"{g.File!.Id}|{g.File.StoragePath}|{g.File.SizeBytes}|{string.Join(",", g.Pages)}|{string.Join(",", g.Pages.Select(g.File.RotationOf))}";
+    /// <summary>La copia sul telefono non corrisponde più al PDF o alle pagine attuali.</summary>
+    private bool IsStale(PartGroup g) => saved.TryGetValue(OKey(g), out var s) && g.HasPages && s.Version != VersionOf(g);
+    private string OfflineLabel(PartGroup g) => !IsSaved(g) ? "Rendi disponibile offline" : IsStale(g) ? "Aggiorna la copia offline" : "Disponibile offline (tocca per togliere)";
+    private string OfflineSub(PartGroup g) => !IsSaved(g) ? "la salvi sul telefono e la apri anche senza rete"
+        : IsStale(g) ? "la parte è cambiata dopo averla salvata"
+        : "salvata il " + (DateTime.TryParse(saved[OKey(g)].SavedAt, null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d.ToLocalTime().ToString("dd/MM/yyyy") : "");
+
+    private async Task ToggleOffline(PartGroup g)
+    {
+        openMenu = null;
+        if (g.File is null || g.Pages.Count == 0) return;
+        downloading = true;
+        await Run(async () =>
+        {
+            var key = OKey(g);
+            if (IsSaved(g) && !IsStale(g)) { await Offline.RemoveAsync(key); saved.Remove(key); Info = "Parte tolta dalla memoria del telefono."; return; }
+            await using var src = await Pdf.OpenAsync(await Bands.GetPieceFileBytesAsync(g.File));
+            var bytes = await src.ExtractAsync(g.Pages, g.File!);
+            var meta = new OfflinePart { Key = key, BandId = BandId, PieceId = PieceId, Title = piece!.Title, Instrument = g.Instrument?.Name ?? "", Version = VersionOf(g), Size = bytes.Length };
+            await Offline.SaveAsync(meta, bytes);
+            saved[key] = meta;
+            Info = "Parte salvata sul telefono: la trovi anche senza rete in Profilo → Parti offline.";
         });
         downloading = false;
     }

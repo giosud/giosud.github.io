@@ -47,6 +47,7 @@ else if (editing && !ListOnly)
             var idx = i;
             var p = parts[idx];
             <div class="uni-part-edit" @key="p">
+                <UniformPartIcon Name="@p.Name" Color="@p.Color" Accent="@p.Accent" Size="44" />
                 <div class="grow">
                     <input class="nm" aria-label="Nome della parte" placeholder="Parte" maxlength="60" @bind="p.Name" @bind:event="oninput" />
                     <input class="dt" aria-label="Descrizione della parte" placeholder="Descrizione (facoltativa)" maxlength="120" @bind="p.Detail" @bind:event="oninput" />
@@ -56,6 +57,10 @@ else if (editing && !ListOnly)
                     <button type="button" class="ibtn" disabled="@(idx == parts.Count - 1)" aria-label="Sposta giù" title="Sposta giù" @onclick="() => Move(idx, 1)"><Icon Name="down" Size="18" /></button>
                     <button type="button" class="ibtn red" aria-label="Togli la parte" title="Togli" @onclick="() => parts.RemoveAt(idx)"><Icon Name="x" Size="18" /></button>
                 </span>
+                <div class="cp-row">
+                    <ColorPick Label="Principale" @bind-Value="p.Color" />
+                    <ColorPick Label="Dettagli" @bind-Value="p.Accent" />
+                </div>
             </div>
         }
         <div class="fchips wrap">
@@ -92,7 +97,7 @@ else if (view is { } u && !ListOnly)
             <section class="panel uni-parts">
                 @foreach (var p in u.Parts)
                 {
-                    <div class="uni-part"><span class="t">@p.Name</span>@if (!string.IsNullOrWhiteSpace(p.Detail)) { <span class="s">@p.Detail</span> }</div>
+                    <div class="uni-part"><UniformPartIcon Name="@p.Name" Color="@p.Color" Accent="@p.Accent" Size="40" /><span class="uni-part-txt"><span class="t">@p.Name</span>@if (!string.IsNullOrWhiteSpace(p.Detail)) { <span class="s">@p.Detail</span> }</span></div>
                 }
             </section>
         }
@@ -168,7 +173,7 @@ else
         editing = true; isNew = u is null; saving = false; removePhoto = false; photoPreview = null; photoBytes = null;
         editId = u?.Id ?? Guid.Empty;
         editName = u?.Name ?? ""; editOccasion = u?.Occasion ?? ""; editNotes = u?.Notes ?? ""; editPhotoUrl = u?.PhotoUrl ?? "";
-        parts = (u?.Parts ?? new()).Select(p => new UniformPart { Name = p.Name, Detail = p.Detail }).ToList();
+        parts = (u?.Parts ?? new()).Select(p => new UniformPart { Name = p.Name, Detail = p.Detail, Color = p.Color, Accent = p.Accent }).ToList();
     }
 
     private void Cancel() => Nav.NavigateTo(isNew ? ListUrl : ViewUrl(editId));
@@ -213,7 +218,7 @@ else
                 Notes = string.IsNullOrWhiteSpace(editNotes) ? null : editNotes.Trim(),
                 PhotoUrl = string.IsNullOrEmpty(editPhotoUrl) ? null : editPhotoUrl,
                 Parts = parts.Where(p => !string.IsNullOrWhiteSpace(p.Name))
-                             .Select(p => new UniformPart { Name = p.Name.Trim(), Detail = string.IsNullOrWhiteSpace(p.Detail) ? null : p.Detail.Trim() }).ToList(),
+                             .Select(p => new UniformPart { Name = p.Name.Trim(), Detail = string.IsNullOrWhiteSpace(p.Detail) ? null : p.Detail.Trim(), Color = p.Color, Accent = p.Accent }).ToList(),
             };
             var saved = await Bands.SaveUniformAsync(u, isNew);
             saved.Parts = u.Parts;

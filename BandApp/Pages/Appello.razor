@@ -193,17 +193,13 @@ else
         busy = true;
         await Run(async () =>
         {
-            var data = new List<object[]> { new object[] { "Evento", "Data", "Persona", "Ruolo", "Strumento", "Risposta prevista", "Presenza", "Come", "Ora" } };
+            var data = new List<object[]> { new object[] { "Evento", "Data", "Persona", "Ruolo", "Presente" } };
             foreach (var r in rows)
             {
                 var m = r.Member;
                 data.Add(new object[]
                 {
-                    ev!.Title, evStart.ToString("dd/MM/yyyy HH:mm"), r.Name, Roles.Label(r.Role), r.Instrument ?? "",
-                    m.Response == EventResponses.Declined ? "Non partecipa" : "Partecipa",
-                    m.Attended == true ? "Presente" : m.Attended == false ? "Assente" : "Non segnato",
-                    m.Attended is null ? "" : m.CheckIn == "qr" ? "QR code" : "A mano",
-                    m.AttendedAt is { } t ? (await Time.ToLocalAsync(t)).ToString("HH:mm") : ""
+                    ev!.Title, evStart.ToString("dd/MM/yyyy"), r.Name, Roles.Label(r.Role), m.Attended == true ? "Sì" : "No"
                 });
             }
             var name = "presenze-" + string.Concat(ev!.Title.Select(c => char.IsLetterOrDigit(c) ? c : '-')).Trim('-') + "-" + evStart.ToString("yyyy-MM-dd") + ".xlsx";
