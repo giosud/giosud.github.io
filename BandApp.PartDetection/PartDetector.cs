@@ -202,9 +202,13 @@ public static class PartDetector
             // scegliere il verso più leggibile (una filigrana di lato non inganna: girata di 180° resta illeggibile)
             var flipped = await Try((hint + 180) % 360);
             ct.ThrowIfCancellationRequested();
-            if (flipped is not null && HasTitle(flipped)) return flipped with { Decisive = true };
+            // capovolgere la pagina richiede un titolo vero o un testo chiaramente più leggibile: due letture rovinate di una partitura
+            // (righi fitti, nessun titolo) danno sigle a caso come "TR" in tutti e due i versi
+            if (flipped is not null && HasTitle(flipped)
+                && (flipped.Candidates.Max(c => c.Confidence) >= 0.8 || first is null || flipped.Quality > first.Quality * 1.5))
+                return flipped with { Decisive = true };
             if (first is null) return flipped ?? new PageScan(page, TextSource.None, hint, Array.Empty<PageLine>(), new List<Candidate>());
-            if (flipped is not null && flipped.Quality > first.Quality * 1.5 && flipped.Quality >= 0.2) return flipped with { Decisive = true };
+            if (flipped is not null && flipped.Quality > first.Quality * 2 && flipped.Quality >= 0.3) return flipped with { Decisive = true };
             return first with { Decisive = first.Quality > (flipped?.Quality ?? 0) * 1.5 && first.Quality >= 0.2 };
         }
 
@@ -531,9 +535,36 @@ public static class PartDetector
         foreach (var r in unassigned.OrderBy(r => r.From))
             if (merged.Count > 0 && r.From <= merged[^1].To + 1) merged[^1] = merged[^1] with { To = Math.Max(merged[^1].To, r.To) };
             else merged.Add(r);
+        SmoothRotations(parts, unmatched, scans, diagnostics);
         return new DetectionResult(pageCount, parts, merged, unmatched, diagnostics);
     }
 
+
+    /// <summary>
+    /// Dentro una parte le pagine hanno quasi sempre lo stesso verso: una pagina letta con l'OCR in un verso diverso da quasi tutte
+    /// le altre, senza un titolo chiaro né un testo ben leggibile, segue le altre (una lettura rovinata non deve capovolgerla).
+    /// </summary>
+    private static void SmoothRotations(List<DetectedPart> parts, List<UnmatchedPart> unmatched, List<PageScan> scans, List<PageDiagnostic> diagnostics)
+    {
+        var ranges = parts.Select(p => (p.FromPage, p.ToPage)).Concat(unmatched.Select(u => (u.FromPage, u.ToPage))).Distinct().ToList();
+        foreach (var (from, to) in ranges)
+        {
+            var pages = Enumerable.Range(from, to - from + 1).Where(pg => pg >= 1 && pg <= scans.Count && scans[pg - 1].Source == TextSource.Ocr).ToList();
+            if (pages.Count < 3) continue;
+            var major = pages.GroupBy(pg => scans[pg - 1].Rotation).OrderByDescending(g => g.Count()).First();
+            if (major.Count() < pages.Count * 0.6) continue;
+            foreach (var pg in pages)
+            {
+                var sc = scans[pg - 1];
+                if (sc.Rotation == major.Key || sc.Quality >= 0.5 || sc.Candidates.Any(c => c.Confidence >= 0.8)) continue;
+                // stesso asse (0/180 o 90/270): solo il verso è in dubbio; un asse diverso lo dicono i righi, e si lascia
+                if ((sc.Rotation - major.Key + 360) % 180 != 0) continue;
+                scans[pg - 1] = sc with { Rotation = major.Key };
+                var i = diagnostics.FindIndex(d => d.Page == pg);
+                if (i >= 0) diagnostics[i] = diagnostics[i] with { RotationDegrees = major.Key };
+            }
+        }
+    }
 
     /// <summary>
     /// Ultima pagina di una parte che non nomina quello strumento ma, anche se letto male, nomina lo strumento della parte che
