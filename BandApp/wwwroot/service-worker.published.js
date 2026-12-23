@@ -9,7 +9,11 @@ self.addEventListener('fetch', event => event.respondWith(onFetch(event)));
 const cacheNamePrefix = 'offline-cache-';
 const cacheName = `${cacheNamePrefix}${self.assetsManifest.version}`;
 const offlineAssetsInclude = [ /\.dll$/, /\.pdb$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff2?$/, /\.png$/, /\.jpe?g$/, /\.gif$/, /\.ico$/, /\.blat$/, /\.dat$/, /\.webmanifest$/ ];
-const offlineAssetsExclude = [ /^service-worker\.js$/ ];
+const offlineAssetsExclude = [ /^service-worker\.js$/, /^ocr-lib\// ];
+
+// Lettore PDF e OCR (circa 15 MB): non si scaricano con l'app, ma restano in questa cache dopo il primo uso.
+// Se si aggiornano i file in ocr-lib va cambiato il nome della cache.
+const ocrCacheName = 'ocr-lib-v1';
 
 // Replace with your base path if you are hosting on a subfolder. Ensure there is a trailing '/'.
 const base = "/";
@@ -58,7 +62,22 @@ async function onActivate(event) {
     await self.clients.claim();
 }
 
+async function ocrLibFetch(request) {
+    const cache = await caches.open(ocrCacheName);
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (response.ok) {
+        // se lo spazio non basta il file si usa lo stesso, senza conservarlo
+        try { await cache.put(request, response.clone()); } catch { }
+    }
+    return response;
+}
+
 async function onFetch(event) {
+    if (event.request.method === 'GET' && event.request.mode !== 'navigate'
+        && event.request.url.startsWith(new URL('ocr-lib/', baseUrl).href)) return ocrLibFetch(event.request);
+
     let cachedResponse = null;
     if (event.request.method === 'GET') {
         // For all navigation requests, try to serve index.html from cache,

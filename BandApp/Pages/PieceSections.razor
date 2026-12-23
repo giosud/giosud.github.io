@@ -35,7 +35,7 @@ else
                 <div class="d-flex align-items-center gap-2"><span class="spin"></span><b class="flex-grow-1">Riconoscimento in corso</b><button type="button" class="bt bt-outline bt-sm" @onclick="StopDetection">Interrompi</button></div>
                 <div>@progressText</div>
                 @if (progressTotal > 0) { <div class="bar mt-2"><i style="width:@(progressPage * 100 / progressTotal)%"></i></div> }
-                @if (ocrStarted) { <p class="mt-2">Pagine scansionate: la prima volta si scaricano alcuni componenti (circa 15 MB).</p> }
+                @if (ocrStarted) { <p class="mt-2">Pagine scansionate: la prima volta si scaricano alcuni componenti (circa 15 MB, dal sito dell'app).</p> }
             </section>
         }
         else if (detected)

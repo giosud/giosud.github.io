@@ -4,9 +4,24 @@
 // Memoria (smartphone): si disegna solo la fascia della pagina che serve (non la pagina intera), un lettore OCR alla volta
 // disegna la sua pagina (le altre aspettano senza immagini in memoria), le immagini si liberano subito dopo l'uso e,
 // finito il riconoscimento, i lettori OCR si chiudono.
-const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs";
-const PDFJS_WORKER = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
-const TESSERACT = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js";
+// lettore PDF e OCR ospitati sul sito dell'app (cartella ocr-lib), scaricati solo quando servono; se mancano si usa il CDN
+const LIB = new URL("../ocr-lib/", import.meta.url).href;
+const CDN = {
+    pdfjs: "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs",
+    pdfjsWorker: "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs",
+    tesseract: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js",
+};
+const LOCAL = {
+    pdfjs: LIB + "pdfjs/pdf.min.mjs",
+    pdfjsWorker: LIB + "pdfjs/pdf.worker.min.mjs",
+    tesseract: LIB + "tesseract/tesseract.esm.min.js",
+    workerOptions: {
+        workerPath: LIB + "tesseract/worker.min.js",
+        corePath: LIB + "core",
+        langPath: LIB + "lang",
+        workerBlobURL: false,
+    },
+};
 
 let pdfjs = null;
 let pool = null;
@@ -25,8 +40,13 @@ function poolSize() {
 
 async function loadPdfjs() {
     if (!pdfjs) {
-        pdfjs = await import(PDFJS);
-        pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+        try {
+            pdfjs = await import(LOCAL.pdfjs);
+            pdfjs.GlobalWorkerOptions.workerSrc = LOCAL.pdfjsWorker;
+        } catch {
+            pdfjs = await import(CDN.pdfjs);
+            pdfjs.GlobalWorkerOptions.workerSrc = CDN.pdfjsWorker;
+        }
     }
     return pdfjs;
 }
@@ -34,10 +54,20 @@ async function loadPdfjs() {
 async function loadPool() {
     if (!pool) {
         pool = (async () => {
-            const mod = await import(TESSERACT);
+            let mod, options = LOCAL.workerOptions;
+            try { mod = await import(LOCAL.tesseract); }
+            catch { mod = await import(CDN.tesseract); options = {}; }
             const createWorker = mod.createWorker || (mod.default && mod.default.createWorker);
-            const workers = await Promise.all(Array.from({ length: poolSize() }, async () => {
-                const w = await createWorker("ita+eng");
+            const make = async () => {
+                try { return await createWorker("ita+eng", 1, options); }
+                catch (e) {
+                    if (options === LOCAL.workerOptions) { options = {}; return await createWorker("ita+eng", 1); }
+                    throw e;
+                }
+            };
+            const first = await make();   // il primo scarica i componenti, gli altri li trovano già in cache
+            const rest = await Promise.all(Array.from({ length: poolSize() - 1 }, make));
+            const workers = await Promise.all([first, ...rest].map(async w => {
                 // testo sparso: titolo ed etichetta dello strumento sono scritte in punti diversi della fascia, tra i righi
                 await w.setParameters({ tessedit_pageseg_mode: "11" });
                 return w;

@@ -61,3 +61,6 @@
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
+
+# Librerie di terzi (OCR): mai convertire i fine riga
+BandApp/wwwroot/ocr-lib/** -text
