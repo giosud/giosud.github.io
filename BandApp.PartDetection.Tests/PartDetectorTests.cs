@@ -623,4 +623,25 @@ public class PartDetectorTests
         Assert.Equal((1, 2), Range(r, Fl2));
         Assert.Equal((3, 4), Range(r, Tr1));
     }
+
+    private sealed class FakeOcrNoisyScore : IOcrEngine
+    {
+        public Task<OcrPageResult> RecognizeAsync(int page, int rotationDegrees, OcrRegion region, CancellationToken ct) =>
+            Task.FromResult((page, rotationDegrees) switch
+            {
+                (1, 0) => new OcrPageResult("Flauto 1\nBrano di prova", 85),
+                (_, 0) => new OcrPageResult("Allegro moderato", 40),
+                (4, 180) => new OcrPageResult("Tr.", 45),            // sigla letta a caso nella pagina capovolta
+                _ => new OcrPageResult("l1 .- I|", 12),
+            });
+        public Task<StaffOrientation> DetectStaffOrientationAsync(int page, CancellationToken ct) => Task.FromResult(StaffOrientation.Horizontal);
+    }
+
+    [Fact]
+    public async Task Lettura_Rovinata_Non_Capovolge_Una_Pagina_Della_Parte()
+    {
+        var r = await PartDetector.DetectAsync(EmptyPagesPdf(6), Band, new FakeOcrNoisyScore());
+        Assert.DoesNotContain(r.Parts, x => x.Instrument.Id == Tr1.Id || x.Instrument.Id == Tr2.Id);
+        Assert.All(r.Pages, p => Assert.Equal(0, p.RotationDegrees));
+    }
 }
