@@ -708,4 +708,24 @@ public class PartDetectorTests
         Assert.Equal((7, 8), Range(r, Timp));
         Assert.Empty(r.UnassignedPages);
     }
+
+    [Fact]
+    public async Task Ordinale_Attaccato_Al_Nome_E_Percussion_II_Letto_Undici()
+    {
+        var picc = I("Ottavino", "Piccolo"); var pc1 = I("Percussioni 1", "Percussion"); var pc2 = I("Percussioni 2", "Percussion");
+        var fl1 = I("Flauto 1", "Flute"); var fl2 = I("Flauto 2", "Flute");
+        var ocr = new FakeOcr(new()
+        {
+            [1] = ("IStFLUTE & PICCOLO\nAllegro moderato con brio", 0),
+            [2] = ("2ndFLUTE\nAllegro moderato con brio", 0),
+            [3] = ("PERCUSSION 1\nAllegro moderato con brio", 0),
+            [4] = ("PERCUSSION 11\nAllegro moderato con brio", 0),
+        });
+        var r = await PartDetector.DetectAsync(EmptyPagesPdf(4), new[] { picc, fl1, fl2, pc1, pc2 }, ocr);
+        Assert.Equal((1, 1), Range(r, fl1));
+        Assert.Equal((1, 1), Range(r, picc));
+        Assert.Equal((2, 2), Range(r, fl2));
+        Assert.Equal((3, 3), Range(r, pc1));
+        Assert.Equal((4, 4), Range(r, pc2));
+    }
 }
