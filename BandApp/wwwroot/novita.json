@@ -1,5 +1,14 @@
 [
   {
+    "versione": "2026.12.23.1",
+    "data": "2026-12-23",
+    "titolo": "Riconoscimento delle parti più veloce",
+    "punti": [
+      "Gli spartiti scansionati si leggono in meno tempo, sempre in italiano e in inglese.",
+      "Più preciso con le parti dei solisti, le percussioni e le pagine della partitura."
+    ]
+  },
+  {
     "versione": "2026.12.22.2",
     "data": "2026-12-22",
     "titolo": "Percussioni raggruppate",
