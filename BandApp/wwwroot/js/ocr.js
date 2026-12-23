@@ -18,7 +18,11 @@ const LOCAL = {
     workerOptions: {
         workerPath: LIB + "tesseract/worker.min.js",
         corePath: LIB + "core",
-        langPath: LIB + "lang",
+        // italiano e inglese in versione "fast" (tessdata_fast): più leggera e veloce di quella normale
+        langPath: LIB + "lang-fast",
+        // Tesseract.js conserva le lingue nel browser sotto questo nome: diverso da prima, altrimenti chi ha già
+        // usato il riconoscimento continuerebbe con i file vecchi (più lenti)
+        cachePath: "fast",
         workerBlobURL: false,
     },
 };
@@ -58,11 +62,10 @@ async function loadPool() {
             try { mod = await import(LOCAL.tesseract); }
             catch { mod = await import(CDN.tesseract); options = {}; }
             const createWorker = mod.createWorker || (mod.default && mod.default.createWorker);
-            // solo inglese: con due lingue Tesseract impiega circa il doppio del tempo per ogni lettura
             const make = async () => {
-                try { return await createWorker("eng", 1, options); }
+                try { return await createWorker("ita+eng", 1, options); }
                 catch (e) {
-                    if (options === LOCAL.workerOptions) { options = {}; return await createWorker("eng", 1); }
+                    if (options === LOCAL.workerOptions) { options = {}; return await createWorker("ita+eng", 1); }
                     throw e;
                 }
             };

@@ -59,6 +59,14 @@ async function onActivate(event) {
     await Promise.all(cacheKeys
         .filter(key => key.startsWith(cacheNamePrefix) && key !== cacheName)
         .map(key => caches.delete(key)));
+    // Lingue dell'OCR della versione precedente (ora in ocr-lib/lang-fast): non servono più, si libera lo spazio.
+    // Il resto della cache (motore OCR e lettore PDF) non è cambiato e non va riscaricato.
+    try {
+        const ocrCache = await caches.open(ocrCacheName);
+        const oldLang = new URL('ocr-lib/lang/', baseUrl).href;
+        for (const request of await ocrCache.keys())
+            if (request.url.startsWith(oldLang)) await ocrCache.delete(request);
+    } catch { }
     await self.clients.claim();
 }
 
