@@ -18,7 +18,11 @@ const LOCAL = {
     workerOptions: {
         workerPath: LIB + "tesseract/worker.min.js",
         corePath: LIB + "core",
-        langPath: LIB + "lang",
+        // italiano e inglese in versione "fast" (tessdata_fast): più leggera e veloce di quella normale
+        langPath: LIB + "lang-fast",
+        // Tesseract.js conserva le lingue nel browser sotto questo nome: diverso da prima, altrimenti chi ha già
+        // usato il riconoscimento continuerebbe con i file vecchi (più lenti)
+        cachePath: "fast",
         workerBlobURL: false,
     },
 };
@@ -165,7 +169,7 @@ export async function staffOrientation(id, pageNumber) {
     let canvas = null;
     try {
         canvas = await renderRegion(page, scale, rot, 0, 0, 1, 1);
-        page.cleanup();
+        // niente page.cleanup(): l'immagine già decodificata serve subito dopo alla lettura del testo; poi la libera trim()
         const w = canvas.width, h = canvas.height;
         const px = canvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data;
         const dark = new Uint8Array(w * h);

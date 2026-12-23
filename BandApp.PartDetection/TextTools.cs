@@ -12,10 +12,19 @@ internal static partial class TextTools
     [GeneratedRegex(@"(?<![\p{L}\d])([A-G8])\s?[~>»♭](?![\p{L}\d])")]
     private static partial Regex FlatRegex();
 
+    [GeneratedRegex(@"\b([1Il][Ss]t|2nd|3rd|4th)(?=[A-Z]{2})")]
+    private static partial Regex GluedOrdinalRegex();
+
+    [GeneratedRegex(@"\b(PERCUSSION|Percussion) 11\b")]
+    private static partial Regex PercussionTwoRegex();
+
     /// <summary>Minuscolo, senza accenti né punteggiatura; "1-3" diventa "1 rangeto 3". I token sono separati da uno spazio.</summary>
     public static string Normalize(string? s)
     {
         if (string.IsNullOrEmpty(s)) return "";
+        // OCR: ordinale attaccato al nome ("IStFLUTE") e "II" romano letto come "11" dopo "Percussion"
+        s = GluedOrdinalRegex().Replace(s, "$1 ");
+        s = PercussionTwoRegex().Replace(s, "$1 2");
         s = RangeRegex().Replace(s, "$1 rangeto $2");
         // il segno del bemolle letto male dall'OCR: "B~", "E>", "8~" sono Bb ed Eb
         s = FlatRegex().Replace(s, m => (m.Groups[1].Value == "8" ? "B" : m.Groups[1].Value) + "b");

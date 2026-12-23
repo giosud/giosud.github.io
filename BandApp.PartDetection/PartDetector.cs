@@ -81,6 +81,8 @@ public static class PartDetector
                 catch (OperationCanceledException) { throw; }
                 catch { continue; }
                 if (staff == StaffOrientation.Horizontal) scans[i] = sc with { Rotation = 0 };
+                // l'immagine della pagina resta in memoria per l'OCR, che qui non serve: si libera subito
+                try { await ocr.ReleaseMemoryAsync(); } catch { /* facoltativo */ }
             }
 
         // l'OCR sulle pagine "magre" serve solo se il PDF è in gran parte scansionato: in un PDF normale la copertina con due parole è solo una copertina
