@@ -407,6 +407,7 @@ public static class PartDetector
         // (o un'indicazione nella musica). Quelle pagine restano a ciò che le precede.
         if (markers.Count > 0) DropStrayStarts(parts, unmatched, markers, Unassigned);
         MoveLeadingPages(parts, scans);
+        if (markers.Count > 0 && matcher.ScoreInstrument is { } scoreA) AbsorbIntoScore(parts, unmatched, markers, scoreA);
 
         // più pagine di seguito con i nomi di tutti gli strumenti, prima delle parti: non è l'elenco dell'organico (una pagina)
         // ma la partitura, che su ogni pagina scrive i nomi dei righi
@@ -562,6 +563,41 @@ public static class PartDetector
                 scans[pg - 1] = sc with { Rotation = major.Key };
                 var i = diagnostics.FindIndex(d => d.Page == pg);
                 if (i >= 0) diagnostics[i] = diagnostics[i] with { RotationDegrees = major.Key };
+            }
+        }
+    }
+
+    /// <summary>
+    /// Dopo l'inizio della partitura (titolo chiaro "Full score"), i nomi degli strumenti sono quelli dei righi: una parte che
+    /// comincia in una pagina senza frontespizio fa parte della partitura (es. "Piano" letto a sinistra di un rigo). Così anche la
+    /// prima pagina di musica subito dopo la copertina della partitura, che ripete il titolo del brano come un frontespizio,
+    /// se non ha un nome di strumento chiaro.
+    /// </summary>
+    private static void AbsorbIntoScore(List<DetectedPart> parts, List<UnmatchedPart> unmatched, HashSet<int> markers, InstrumentRef score)
+    {
+        // solo se le parti del PDF iniziano (quasi) tutte da un frontespizio: allora una parte senza frontespizio non è una parte
+        var starts = parts.Where(p => p.Instrument.Id != score.Id).Select(p => p.FromPage).Concat(unmatched.Select(u => u.FromPage)).Distinct().ToList();
+        if (starts.Count < 3 || starts.Count(markers.Contains) < starts.Count * 0.8) return;
+        foreach (var d0 in parts.Where(p => p.Instrument.Id == score.Id && p.Confidence >= 0.85).OrderBy(p => p.FromPage).ToList())
+        {
+            var d = d0;
+            while (true)
+            {
+                var next = d.ToPage + 1;
+                var here = parts.Where(p => p.FromPage == next && p.Instrument.Id != score.Id).ToList();
+                var hereU = unmatched.Where(u => u.FromPage == next).ToList();
+                if (here.Count == 0 && hereU.Count == 0) break;
+                var marker = markers.Contains(next);
+                // subito dopo la copertina: nome poco chiaro, o strumento che ha già la sua parte altrove (nome di un rigo)
+                var absorb = !marker || (next == d.FromPage + 1 && here.All(p => p.Confidence < 0.85
+                    || parts.Any(o => o.Instrument.Id == p.Instrument.Id && o.FromPage != p.FromPage && markers.Contains(o.FromPage))));
+                if (!absorb) break;
+                var to = here.Select(p => p.ToPage).Concat(hereU.Select(u => u.ToPage)).Max();
+                foreach (var p in here) parts.Remove(p);
+                foreach (var u in hereU) unmatched.Remove(u);
+                parts.Remove(d);
+                d = d with { ToPage = Math.Max(d.ToPage, to) };
+                parts.Add(d);
             }
         }
     }

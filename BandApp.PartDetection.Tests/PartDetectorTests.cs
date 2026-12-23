@@ -644,4 +644,28 @@ public class PartDetectorTests
         Assert.DoesNotContain(r.Parts, x => x.Instrument.Id == Tr1.Id || x.Instrument.Id == Tr2.Id);
         Assert.All(r.Pages, p => Assert.Equal(0, p.RotationDegrees));
     }
+
+    [Fact]
+    public async Task Dopo_La_Copertina_Della_Partitura_Le_Pagine_Restano_Al_Direttore()
+    {
+        const string titolo = "Brano famoso di prova";
+        var piano = I("Pianoforte", "Piano");
+        var pdf = new TestPdf();
+        foreach (var nome in new[] { "Flauto 1", "Flauto 2", "Clarinetto 1" })
+        {
+            pdf.Add(nome).Lines.Add(new TestPdf.Line(titolo, 20, 150, 30));
+            pdf.Add(null, 0, 0, "battute e musica della parte");
+        }                                                                   // 1-6 parti
+        pdf.Add("Full Score");                                              // 7 copertina della partitura
+        var p8 = pdf.Add(null);                                             // 8 prima pagina di musica, col titolo del brano
+        p8.Lines.Add(new TestPdf.Line(titolo, 20, 150, 30));
+        p8.Lines.Add(new TestPdf.Line("Clarinet, or", 10, 72, 400));      // rigo del clarinetto, che ha già la sua parte
+        pdf.Add(null, 0, 0, "battute 20 30");                               // 9
+        pdf.Add("Piano");                                                   // 10 nome di un rigo letto come titolo
+        pdf.Add(null, 0, 0, "battute 40 50");                               // 11
+        var r = await Run(pdf, null, Fl1, Fl2, Cl1, Dir, piano);
+        Assert.Equal((7, 11), Range(r, Dir));
+        Assert.Null(Range(r, piano));
+        Assert.Equal((5, 6), Range(r, Cl1));
+    }
 }
