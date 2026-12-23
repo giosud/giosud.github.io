@@ -32,7 +32,7 @@ internal sealed partial class InstrumentMatcher
         ["terzo"] = 3, ["terza"] = 3, ["third"] = 3, ["troisieme"] = 3, ["dritte"] = 3, ["tercero"] = 3,
         ["quarto"] = 4, ["quarta"] = 4, ["fourth"] = 4, ["quatrieme"] = 4, ["vierte"] = 4, ["cuarto"] = 4,
         ["quinto"] = 5, ["fifth"] = 5, ["sesto"] = 6, ["sixth"] = 6,
-        ["1st"] = 1, ["ist"] = 1, ["lst"] = 1, ["2nd"] = 2, ["2na"] = 2, ["dth"] = 4, ["3rd"] = 3, ["4th"] = 4, ["5th"] = 5, ["6th"] = 6,
+        ["1st"] = 1, ["ist"] = 1, ["lst"] = 1, ["2nd"] = 2, ["2na"] = 2, ["ind"] = 2, ["znd"] = 2, ["3ra"] = 3, ["dth"] = 4, ["3rd"] = 3, ["4th"] = 4, ["5th"] = 5, ["6th"] = 6,
         ["1er"] = 1, ["1ere"] = 1, ["2eme"] = 2, ["3eme"] = 3, ["4eme"] = 4,
     };
 
@@ -324,6 +324,8 @@ internal sealed partial class InstrumentMatcher
         start = at;
         var numbers = new List<int>();
         var i = at - 1;
+        // la tonalità tra numero e nome: "1st Bb Trumpet", "2nd Eb Alto Saxophone" (anche letta male: "£b" diventa "b", "Ey")
+        if (i >= 1 && t[i].Length <= 2 && t[i].All(char.IsLetter) && ParseNumber(t[i], allowRoman: false) is null && ParseNumber(t[i - 1], allowRoman: false) is not null) i--;
         while (i >= 0 && ParseNumber(t[i], allowRoman: false) is { } n)
         {
             numbers.Insert(0, n);

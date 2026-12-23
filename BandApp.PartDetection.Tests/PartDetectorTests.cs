@@ -590,4 +590,37 @@ public class PartDetectorTests
         Assert.Equal((1, 2), Range(r, Dir));
         Assert.Equal((3, 3), Range(r, Fl1));
     }
+
+    [Fact]
+    public async Task Numero_Prima_Della_Tonalita_Separa_Le_Parti_Numerate()
+    {
+        var sx1 = I("Sax contralto 1"); var sx2 = I("Sax contralto 2");
+        var pdf = new TestPdf();
+        pdf.Add("1st Bb Trumpet");             // 1
+        pdf.Add("2nd Bb Trumpet");             // 2
+        pdf.Add("1st Eb Alto Saxophone");      // 3
+        pdf.Add("2nd Eb Alto Saxophone");      // 4
+        pdf.Add("Timpani");                    // 5
+        var r = await Run(pdf, null, Tr1, Tr2, sx1, sx2, Timp);
+        Assert.Equal((1, 1), Range(r, Tr1));
+        Assert.Equal((2, 2), Range(r, Tr2));
+        Assert.Equal((3, 3), Range(r, sx1));
+        Assert.Equal((4, 4), Range(r, sx2));
+        Assert.Single(r.Parts, x => x.Instrument.Id == Tr1.Id);
+    }
+
+    [Fact]
+    public async Task Pagina_Con_Intestazione_Rovinata_Che_Nomina_La_Parte_Seguente_Va_A_Quella()
+    {
+        var pdf = new TestPdf();
+        pdf.Add("Flauto 2");                                   // 1
+        pdf.Add(null, 0, 0, "note note note continuazione");   // 2
+        var p3 = pdf.Add(null, 0, 0, "xx yy zz");              // 3 intestazione illeggibile, il nome solo nel corpo
+        p3.Lines.Add(new TestPdf.Line("Tromba 1", 11, 72, 420));
+        pdf.Add("Tromba 1");                                   // 4
+        pdf.Add("Timpani");                                    // 5
+        var r = await Run(pdf);
+        Assert.Equal((1, 2), Range(r, Fl2));
+        Assert.Equal((3, 4), Range(r, Tr1));
+    }
 }

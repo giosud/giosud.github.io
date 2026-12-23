@@ -374,6 +374,12 @@ public static class PartDetector
             {
                 // "2 Clarinetto basso", "Clarinetto basso 3": è il numero di pagina della stessa parte, non una parte nuova
             }
+            else if (key != currentKey && open.Count > 0 && !markers.Contains(s.Page)
+                     && open.All(o => active.Any(c => c.Key == o.Cand.Key))
+                     && active.Where(c => !open.Any(o => o.Cand.Key == c.Key)).All(c => c.Confidence < 0.85))
+            {
+                // la stessa parte più un nome letto meno bene (es. "Cl. 2" scritto sopra un rigo della parte di sax): si continua
+            }
             else if (key != currentKey || (markers.Contains(s.Page) && open.Count > 0 && !markers.Contains(open.Min(o => o.From))))
             {
                 // un frontespizio apre una parte nuova anche con lo stesso strumento, se ciò che precede non parte da un frontespizio
@@ -396,6 +402,7 @@ public static class PartDetector
         // da un frontespizio non può iniziarne un'altra in una pagina qualsiasi: è il nome di un rigo della partitura
         // (o un'indicazione nella musica). Quelle pagine restano a ciò che le precede.
         if (markers.Count > 0) DropStrayStarts(parts, unmatched, markers, Unassigned);
+        MoveLeadingPages(parts, scans);
 
         // più pagine di seguito con i nomi di tutti gli strumenti, prima delle parti: non è l'elenco dell'organico (una pagina)
         // ma la partitura, che su ogni pagina scrive i nomi dei righi
@@ -527,6 +534,27 @@ public static class PartDetector
         return new DetectionResult(pageCount, parts, merged, unmatched, diagnostics);
     }
 
+
+    /// <summary>
+    /// Ultima pagina di una parte che non nomina quello strumento ma, anche se letto male, nomina lo strumento della parte che
+    /// segue (es. intestazione "1st Trombone" rovinata dall'OCR, letta solo nel corpo): è la prima pagina della parte seguente.
+    /// </summary>
+    private static void MoveLeadingPages(List<DetectedPart> parts, List<PageScan> scans)
+    {
+        foreach (var start in parts.Select(p => p.FromPage).Distinct().OrderBy(x => x).ToList())
+        {
+            var pg = start - 1;
+            if (pg < 1 || pg > scans.Count) continue;
+            var next = parts.Where(p => p.FromPage == start).ToList();
+            var prev = parts.Where(p => p.ToPage == pg && p.FromPage < pg).ToList();
+            if (prev.Count == 0 || parts.Any(p => p.FromPage == pg || (p.FromPage < pg && p.ToPage > pg))) continue;
+            var named = scans[pg - 1].Candidates.Where(c => c.Instrument is not null && c.Confidence >= 0.35).Select(c => c.Instrument!.Id).ToHashSet();
+            if (named.Count == 0 || prev.Any(p => named.Contains(p.Instrument.Id))) continue;
+            if (!next.All(p => named.Contains(p.Instrument.Id)) || !named.All(id => next.Any(p => p.Instrument.Id == id))) continue;
+            foreach (var p in prev) { parts.Remove(p); parts.Add(p with { ToPage = pg - 1 }); }
+            foreach (var p in next) { parts.Remove(p); parts.Add(p with { FromPage = pg }); }
+        }
+    }
 
     private static void DropStrayStarts(List<DetectedPart> parts, List<UnmatchedPart> unmatched, HashSet<int> markers, Action<int> unassigned)
     {
