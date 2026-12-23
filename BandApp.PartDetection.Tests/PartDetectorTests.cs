@@ -668,4 +668,44 @@ public class PartDetectorTests
         Assert.Null(Range(r, piano));
         Assert.Equal((5, 6), Range(r, Cl1));
     }
+
+    [Fact]
+    public async Task Prima_Pagina_Della_Partitura_Con_Tutti_I_Righi_Resta_Al_Direttore()
+    {
+        const string titolo = "Brano famoso di prova";
+        var pdf = new TestPdf();
+        foreach (var nome in new[] { "Flauto 1", "Flauto 2", "Clarinetto 1" })
+        {
+            pdf.Add(nome).Lines.Add(new TestPdf.Line(titolo, 20, 150, 30));
+            pdf.Add(null, 0, 0, "battute e musica della parte");
+        }                                                                   // 1-6 parti
+        pdf.Add("Full Score");                                              // 7 copertina
+        var p8 = pdf.Add(null, 0, 0, "Flauto 1", "Flauto 2", "Clarinetto 1", "Clarinetto 2", "Sax contralto", "Tromba 1", "Tromba 2");
+        p8.Lines.Add(new TestPdf.Line(titolo, 20, 150, 30));               // 8 prima pagina: titolo e nomi di tutti i righi
+        pdf.Add(null, 0, 0, "battute 20 30");                               // 9
+        var r = await Run(pdf);
+        Assert.Equal((7, 9), Range(r, Dir));
+        Assert.Empty(r.UnassignedPages);
+    }
+
+    [Fact]
+    public async Task Frontespizio_Delle_Percussioni_Con_Molti_Strumenti_Non_E_Un_Elenco()
+    {
+        const string titolo = "Brano famoso di prova";
+        var gc = I("Grancassa", "Bass Drum"); var pt = I("Piatti", "Cymbals"); var tr = I("Triangolo", "Triangle"); var rl = I("Rullante", "Snare Drum");
+        var pdf = new TestPdf();
+        pdf.Add("Flauto 1").Lines.Add(new TestPdf.Line(titolo, 20, 150, 30));        // 1
+        pdf.Add(null, 0, 0, "battute e musica");                                     // 2
+        pdf.Add("Clarinetto 1").Lines.Add(new TestPdf.Line(titolo, 20, 150, 30));    // 3
+        pdf.Add(null, 0, 0, "battute e musica");                                     // 4
+        pdf.Add("Flauto 2").Lines.Add(new TestPdf.Line(titolo, 20, 150, 30));        // 5
+        pdf.Add(null, 0, 0, "battute e musica");                                     // 6
+        var p7 = pdf.Add("Percussion", 0, 0, "Timpani, Bass Drum, Snare Drum, Cymbals, Triangle");
+        p7.Lines.Add(new TestPdf.Line(titolo, 20, 150, 30));                         // 7
+        pdf.Add(null, 0, 0, "battute e musica");                                     // 8
+        var r = await Run(pdf, null, Fl1, Fl2, Cl1, Timp, gc, pt, tr, rl);
+        Assert.Equal((7, 8), Range(r, gc));
+        Assert.Equal((7, 8), Range(r, Timp));
+        Assert.Empty(r.UnassignedPages);
+    }
 }
