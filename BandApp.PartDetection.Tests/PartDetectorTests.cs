@@ -728,4 +728,23 @@ public class PartDetectorTests
         Assert.Equal((3, 3), Range(r, pc1));
         Assert.Equal((4, 4), Range(r, pc2));
     }
+
+    [Fact]
+    public async Task No_Vib_Non_E_Il_Vibrafono()
+    {
+        var tb1 = I("Trombone 1", "Trombone"); var tb2 = I("Trombone 2", "Trombone"); var vib = I("Vibrafono", "Vib.", "Vibraphone");
+        var ocr = new FakeOcr(new()
+        {
+            [1] = ("1st TROMBONE no vib.\nAllegro moderato con brio", 0),
+            [2] = ("2nd TROMBONE senza vibrato\nAllegro moderato con brio", 0),
+            [3] = ("Vib.\nAllegro moderato con brio", 0),
+        });
+        var r = await PartDetector.DetectAsync(EmptyPagesPdf(3), new[] { tb1, tb2, vib }, ocr);
+        Assert.Equal((1, 1), Range(r, tb1));
+        Assert.Equal((2, 2), Range(r, tb2));
+        Assert.Equal((3, 3), Range(r, vib));
+
+        var esteso = new FakeOcr(new() { [1] = ("Vibraphone\nAllegro moderato con brio", 0) });
+        Assert.Equal((1, 1), Range(await PartDetector.DetectAsync(EmptyPagesPdf(1), new[] { tb1, tb2, vib }, esteso), vib));
+    }
 }

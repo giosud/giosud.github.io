@@ -18,12 +18,17 @@ internal static partial class TextTools
     [GeneratedRegex(@"\b(PERCUSSION|Percussion) 11\b")]
     private static partial Regex PercussionTwoRegex();
 
+    [GeneratedRegex(@"\b(no|non|senza|poco|molto|con)[\s-]*vib(r(ato)?)?\b\.?", RegexOptions.IgnoreCase)]
+    private static partial Regex NoVibratoRegex();
+
     /// <summary>Minuscolo, senza accenti né punteggiatura; "1-3" diventa "1 rangeto 3". I token sono separati da uno spazio.</summary>
     public static string Normalize(string? s)
     {
         if (string.IsNullOrEmpty(s)) return "";
         // OCR: ordinale attaccato al nome ("IStFLUTE") e "II" romano letto come "11" dopo "Percussion"
         s = GluedOrdinalRegex().Replace(s, "$1 ");
+        // "no vib.", "senza vib." sono indicazioni di esecuzione, non il vibrafono
+        s = NoVibratoRegex().Replace(s, " ");
         s = PercussionTwoRegex().Replace(s, "$1 2");
         s = RangeRegex().Replace(s, "$1 rangeto $2");
         // il segno del bemolle letto male dall'OCR: "B~", "E>", "8~" sono Bb ed Eb
