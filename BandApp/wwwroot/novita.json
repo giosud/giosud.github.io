@@ -1,5 +1,13 @@
 [
   {
+    "versione": "2026.12.24.1",
+    "data": "2026-12-24",
+    "titolo": "Riconoscimento delle parti più preciso",
+    "punti": [
+      "L'indicazione «no vib.» (senza vibrato) non viene più scambiata per il vibrafono: le pagine restano allo strumento giusto."
+    ]
+  },
+  {
     "versione": "2026.12.23.1",
     "data": "2026-12-23",
     "titolo": "Riconoscimento delle parti più veloce",
