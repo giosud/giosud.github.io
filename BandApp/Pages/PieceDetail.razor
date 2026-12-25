@@ -123,6 +123,7 @@ else
                     </section>
                 }
 
+                <div class="search"><Icon Name="search" Size="18" /><input placeholder="Cerca strumento" aria-label="Cerca strumento" @bind="partSearch" @bind:event="oninput" />@if (partSearch.Length > 0) { <button type="button" class="chip-x" aria-label="Cancella la ricerca" title="Cancella la ricerca" @onclick='() => partSearch = ""'><Icon Name="x" Size="18" /></button> }</div>
                 <FilterChips Items="PartFilters" @bind-Value="sectionFilter" Label="Strumenti da mostrare" />
 
                 @if (files.Count == 0) { <p class="empty">Nessun PDF: caricane uno e gli strumenti di ogni pagina verranno riconosciuti.</p> }
@@ -130,7 +131,8 @@ else
                 {
                     @foreach (var file in files)
                     {
-                        var inFile = Groups.Where(g => g.File?.Id == file.Id && g.HasPages).ToList();
+                        var inFile = Groups.Where(g => g.File?.Id == file.Id && g.HasPages && Matches(g)).ToList();
+                        if (Searching && inFile.Count == 0) continue;
                         <section class="panel py-2" @key="file.Id">
                             <div class="d-flex align-items-center gap-2">
                                 <span class="red"><Icon Name="file" /></span>
@@ -141,20 +143,24 @@ else
                             @if (inFile.Count == 0) { <p class="sub py-2">Nessuno strumento ha ancora pagine in questo file: apri la matita per associarle.</p> }
                             @foreach (var g in inFile)
                             {
-                                <ListRow Flat="true" @key="g.Key" Title="@g.Label" Sub="@MembersOf(g)" OnClick="() => openMenu = g" Chevron="false">
-                                    <Left><InstrumentIcon Icon="@g.Instrument?.Icon" Size="32" /></Left>
-                                    <Right><span class="pages">pag. @g.Ranges</span></Right>
-                                </ListRow>
+                                <div class="lrow flat split" @key="g.Key">
+                                    <button type="button" class="lrow-main" @onclick="() => openMenu = g">
+                                        <InstrumentIcon Icon="@g.Instrument?.Icon" Size="32" />
+                                        <span class="body"><span class="t">@g.Label</span>@if (MembersOf(g) is { Length: > 0 } sub) { <span class="s">@sub</span> }</span>
+                                        <span class="pages">pag. @g.Ranges</span>
+                                    </button>
+                                    <button type="button" class="ibtn red" disabled="@downloading" aria-label="Scarica la parte di @g.Label" title="Scarica la parte" @onclick="() => DownloadGroup(g)">@if (downloadingKey == g.Key) { <span class="spin"></span> } else { <Icon Name="download" /> }</button>
+                                </div>
                             }
                         </section>
                     }
                 }
-                @if (sectionFilter != "with")
+                @if (sectionFilter != "with" && (!Searching || Without.Any(Matches)))
                 {
                     <section class="panel py-2">
                         <span class="eyebrow">Senza pagine</span>
                         @if (Without.Count == 0) { <p class="sub py-2">Tutti gli strumenti della banda hanno già le pagine assegnate.</p> }
-                        @foreach (var g in Without)
+                        @foreach (var g in Without.Where(Matches))
                         {
                             <ListRow Flat="true" @key="g.Key" Title="@g.Label" Sub="@(g.File is not null ? g.File.Name : Members(g.Instrument))" OnClick="() => openMenu = g" Chevron="false">
                                 <Left><InstrumentIcon Icon="@g.Instrument?.Icon" Size="32" /></Left>
@@ -163,6 +169,7 @@ else
                         }
                     </section>
                 }
+                @if (Searching && files.Count > 0) { <p class="note text-center">@SearchNote</p> }
             }
         }
     </div>
@@ -306,7 +313,7 @@ else
             memberCounts = await Bands.GetInstrumentMemberCountsAsync(set);
         }
         // chi ha richieste da gestire trova subito le parti
-        if (tabFor != PieceId) { tabFor = PieceId; videoOpen = false; tab = OpenRequests.Count > 0 ? "parti" : "info"; }
+        if (tabFor != PieceId) { tabFor = PieceId; videoOpen = false; partSearch = ""; tab = OpenRequests.Count > 0 ? "parti" : "info"; }
         FillForm();
     }
 
@@ -434,6 +441,30 @@ else
     private PartGroup? openMenu;
     private string sectionFilter = "with";
     private bool downloading;
+    private string? downloadingKey;   // la parte in preparazione: la rotellina compare solo sulla sua riga
+
+    // ricerca dello strumento: per nome, oppure "percussioni" per quelle raggruppate
+    private string partSearch = "";
+    private bool Searching => partSearch.Trim().Length > 0;
+    private bool Matches(PartGroup g) => !Searching
+        || g.Label.Contains(partSearch.Trim(), StringComparison.OrdinalIgnoreCase)
+        || g.Section?.Contains(partSearch.Trim(), StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>Sotto l'elenco filtrato: quanti strumenti si vedono, o dove cercare se non ce n'è nessuno.</summary>
+    private string SearchNote
+    {
+        get
+        {
+            var with = Groups.Where(g => g.HasPages && g.File is not null).ToList();
+            var without = Without;
+            var pool = sectionFilter switch { "with" => with, "without" => without, _ => with.Concat(without).ToList() };
+            var n = pool.Count(Matches);
+            if (n > 0) return $"{n} {(n == 1 ? "strumento" : "strumenti")} su {pool.Count}";
+            if (sectionFilter == "with" && without.Any(Matches)) return "Lo strumento cercato non ha ancora pagine: lo trovi in «Senza pagine».";
+            if (sectionFilter == "without" && with.Any(Matches)) return "Lo strumento cercato ha già le pagine: lo trovi in «Con pagine».";
+            return "Nessuno strumento corrisponde alla ricerca.";
+        }
+    }
 
     private List<PartGroup> Groups => set.Merge(PartGroup.Build(parts, set.All, files));
 
@@ -478,6 +509,7 @@ else
         openMenu = null;
         if (g.File is null || g.Pages.Count == 0) return;
         downloading = true;
+        downloadingKey = g.Key;
         await Run(async () =>
         {
             await using var src = await Pdf.OpenAsync(await Bands.GetPieceFileBytesAsync(g.File));
@@ -485,6 +517,7 @@ else
             await Pdf.DownloadPdfAsync(PdfTools.SafeName($"{piece!.Title} - {g.FileLabel}") + ".pdf", bytes);
         });
         downloading = false;
+        downloadingKey = null;
     }
 
     // ---------- Parti offline (solo a mano) ----------

@@ -201,6 +201,9 @@ svg.ic { flex: none; display: block; }
 .lrow { display: flex; align-items: center; gap: .75rem; width: 100%; background: var(--surface); border: 0; border-radius: 16px; padding: .7rem .85rem; color: var(--text); text-align: left; font-weight: 400; min-height: 3.4rem; }
 .lrow.flat { background: none; border-radius: 0; padding: .75rem 0; border-bottom: 1px solid var(--line); }
 .lrow.flat:last-child { border-bottom: 0; }
+/* riga con due comandi: a sinistra apre il menu, a destra un pulsante a parte */
+.lrow.split { gap: .35rem; padding-top: 0; padding-bottom: 0; }
+.lrow-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: .75rem; padding: .75rem 0; border: 0; background: none; color: inherit; text-align: left; font-weight: 400; }
 .lrow.hot { box-shadow: 0 0 0 1.5px var(--primary); }
 .lrow .body { flex: 1; min-width: 0; color: inherit; font-weight: 400; }
 .lrow .t { display: block; font-weight: 700; font-size: .92rem; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

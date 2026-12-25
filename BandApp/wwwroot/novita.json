@@ -1,5 +1,14 @@
 [
   {
+    "versione": "2026.12.25.1",
+    "data": "2026-12-25",
+    "titolo": "Cerca lo strumento e scarica la sua parte",
+    "punti": [
+      "Nella scheda «Parti» del brano chi gestisce il repertorio può cercare uno strumento per nome.",
+      "Accanto ai numeri di pagina c'è l'icona per scaricare subito la parte di quello strumento."
+    ]
+  },
+  {
     "versione": "2026.12.24.1",
     "data": "2026-12-24",
     "titolo": "Riconoscimento delle parti più preciso",
