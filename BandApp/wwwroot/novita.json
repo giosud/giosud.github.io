@@ -1,5 +1,13 @@
 [
   {
+    "versione": "2026.12.25.2",
+    "data": "2026-12-25",
+    "titolo": "Cerca tra gli strumenti della banda",
+    "punti": [
+      "In Banda → Strumenti c'è la ricerca: scrivi il nome, o un nome alternativo, per trovare subito lo strumento."
+    ]
+  },
+  {
     "versione": "2026.12.25.1",
     "data": "2026-12-25",
     "titolo": "Cerca lo strumento e scarica la sua parte",

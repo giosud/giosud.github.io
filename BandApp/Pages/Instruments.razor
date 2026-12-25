@@ -44,13 +44,18 @@ else
         }
         else
         {
+            var shown = instruments.Where(InList).ToList();
             @if (canEdit) { <button type="button" class="bt bt-primary bt-block" @onclick="OpenAdd"><Icon Name="plus" Size="18" /> Aggiungi strumento</button> }
             @if (IsAdmin)
             {
                 <Toggle Value="@Band.GroupPercussion" ValueChanged="SetGroup" Disabled="@savingGroup" Title="Raggruppa le percussioni" Sub="i membri scelgono solo «Percussioni» e scaricano le singole parti; se spento, ognuno sceglie le sue percussioni" />
             }
             @if (instruments.Count == 0) { <p class="empty">Nessuno strumento.</p> }
-            @foreach (var (family, items) in InstrumentSort.ByFamily(instruments, i => i.Family, i => i.Name))
+            else
+            {
+                <div class="search"><Icon Name="search" Size="18" /><input placeholder="Cerca strumento" aria-label="Cerca strumento" @bind="listSearch" @bind:event="oninput" />@if (listSearch.Length > 0) { <button type="button" class="chip-x" aria-label="Cancella la ricerca" title="Cancella la ricerca" @onclick='() => listSearch = ""'><Icon Name="x" Size="18" /></button> }</div>
+            }
+            @foreach (var (family, items) in InstrumentSort.ByFamily(shown, i => i.Family, i => i.Name))
             {
                 <span class="eyebrow">@Families.Label(family) · @items.Count</span>
                 @if (Band.GroupPercussion && family == Families.Percussion) { <p class="note">Raggruppate: i membri vedono la sola voce «Percussioni». Questi strumenti servono ad assegnare le pagine dei brani.</p> }
@@ -59,7 +64,9 @@ else
                     <ListRow @key="i.Id" Title="@i.Name" Sub="@string.Join(", ", i.Aliases)" Href="@(canEdit ? $"bande/{BandId}/strumenti?modifica={i.Id}" : null)"><Left><InstrumentIcon Icon="@i.Icon" Size="36" /></Left></ListRow>
                 }
             }
-            <p class="note">@instruments.Count strumenti: sono quelli tra cui scelgono i membri della banda.</p>
+            @if (!Searching) { <p class="note">@instruments.Count strumenti: sono quelli tra cui scelgono i membri della banda.</p> }
+            else if (shown.Count == 0) { <p class="note">Nessuno strumento corrisponde alla ricerca.</p> }
+            else { <p class="note">@shown.Count @(shown.Count == 1 ? "strumento" : "strumenti") su @instruments.Count</p> }
         }
     </div>
 
@@ -112,6 +119,16 @@ else
     private List<CatalogInstrument> catalog = new();
     private bool canEdit, adding;
     private string search = "";
+
+    // ricerca nell'elenco della banda, per nome o nome alternativo
+    private string listSearch = "";
+    private bool Searching => listSearch.Trim().Length > 0;
+    private bool InList(Instrument i) => !Searching
+        || i.Name.Contains(listSearch.Trim(), StringComparison.OrdinalIgnoreCase)
+        || i.Aliases.Any(a => a.Contains(listSearch.Trim(), StringComparison.OrdinalIgnoreCase))
+        // con le percussioni raggruppate, "percussioni" le trova tutte come nella scheda Parti del brano
+        || (Band!.GroupPercussion && i.Family == Families.Percussion && Families.Label(Families.Percussion).Contains(listSearch.Trim(), StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Strumento da modificare: sta nell'indirizzo, così "indietro" torna all'elenco.</summary>
     [SupplyParameterFromQuery(Name = "modifica")] public Guid? EditId { get; set; }
 
@@ -168,7 +185,7 @@ else
 
     // ---------- Aggiunta dal catalogo ----------
 
-    private void OpenAdd() { adding = true; search = ""; }
+    private void OpenAdd() { adding = true; search = ""; listSearch = ""; }
 
     private bool Matches(CatalogInstrument c) =>
         string.IsNullOrWhiteSpace(search)
