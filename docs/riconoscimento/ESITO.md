@@ -27,3 +27,14 @@ Prove fatte sui 6 PDF di Giorgio, con lo stesso motore OCR (Tesseract) e le stes
 2. Guardare se il telefono resta reattivo durante il riconoscimento di Superman (116 pagine).
 
 Limiti noti: "UTE 1" (Schindler pag. 7) è tagliato nella scansione; Arpa, Pianoforte, Cornette ecc. restano "non riconosciute" se la banda non ha quello strumento.
+
+## Aggiornamento (22-24/12)
+Stato attuale, versione 2026.12.25.1. La tabella qui sopra resta quella del 20/12.
+- Componenti (pdf.js, Tesseract, lingue) ospitati sul sito dell'app in `wwwroot/ocr-lib`: si scaricano solo quando servono, circa 9 MB in tutto; se mancano si usa il CDN jsDelivr. Tolto l'avviso dei "15 MB".
+- Lingue: italiano e inglese insieme, in versione "fast" (più leggera e veloce).
+- Partitura: riconosciuta anche con "Full score" nascosto; le pagine dopo la copertina "Full score" restano al Direttore; l'elenco dei righi non la interrompe; "Dir" letto male.
+- Percussioni: riconosciuto il frontespizio che ne elenca più di una; "PERCUSSION II" letto "11".
+- Nomi: numero prima della tonalità ("1st Bb Trumpet"), "IstFLUTE", tuba con nome alternativo, "Contrabass", intestazioni rovinate.
+- Rotazione: una lettura OCR rovinata non capovolge più la pagina.
+- "no vib." (senza vibrato) non è più scambiato per il vibrafono.
+- Test automatici: 71, tutti superati il 25/12.
