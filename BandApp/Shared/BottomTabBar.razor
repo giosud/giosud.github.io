@@ -17,11 +17,25 @@
         {
             @Tab("banda", "Banda", "users", Ctx.CanRead(Features.Members) ? $"bande/{b.Id}/membri" : $"bande/{b.Id}")
         }
+        else if (Ctx.HasSchool)
+        {
+            @* i rinforzi non hanno la scheda Banda: chi insegna o studia qui trova la scuola al suo posto *@
+            @Tab("banda", "Scuola", "school", $"bande/{b.Id}/scuola")
+        }
+    </nav>
+}
+else if (Ctx.ExternalSchool is { } s)
+{
+    <nav class="tabbar no-print" aria-label="Sezioni">
+        @Tab("banda", "Scuola", "school", $"bande/{s.BandId}/scuola")
+        @if (s.Works) { @Tab("scuola-orario", "Orario", "calendar", $"bande/{s.BandId}/scuola/orario") }
+        @Tab("notifiche", "Notifiche", "bell", "notifiche")
+        @Tab("profilo", "Profilo", "users", "profilo")
     </nav>
 }
 
 @code {
-    /// <summary>Scheda attiva: home, agenda, brani, banda (vuoto = nessuna).</summary>
+    /// <summary>Scheda attiva: home, agenda, brani, banda (anche per la scuola); vuoto = nessuna.</summary>
     [Parameter] public string Active { get; set; } = "";
 
     protected override void OnInitialized() => Ctx.Changed += OnChanged;

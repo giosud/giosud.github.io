@@ -1,0 +1,32 @@
+@* Lezioni raggruppate per giorno, in ordine di data e ora *@
+@foreach (var day in Lessons.GroupBy(l => l.Date).OrderBy(g => g.Key))
+{
+    @if (Headers) { <span class="eyebrow">@Dates.Long(day.Key.ToDateTime(TimeOnly.MinValue))</span> }
+    @foreach (var l in day.OrderBy(l => l.Starts).ThenBy(l => l.Course))
+    {
+        <ListRow @key="l.Id" Title="@(ForStudent ? $"{l.Course} · {(l.StudentId is null ? "gruppo" : "individuale")}" : l.Who)" Sub="@Sub(l)" Href="@($"bande/{BandId}/scuola/lezioni/{l.Id}")" Wrap="true">
+            <Left><span class="sq" style="font-size: .74rem; font-weight: 800">@l.Start</span></Left>
+            <Right>
+                @if (l.Cancelled) { <span class="poll-pill done">Annullata</span> }
+                else if (ForStudent && l.MyStatus is { } st) { <span class="poll-pill @(st == Attendances.Absent && !l.MyJustified ? "todo" : st == Attendances.Absent ? "done" : "ok")">@Attendances.Label(st, l.MyJustified)</span> }
+                else if (!ForStudent && l.Marked) { <span class="poll-pill ok">Appello fatto</span> }
+                else if (!ForStudent && l.Ends <= Now) { <span class="poll-pill todo">Da fare</span> }
+                else if (l.Moved) { <span class="poll-pill done">Spostata</span> }
+            </Right>
+        </ListRow>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<SchoolLesson> Lessons { get; set; } = Array.Empty<SchoolLesson>();
+    [Parameter, EditorRequired] public Guid BandId { get; set; }
+    [Parameter] public DateTime Now { get; set; }
+    /// <summary>Vista dell'allievo: mostra il corso e la sua presenza invece del nome e dell'appello.</summary>
+    [Parameter] public bool ForStudent { get; set; }
+    [Parameter] public bool Headers { get; set; } = true;
+
+    private string Sub(SchoolLesson l) => string.Join(" · ", new[]
+    {
+        $"{l.Start}-{l.End}", ForStudent ? null : l.Student is null ? l.Course : $"{l.Course} {l.Class}", l.Teacher, l.Extra ? "fuori orario" : null,
+    }.Where(x => !string.IsNullOrEmpty(x)));
+}

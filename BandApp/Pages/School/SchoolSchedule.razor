@@ -1,0 +1,169 @@
+@page "/bande/{BandId:guid}/scuola/orario"
+@attribute [Authorize]
+@inherits SchoolPageBase
+@inject IJSRuntime JS
+
+<PageTitle>Orario della scuola - diAPPason</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || School is null || !School.Works)
+{
+    <PageState Loaded="Loaded" Title="Orario" Back="@Root" Message="Non hai il permesso di vedere l'orario della scuola." />
+}
+else
+{
+    <AppTopBar Title="Orario" Detail="true" Back="@BackUrl" />
+    <div class="page">
+        @if (IsNext) { <section class="panel tint-gold">Stai modificando l'anno <b>@Data.Year?.Name</b>, in preparazione. L'anno in corso non cambia.</section> }
+        else { <SchoolNav School="School" Data="Data" Active="orario" /> }
+        @if (Data.Year is null || Data.Classes.Count == 0) { <p class="empty">Prima servono l'anno scolastico e almeno una classe.</p> }
+        else
+        {
+            @if (!IsNext) { <Segmented Items="Views" Value="@view" ValueChanged="v => view = v" /> }
+            @if (MyClasses.Any()) { <button type="button" class="bt bt-primary bt-block" @onclick="() => Open(null)"><Icon Name="plus" Size="18" /> @(view == "week" ? "Lezione singola" : "Nuovo orario")</button> }
+            @if (School.IsStaff && Data.Classes.Count > 1)
+            {
+                <FilterChips Items="ClassFilter" Value="@filter" ValueChanged="v => filter = v" Label="Classe" />
+            }
+            @if (view == "fixed")
+            {
+                var slots = Data.Slots.Where(s => filter == "" || s.ClassId.ToString() == filter).ToList();
+                @if (slots.Count == 0) { <p class="empty">Nessun orario: aggiungi il giorno e l'ora di ogni allievo o della lezione di gruppo.</p> }
+                @foreach (var day in slots.GroupBy(s => s.Weekday).OrderBy(g => g.Key))
+                {
+                    <span class="eyebrow">@Weekdays.Name(day.Key)</span>
+                    @foreach (var s in day.OrderBy(s => s.Start))
+                    {
+                        var can = CanEditClass(s.ClassId);
+                        <ListRow @key="s.Id" Wrap="true" Title="@(s.StudentId is { } id ? Data.StudentName(id) : "Lezione di gruppo")" Sub="@($"{s.Start:HH\\:mm}-{s.End:HH\\:mm} · {Data.ClassLabel(s.ClassId)} · {Data.TeacherOf(s.ClassId)}")"
+                                 Chevron="can" OnClick="() => { if (can) Open(s); }">
+                            <Left><span class="sq" style="font-size: .74rem; font-weight: 800">@s.Start.ToString("HH\\:mm")</span></Left>
+                        </ListRow>
+                    }
+                }
+            }
+            else
+            {
+                <div class="d-flex align-items-center justify-content-between">
+                    <button type="button" class="ibtn" aria-label="Settimana precedente" @onclick="() => Week(-7)"><Icon Name="left" /></button>
+                    <b>@Dates.Short(monday.ToDateTime(TimeOnly.MinValue)) - @Dates.Short(monday.AddDays(6).ToDateTime(TimeOnly.MinValue))</b>
+                    <button type="button" class="ibtn" aria-label="Settimana successiva" @onclick="() => Week(7)"><Icon Name="right" /></button>
+                </div>
+                @foreach (var k in Data.Closures.Where(k => k.StartsOn <= monday.AddDays(6) && k.EndsOn >= monday)) { <section class="panel tint-gold" @key="k.Id"><b>@k.Name</b> · scuola chiusa @k.Period</section> }
+                var shown = lessons.Where(l => filter == "" || l.ClassId.ToString() == filter).ToList();
+                @if (shown.Count == 0) { <p class="empty">Nessuna lezione in questa settimana.</p> }
+                <SchoolLessonList Lessons="shown" BandId="BandId" Now="Now" />
+            }
+        }
+    </div>
+    <BottomTabBar Active="@(School.IsMember ? "banda" : "scuola-orario")" />
+
+    <ActionSheet @bind-Open="editOpen" Title="@(single ? "Lezione singola" : editId is null ? "Nuovo orario" : "Modifica orario")">
+        <div class="stack">
+        <FieldBox Label="Classe" Required="true">
+            <select value="@classId" disabled="@(editId is not null)" @onchange="e => SetClass(Guid.Parse((string)e.Value!))">
+                @foreach (var c in MyClasses) { <option value="@c.Id">@Data.ClassLabel(c.Id)</option> }
+            </select>
+        </FieldBox>
+        <FieldBox Label="Per chi">
+            <select value="@studentId" @onchange="e => SetStudent((string?)e.Value)">
+                <option value="">Tutta la classe (lezione di gruppo)</option>
+                @foreach (var s in Data.StudentsOf(classId)) { <option value="@s.Id">@s.FullName</option> }
+            </select>
+        </FieldBox>
+        @if (single) { <FieldBox Label="Giorno"><input type="date" @bind="date" @bind:after="CheckConflicts" /></FieldBox> }
+        else
+        {
+            <div class="weekdays" role="group" aria-label="Giorno">
+                @for (var i = 1; i <= 7; i++)
+                {
+                    var d = i;
+                    <button type="button" class="@(weekday == d ? "on" : "")" aria-pressed="@(weekday == d ? "true" : "false")" aria-label="@Weekdays.Name(d)" title="@Weekdays.Name(d)" @onclick="() => { weekday = d; return CheckConflicts(); }">@Weekdays.Name(d)[0]</button>
+                }
+            </div>
+        }
+        <div class="two">
+            <FieldBox Label="Dalle"><input type="time" @bind="start" @bind:after="CheckConflicts" /></FieldBox>
+            <FieldBox Label="Alle"><input type="time" @bind="end" @bind:after="CheckConflicts" /></FieldBox>
+        </div>
+        @if (!single && editId is null) { <FieldBox Label="Valido dal"><input type="date" @bind="date" /></FieldBox> }
+        @if (conflicts.Count > 0) { <section class="panel tint-gold"><b>Attenzione, c'è una sovrapposizione</b>@foreach (var c in conflicts) { <div>@c</div> }<div>Puoi salvare lo stesso.</div></section> }
+        <button type="button" class="bt bt-primary bt-block" disabled="@(Busy || end <= start || classId == Guid.Empty)" @onclick="Save">Salva</button>
+        @if (editId is not null) { <button type="button" class="bt bt-link" disabled="@Busy" @onclick="Delete"><Icon Name="trash" Size="16" /> Togli questo orario</button> }
+        <p class="note">@(IsNext ? "Le lezioni si creeranno quando apri il nuovo anno. Per ora nessuno riceve avvisi." : single ? "Per un recupero o una lezione in più. " : editId is null ? "Le lezioni si creano ogni settimana fino alla fine dell'anno. " : "Cambiano le lezioni da oggi in poi; quelle già svolte o spostate a mano restano come sono. ")@(IsNext ? "" : "Gli allievi con l'account ricevono un avviso.")</p>
+        </div>
+    </ActionSheet>
+}
+
+@code {
+    private static readonly (string, string)[] Views = { ("week", "Settimana"), ("fixed", "Orario fisso") };
+
+    private List<SchoolLesson> lessons = new();
+    private DateOnly monday, date;
+    private string view = "week", filter = "";
+    private bool editOpen, single;
+    private Guid? editId, studentId;
+    private Guid classId;
+    private int weekday = 1;
+    private TimeOnly start, end;
+    private List<string> conflicts = new();
+
+    private IEnumerable<(string, string)> ClassFilter => new[] { ("", "Tutte") }.Concat(Data.SortedClasses().Select(c => (c.Id.ToString(), Data.ClassLabel(c.Id))));
+
+    protected override async Task LoadAsync()
+    {
+        if (monday == default) monday = Today.AddDays(1 - Weekdays.Iso(Today.DayOfWeek));
+        if (!School!.Works) return;
+        var data = LoadDataAsync();
+        if (IsNext) view = "fixed";
+        else lessons = await Schools.GetLessonsAsync(BandId, monday, monday.AddDays(6));
+        Data = await data;
+    }
+
+    private Task Week(int days)
+    {
+        monday = monday.AddDays(days);
+        return Run(async () => lessons = await Schools.GetLessonsAsync(BandId, monday, monday.AddDays(6)));
+    }
+
+    private void Open(SchoolSlot? s)
+    {
+        single = s is null && view == "week";
+        editId = s?.Id;
+        classId = s?.ClassId ?? (MyClasses.FirstOrDefault(c => c.Id.ToString() == filter) ?? MyClasses.First()).Id;
+        studentId = s?.StudentId;
+        weekday = s?.Weekday ?? Weekdays.Iso(Today.DayOfWeek);
+        (start, end) = s is null ? (new TimeOnly(15, 0), new TimeOnly(15, 30)) : (s.Start, s.End);
+        date = Today < Data.Year!.StartsOn ? Data.Year.StartsOn : Today;
+        conflicts = new();
+        editOpen = true;
+        _ = CheckConflicts();
+    }
+
+    private Task SetClass(Guid id) { classId = id; studentId = null; return CheckConflicts(); }
+    private Task SetStudent(string? id) { studentId = Guid.TryParse(id, out var g) ? g : null; return CheckConflicts(); }
+
+    private async Task CheckConflicts()
+    {
+        conflicts = new();
+        if (end <= start) return;
+        try { conflicts = await Schools.GetConflictsAsync(classId, studentId, start, end, single ? null : weekday, single ? date : null, editId); } catch { /* è solo un avviso */ }
+        StateHasChanged();
+    }
+
+    private async Task Save()
+    {
+        if (!await Run(() => single ? Schools.AddLessonAsync(classId, studentId, date, start, end)
+                                    : Schools.SaveSlotAsync(editId, classId, studentId, weekday, start, end, editId is null ? date : null))) return;
+        editOpen = false;
+        await Run(LoadAsync, single ? "Lezione aggiunta." : "Orario salvato.");
+    }
+
+    private async Task Delete()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Togliere questo orario? Spariscono le lezioni future; quelle con appello o registro restano.")) return;
+        if (!await Run(() => Schools.DeleteSlotAsync(editId!.Value))) return;
+        editOpen = false;
+        await Run(LoadAsync, "Orario tolto.");
+    }
+}

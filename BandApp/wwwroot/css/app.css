@@ -602,3 +602,14 @@ body:has(#nuova-versione:not([hidden])) .page { padding-bottom: calc(11rem + var
 
 @media (min-width: 768px) and (prefers-reduced-motion: reduce) { .sheet, .veil { animation: none; } }
 .ibtn.on { color: var(--primary); }
+
+/* ---------- Scuola: grafico dell'andamento ---------- */
+.sc-chart { --ch-1: #3558c8; --ch-2: #B07F1E; }
+[data-theme="dark"] .sc-chart { --ch-1: #6f8cf0; --ch-2: #c08a2a; }
+.sc-chart svg { display: block; width: 100%; height: auto; margin: .4rem 0; }
+.sc-legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .76rem; }
+.sc-legend i { display: inline-block; width: 1.1rem; border-top: 2px solid; margin-right: .35rem; vertical-align: middle; }
+.sc-grades { display: grid; grid-template-columns: repeat(5, 1fr); gap: .4rem; }
+.sc-grades button { border: 0; border-radius: 12px; background: var(--surface-2); color: var(--text); padding: .7rem 0; font-family: var(--serif); font-size: 1.15rem; font-weight: 700; }
+.sc-grades button.on { background: var(--ticket-bg); color: var(--ticket-fg); }
+.sc-year { width: 3.2rem; border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--text); padding: .3rem .4rem; text-align: center; font-weight: 700; }

@@ -15,9 +15,9 @@
     <div class="center">
         <img class="app-mark" src="icon-192.png" alt="" />
         <h1>Benvenuto in diAPPason</h1>
-        <p class="sub">Non fai ancora parte di nessuna banda. Creane una, oppure entra con il codice che ti ha dato la tua banda.</p>
+        <p class="sub">Non fai ancora parte di nessuna banda. Creane una, oppure entra con il codice che ti ha dato la tua banda o la sua scuola di musica.</p>
         <form @onsubmit="Join" @onsubmit:preventDefault="true">
-            <FieldBox Label="Codice ricevuto dalla banda"><input class="text-uppercase" maxlength="8" placeholder="Es. AB12CD34" autocomplete="off" @bind="code" @bind:event="oninput" /></FieldBox>
+            <FieldBox Label="Codice ricevuto dalla banda o dalla scuola di musica"><input class="text-uppercase" maxlength="10" placeholder="Es. AB12CD34" autocomplete="off" @bind="code" @bind:event="oninput" /></FieldBox>
             <button class="bt bt-primary bt-block" type="submit" disabled="@(busy || string.IsNullOrWhiteSpace(code))">Entra con il codice</button>
         </form>
         <a class="bt bt-outline bt-block" href="bande/nuova">Crea una banda</a>
@@ -52,6 +52,7 @@ else
             // si apre la Home dell'ultima banda usata su questo dispositivo (o della prima dell'elenco)
             await Ctx.LoadAsync();
             if (Ctx.Current is { } b) Nav.NavigateTo($"bande/{b.Id}/home", replace: true);
+            else if (Ctx.ExternalSchool is { } s) Nav.NavigateTo($"bande/{s.BandId}/scuola", replace: true);   // solo nella scuola
             else empty = true;
         }
         catch (Exception ex) { error = BandService.ErrorText(ex); empty = true; }
@@ -60,6 +61,7 @@ else
     private async Task Join()
     {
         error = null;
+        if (SchoolService.IsSchoolCode(code)) { Nav.NavigateTo($"invito/{code.Trim().ToUpperInvariant()}"); return; }
         busy = true;
         try { Nav.NavigateTo($"bande/{await Bands.JoinBandAsync(code.Trim())}/benvenuto"); }
         catch (Exception ex) { error = BandService.ErrorText(ex); }

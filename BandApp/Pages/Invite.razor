@@ -8,7 +8,8 @@
 <StatusMessages Error="@error" />
 
 <div class="center">
-    @if (loading)
+    @if (SchoolService.IsSchoolCode(Code)) { <SchoolJoin Code="@Code" /> }
+    else if (loading)
     {
         <p class="loading"><span class="spin"></span></p>
     }
@@ -49,6 +50,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        if (SchoolService.IsSchoolCode(Code)) return;   // se ne occupa SchoolJoin
         loading = true;
         try
         {

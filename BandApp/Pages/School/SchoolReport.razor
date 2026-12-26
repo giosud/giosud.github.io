@@ -1,0 +1,97 @@
+@page "/bande/{BandId:guid}/scuola/report"
+@attribute [Authorize]
+@inherits SchoolPageBase
+@inject IJSRuntime JS
+
+<PageTitle>Presenze della scuola - diAPPason</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || School is null || !School.Works)
+{
+    <PageState Loaded="Loaded" Title="Presenze" Back="@Root" Message="Non hai il permesso di vedere questa pagina." />
+}
+else
+{
+    <AppTopBar Title="Presenze" Detail="true" Back="@Root">
+        <Actions><button type="button" class="tb-btn" disabled="@(rows.Count == 0 || Busy)" aria-label="Scarica Excel" title="Scarica Excel" @onclick="Download"><Icon Name="table" /></button></Actions>
+    </AppTopBar>
+    <div class="page">
+        <SchoolNav School="School" Data="Data" Active="report" />
+        <FieldBox Label="Classe">
+            <select value="@classId" @onchange="e => { classId = Parse(e); studentId = null; return Refresh(); }">
+                <option value="">@(School.IsStaff ? "Tutte le classi" : "Tutte le mie classi")</option>
+                @foreach (var c in Data.SortedClasses()) { <option value="@c.Id">@Data.ClassLabel(c.Id)</option> }
+            </select>
+        </FieldBox>
+        <FieldBox Label="Allievo">
+            <select value="@studentId" @onchange="e => { studentId = Parse(e); return Refresh(); }">
+                <option value="">Tutti gli allievi</option>
+                @foreach (var s in classId is { } k ? Data.StudentsOf(k) : Data.Students) { <option value="@s.Id">@s.FullName</option> }
+            </select>
+        </FieldBox>
+        <div class="two">
+            <FieldBox Label="Dal"><input type="date" @bind="from" @bind:after="Refresh" /></FieldBox>
+            <FieldBox Label="Al"><input type="date" @bind="to" @bind:after="Refresh" /></FieldBox>
+        </div>
+        @if (rows.Count == 0) { <p class="empty">Nessun appello nel periodo scelto.</p> }
+        else
+        {
+            var tot = Count(rows);
+            <div class="inv-stats">
+                <div><b>@tot.Percent%</b><small>frequenza</small></div>
+                <div><b>@tot.Justified</b><small>giustificate</small></div>
+                <div><b class="@(tot.Unjustified > 0 ? "red" : "")">@tot.Unjustified</b><small>da giustificare</small></div>
+            </div>
+            <span class="eyebrow">Per allievo</span>
+            <section class="panel">
+                @foreach (var g in rows.GroupBy(r => (r.StudentId, r.Student)).OrderBy(g => g.Key.Student))
+                {
+                    var c = Count(g);
+                    <div class="stat" @key="g.Key.StudentId"><span class="nm">@g.Key.Student<span class="d-block sub fw-normal">@c.Present su @c.Held@(c.Late > 0 ? $", {c.Late} in ritardo" : "")</span></span><span class="bar"><i class="@(c.Percent < 60 ? "low" : "")" style="width:@c.Percent%"></i></span><span class="pc">@c.Percent%</span></div>
+                }
+            </section>
+            @if (studentId is not null)
+            {
+                <span class="eyebrow">Lezioni</span>
+                @foreach (var r in rows)
+                {
+                    <ListRow @key="r.LessonId" Title="@Dates.Long(r.Date.ToDateTime(TimeOnly.MinValue))" Sub="@($"{r.Start}-{r.End} · {r.Course} {r.Class}")" Href="@($"{Root}/lezioni/{r.LessonId}")">
+                        <Right><span class="poll-pill @(r.Status != Attendances.Absent ? "ok" : r.Justified ? "done" : "todo")">@Attendances.Label(r.Status, r.Justified)</span></Right>
+                    </ListRow>
+                }
+            }
+            <button type="button" class="bt bt-primary bt-block" disabled="@Busy" @onclick="Download"><Icon Name="table" Size="18" /> Scarica Excel</button>
+            <p class="note">Contano solo le lezioni con l'appello. Il ritardo vale come presenza. Nel file ci sono il riepilogo per allievo e il dettaglio delle lezioni.</p>
+        }
+    </div>
+    <BottomTabBar Active="banda" />
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "allievo")] public Guid? QueryStudent { get; set; }
+
+    private List<SchoolReportRow> rows = new();
+    private Guid? classId, studentId;
+    private DateOnly from, to;
+
+    private static Guid? Parse(ChangeEventArgs e) => Guid.TryParse((string?)e.Value, out var g) ? g : null;
+    private static (int Held, int Present, int Late, int Justified, int Unjustified, int Percent) Count(IEnumerable<SchoolReportRow> r) => Attendances.Count(r.Select(x => (x.Status, x.Justified)));
+
+    protected override async Task LoadAsync()
+    {
+        if (!School!.Works) return;
+        Data = await Schools.GetDataAsync(BandId);
+        if (from == default) (from, to) = (Data.Year?.StartsOn ?? Today.AddMonths(-10), Today);
+        studentId = QueryStudent ?? studentId;
+        await Fetch();
+    }
+
+    private async Task Fetch() => rows = await Schools.GetReportAsync(BandId, from, to, classId, studentId);
+    private Task Refresh() => Run(Fetch);
+
+    private Task Download() => Run(() =>
+    {
+        var what = studentId is { } s ? Data.StudentName(s) : classId is { } c ? Data.ClassLabel(c) : "tutte le classi";
+        return SchoolExcel.AttendanceAsync(JS, rows, what, from, to, perClass: classId is null && studentId is null);
+    });
+}

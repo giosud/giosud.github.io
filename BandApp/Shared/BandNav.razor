@@ -12,6 +12,7 @@
         @if (Ctx.CanRead(Features.Uniforms)) { @Link("divise", "Divise", $"bande/{b.Id}/divise") }
         @if (Ctx.CanRead(Features.Inventory)) { @Link("inventario", "Inventario", $"bande/{b.Id}/inventario") }
         @if (Ctx.CanRead(Features.Polls) && !Ctx.IsReinforcement) { @Link("sondaggi", "Sondaggi", $"bande/{b.Id}/sondaggi") }
+        @if (Ctx.HasSchool) { @Link("scuola", "Scuola", $"bande/{b.Id}/scuola") }
         @if (b.Role == Roles.Admin) { @Link("permessi", "Permessi", $"bande/{b.Id}/permessi") }
     </nav>
 }

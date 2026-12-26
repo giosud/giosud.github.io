@@ -1,0 +1,165 @@
+@page "/bande/{BandId:guid}/scuola"
+@attribute [Authorize]
+@inherits SchoolPageBase
+
+<PageTitle>Scuola di musica - diAPPason</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || School is null)
+{
+    <PageState Loaded="Loaded" Title="Scuola di musica" Message="Non fai parte di questa scuola, oppure la scuola non è ancora attiva." />
+}
+else
+{
+    <AppTopBar Title="@(School.IsMember && !Ctx.IsReinforcement ? "Banda" : "Scuola di musica")">
+        <Actions>@if (School.IsDirector && Data.Year is not null) { <button type="button" class="tb-btn" aria-label="Anno scolastico" title="Anno scolastico" @onclick="OpenYear"><Icon Name="calendar" /></button> }</Actions>
+    </AppTopBar>
+    <div class="page">
+        @if (School.IsMember && !Ctx.IsReinforcement) { <BandNav Active="scuola" /> }
+        @if (School.NeedsPrivacy)
+        {
+            <section class="panel">
+                <span class="eyebrow">Benvenuto nella scuola di musica</span>
+                <p>La tua scheda è collegata all'account che usi già: non devi registrarti di nuovo. Prima di continuare leggi l'<a href="privacy.html" target="_blank" rel="noopener">informativa sulla privacy</a>.</p>
+                <button type="button" class="bt bt-primary bt-block" disabled="@Busy" @onclick="Accept">Ho letto l'informativa, continua</button>
+            </section>
+        }
+        else
+        {
+            @if (School.Works && School.IsStudent) { <Segmented Items="Views" Value="@view" ValueChanged="v => view = v" /> }
+            @if (School.IsStudent && (!School.Works || view == "mine"))
+            {
+                <SchoolStudentView BandId="BandId" StudentId="School.StudentId!.Value" Own="true" Now="Now" OnError="e => Error = e" />
+            }
+            else
+            {
+                <SchoolNav School="School" Data="Data" />
+                @if (Data.Year is null)
+                {
+                    <section class="panel">
+                        <span class="eyebrow">Per cominciare</span>
+                        @if (School.IsDirector)
+                        {
+                            <p>Imposta l'anno scolastico: le lezioni si creano dall'orario fino all'ultimo giorno.</p>
+                            <button type="button" class="bt bt-primary bt-block" @onclick="OpenYear">Imposta l'anno scolastico</button>
+                        }
+                        else { <p>L'anno scolastico non è ancora stato impostato: lo fa la direzione.</p> }
+                    </section>
+                }
+                else
+                {
+                    <p class="note">Anno @Data.Year.Name · dal @Data.Year.StartsOn.ToString("d MMMM yyyy", Dates.It) al @Data.Year.EndsOn.ToString("d MMMM yyyy", Dates.It)</p>
+                    @if (School.CanOrganize && Data.Classes.Count == 0) { <a class="bt bt-primary bt-block" href="@($"{Root}/corsi")"><Icon Name="plus" Size="18" /> Crea corsi e classi</a> }
+
+                    @if (Data.NextYear is { } ny && School.CanOrganize)
+                    {
+                        <ListRow Title="@($"Anno {ny.Name} in preparazione")" Sub="controlla allievi, classi e orario prima di aprirlo" Wrap="true" Href="@($"{Root}/nuovo-anno")"><Left><span class="sq"><Icon Name="calendar" /></span></Left></ListRow>
+                    }
+                    @foreach (var k in Data.Closures.Where(k => k.EndsOn >= Today && k.StartsOn <= Today.AddDays(30)))
+                    {
+                        <section class="panel tint-gold" @key="k.Id"><b>@k.Name</b> · scuola chiusa @k.Period</section>
+                    }
+
+                    <span class="eyebrow">Oggi · @Dates.Long(Now)</span>
+                    @if (today.Count == 0) { <p class="empty">Nessuna lezione oggi.</p> }
+                    <SchoolLessonList Lessons="today" BandId="BandId" Now="Now" Headers="false" />
+
+                    @if (pending.Count > 0)
+                    {
+                        <span class="eyebrow">Appelli da completare · ultimi 14 giorni</span>
+                        <SchoolLessonList Lessons="pending" BandId="BandId" Now="Now" />
+                    }
+
+                    <span class="eyebrow">Assenze da giustificare @(absences.Count > 0 ? $"· {absences.Count}" : "")</span>
+                    @if (absences.Count == 0) { <p class="note">Nessuna.</p> }
+                    @foreach (var a in absences.Take(showAll ? int.MaxValue : 5))
+                    {
+                        <ListRow @key="(a.LessonId, a.StudentId)" Title="@a.Student" Sub="@($"{Dates.Short(a.Date.ToDateTime(TimeOnly.MinValue))} · {a.Course} {a.Class}")" Chevron="false" OnClick="() => { target = a; reason = string.Empty; justifyOpen = true; }">
+                            <Right>@if (School.CanOrganize || School.IsTeacher) { <span class="poll-pill todo">Giustifica</span> }</Right>
+                        </ListRow>
+                    }
+                    @if (absences.Count > 5 && !showAll) { <button type="button" class="bt bt-link" @onclick="() => showAll = true">Mostra tutte</button> }
+                }
+            }
+        }
+    </div>
+    <BottomTabBar Active="banda" />
+
+    <ActionSheet @bind-Open="yearOpen" Title="Anno scolastico">
+        <div class="stack">
+        <FieldBox Label="Nome" Required="true"><input maxlength="40" @bind="yearName" @bind:event="oninput" /></FieldBox>
+        <div class="two">
+            <FieldBox Label="Dal"><input type="date" @bind="yearFrom" /></FieldBox>
+            <FieldBox Label="Al"><input type="date" @bind="yearTo" /></FieldBox>
+        </div>
+        <button type="button" class="bt bt-primary bt-block" disabled="@(Busy || string.IsNullOrWhiteSpace(yearName))" @onclick="SaveYear">Salva</button>
+        <p class="note">Cambiando le date, le lezioni dell'orario si aggiungono o si tolgono da sole. Quelle con appello o registro non si cancellano mai.</p>
+        @if (Data.Year is not null && Data.HasPart2) { <a class="bt bt-outline bt-block" href="@($"{Root}/nuovo-anno")">@(Data.NextYear is null ? "Prepara il nuovo anno" : "Vai al nuovo anno")</a> }
+        </div>
+    </ActionSheet>
+
+    <ActionSheet @bind-Open="justifyOpen" Title="Giustifica l'assenza">
+        <div class="stack">
+        @if (target is not null)
+        {
+            <p>@target.Student · @Dates.Long(target.Date.ToDateTime(TimeOnly.MinValue)), @target.Start</p>
+            <FieldBox Label="Motivo (facoltativo)"><input maxlength="200" placeholder="Es. gita scolastica" @bind="reason" @bind:event="oninput" /></FieldBox>
+            <p class="note">Non scrivere informazioni sulla salute: basta «motivi personali».</p>
+            <button type="button" class="bt bt-primary bt-block" disabled="@Busy" @onclick="Justify">Giustifica</button>
+            <a class="bt bt-link" href="@($"{Root}/lezioni/{target.LessonId}")">Apri la lezione</a>
+        }
+        </div>
+    </ActionSheet>
+}
+
+@code {
+    private static readonly (string, string)[] Views = { ("work", "Gestione"), ("mine", "Le mie lezioni") };
+
+    private List<SchoolLesson> today = new(), pending = new();
+    private List<SchoolReportRow> absences = new();
+    private SchoolReportRow? target;
+    private string view = "work", reason = "", yearName = "";
+    private DateOnly yearFrom, yearTo;
+    private bool yearOpen, justifyOpen, showAll;
+
+    protected override async Task LoadAsync()
+    {
+        if (School!.NeedsPrivacy || !School.Works) return;
+        var data = Schools.GetDataAsync(BandId);
+        var recent = Schools.GetLessonsAsync(BandId, Today.AddDays(-14), Today);
+        absences = await Schools.GetReportAsync(BandId, Today.AddMonths(-13), Today, unjustified: true);
+        var l = await recent;
+        today = l.Where(x => x.Date == Today).ToList();
+        pending = l.Where(x => x.Date < Today && !x.Marked && !x.Cancelled && (x.StudentId is not null || x.ClassSize > 0)).ToList();
+        Data = await data;
+    }
+
+    private async Task Accept()
+    {
+        if (await Run(() => Schools.AcceptPrivacyAsync(BandId))) await OnParametersSetAsync();
+    }
+
+    private void OpenYear()
+    {
+        // l'anno va da settembre a giugno; prima di luglio si propone quello già cominciato
+        var start = Today.Month >= 7 ? Today.Year : Today.Year - 1;
+        (yearName, yearFrom, yearTo) = Data.Year is { } y ? (y.Name, y.StartsOn, y.EndsOn)
+            : ($"{start}/{(start + 1) % 100:00}", new DateOnly(start, 9, 1), new DateOnly(start + 1, 6, 30));
+        yearOpen = true;
+    }
+
+    private async Task SaveYear()
+    {
+        if (!await Run(() => Schools.SaveYearAsync(BandId, yearName, yearFrom, yearTo))) return;
+        yearOpen = false;
+        await Run(LoadAsync, "Anno scolastico salvato.");
+    }
+
+    private async Task Justify()
+    {
+        var a = target!;
+        if (!await Run(() => Schools.JustifyAsync(a.LessonId, a.StudentId, true, reason), "Assenza giustificata.")) return;
+        absences.Remove(a);
+        justifyOpen = false;
+    }
+}

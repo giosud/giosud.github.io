@@ -1,0 +1,233 @@
+@page "/bande/{BandId:guid}/scuola/andamento"
+@* Voti, media e situazioni critiche: elenco per classe e scheda del singolo allievo. L'allievo non vede questa pagina. *@
+@attribute [Authorize]
+@inherits SchoolPageBase
+@inject IJSRuntime JS
+
+<PageTitle>Andamento - diAPPason</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || School is null || !Data.HasPart2 || !(Data.ReadsGrades || School.IsTeacher))
+{
+    <PageState Loaded="Loaded" Title="Andamento" Back="@Root" Message="Non hai il permesso di vedere voti e andamento." />
+}
+else if (StudentId is not null)
+{
+    <AppTopBar Title="@(rows.FirstOrDefault()?.Student ?? "Andamento")" Detail="true" Back="@ListUrl" />
+    <div class="page">
+        @if (rows.Count == 0) { <p class="empty">Nessuna classe di questo allievo di cui puoi vedere i voti.</p> }
+        else
+        {
+            @if (rows.Count > 1) { <FilterChips Items="@rows.Select(r => (r.ClassId.ToString(), r.ClassLabel))" Value="@One!.ClassId.ToString()" ValueChanged="v => oneClass = Guid.Parse(v)" Label="Corso" /> }
+            var o = One!;
+            var alerts = o.Alerts(Limits);
+            @if (rows.Count == 1) { <p class="note">@o.ClassLabel@(o.Teacher is { } te ? $" · {te}" : "")</p> }
+            <div class="inv-stats">
+                <div><b class="@(o.Average < Limits.MinAverage ? "red" : "")">@(o.Average is { } av ? Judgements.Number(av) : "—")</b><small>media</small></div>
+                <div><b>@(o.Grades.LastOrDefault()?.Value.ToString() ?? "—")</b><small>ultimo voto</small></div>
+                <div><b>@(o.AbsencePercent is { } ab ? $"{100 - ab}%" : "—")</b><small>presenze</small></div>
+            </div>
+            <SchoolTrendChart Grades="o.Grades" Threshold="Limits.MinAverage" />
+            @if (alerts.Count > 0)
+            {
+                <span class="eyebrow">Situazioni critiche</span>
+                <section class="panel tint-red">@foreach (var a in alerts) { <div class="py-1 d-flex gap-2"><Icon Name="alert" Size="20" /><div><b>@a.Title</b><div>@a.Detail</div></div></div> }</section>
+            }
+            <span class="eyebrow">Voti · @o.Grades.Count</span>
+            @if (o.Grades.Count == 0) { <p class="note">Ancora nessun voto.</p> }
+            else
+            {
+                <section class="panel">
+                    @foreach (var g in o.Grades)
+                    {
+                        if (o.CanWrite) { <SchoolGradeRow @key="g.Id" Grade="g" OnEdit="() => OpenGrade(o, g)" /> }
+                        else { <SchoolGradeRow @key="g.Id" Grade="g" /> }
+                    }
+                </section>
+            }
+            <span class="eyebrow">Note private</span>
+            @foreach (var n in o.Notes)
+            {
+                <section class="panel d-flex gap-2" @key="n.Id"><div class="flex-grow-1"><div style="white-space: pre-line">@n.Body</div><span class="sub">@Dates.Short(n.CreatedAt.LocalDateTime)</span></div>@if (o.CanWrite) { <button type="button" class="ibtn" aria-label="Modifica la nota" @onclick="() => OpenNote(n)"><Icon Name="edit" /></button> }</section>
+            }
+            @if (o.CanWrite && o.Enrolled) { <button type="button" class="bt bt-soft" @onclick="() => OpenNote(null)"><Icon Name="plus" Size="18" /> Aggiungi una nota</button> }
+            <p class="note">Le note private e le situazioni critiche non le vede l'allievo. Le note non entrano nei report.</p>
+            <a class="bt bt-outline bt-block" href="@($"{Root}/report?allievo={StudentId}")"><Icon Name="table" Size="18" /> Report presenze</a>
+        }
+    </div>
+    @if (One is { CanWrite: true, Enrolled: true } w && !gradeOpen && !noteOpen) { <ActionBar><button type="button" class="bt bt-primary" @onclick="() => OpenGrade(w, null)">Nuovo voto</button></ActionBar> }
+    else { <BottomTabBar Active="banda" /> }
+}
+else
+{
+    <AppTopBar Title="Andamento" Detail="true" Back="@Root">
+        <Actions>
+            @if (School.IsDirector) { <button type="button" class="tb-btn" aria-label="Soglie" title="Soglie" @onclick="OpenSettings"><Icon Name="edit" /></button> }
+            <button type="button" class="tb-btn" disabled="@(rows.Count == 0 || Busy)" aria-label="Scarica Excel" title="Scarica Excel" @onclick="Download"><Icon Name="table" /></button>
+        </Actions>
+    </AppTopBar>
+    <div class="page">
+        <SchoolNav School="School" Data="Data" Active="andamento" />
+        <FieldBox Label="Classe">
+            <select value="@classId" @onchange="e => { classId = Guid.TryParse((string?)e.Value, out var g) ? g : null; }">
+                <option value="">@(Data.ReadsGrades ? "Tutte le classi" : "Tutte le mie classi")</option>
+                @foreach (var c in rows.Select(r => (r.ClassId, r.ClassLabel)).Distinct()) { <option value="@c.ClassId">@c.ClassLabel</option> }
+            </select>
+        </FieldBox>
+        @if (!Shown.Any()) { <p class="empty">Nessun allievo.</p> }
+        else
+        {
+            var all = Shown.SelectMany(r => r.Grades).ToList();
+            <div class="inv-stats">
+                <div><b>@Shown.Select(r => r.StudentId).Distinct().Count()</b><small>allievi</small></div>
+                <div><b>@(all.Count == 0 ? "—" : Judgements.Number(all.Average(g => (decimal)g.Value)))</b><small>media</small></div>
+                <div><b class="@(Flagged.Any() ? "red" : "")">@Flagged.Select(r => r.StudentId).Distinct().Count()</b><small>da seguire</small></div>
+            </div>
+            @if (Flagged.Any())
+            {
+                <span class="eyebrow">Situazioni critiche</span>
+                @foreach (var r in Flagged) { @Row(r) }
+            }
+            @if (Shown.Any(r => r.Alerts(Limits).Count == 0)) { <span class="eyebrow">@(Flagged.Any() ? "Gli altri" : "Allievi")</span> }
+            @foreach (var r in Shown.Where(r => r.Alerts(Limits).Count == 0)) { @Row(r) }
+            <button type="button" class="bt bt-primary bt-block" disabled="@Busy" @onclick="Download"><Icon Name="table" Size="18" /> Scarica Excel</button>
+            <p class="note">Segnala: media sotto @Judgements.Number(Limits.MinAverage) (con almeno 2 voti), ultimi 3 voti più bassi di almeno @Judgements.Number(Limits.DropPoints) rispetto ai precedenti, assenze oltre il @Limits.MaxAbsence% (con almeno 4 lezioni).</p>
+        }
+    </div>
+    <BottomTabBar Active="banda" />
+}
+
+<ActionSheet @bind-Open="gradeOpen" Title="@(isNew ? "Nuovo voto" : "Modifica voto")">
+    <div class="stack">
+        <div class="sc-grades" role="group" aria-label="Voto">
+            @for (var i = 1; i <= 10; i++)
+            {
+                var v = i;
+                <button type="button" class="@(grade.Value == v ? "on" : "")" aria-pressed="@(grade.Value == v ? "true" : "false")" @onclick="() => grade.Value = v">@v</button>
+            }
+        </div>
+        <section class="panel @(grade.Value == 0 ? "" : grade.Value < 6 ? "tint-red" : "tint-green")"><b>@(grade.Value == 0 ? "Scegli un voto" : Judgements.Of(grade.Value))</b></section>
+        <span class="eyebrow">Prova</span>
+        <FilterChips Items="Judgements.Kinds" Value="@grade.Kind" ValueChanged="v => grade.Kind = v" Wrap="true" Label="Prova" />
+        <FieldBox Label="Data"><input type="date" max="@Today.ToString("yyyy-MM-dd")" @bind="grade.Date" /></FieldBox>
+        <FieldBox Label="Commento"><textarea rows="2" maxlength="500" placeholder="Facoltativo" @bind="grade.Comment" @bind:event="oninput"></textarea></FieldBox>
+        <Toggle Value="@grade.Visible" ValueChanged="v => grade.Visible = v" Title="Visibile all'allievo" Sub="riceve un avviso, senza il voto scritto dentro" />
+        <button type="button" class="bt bt-primary bt-block" disabled="@(Busy || grade.Value == 0)" @onclick="SaveGrade">Salva</button>
+        @if (!isNew) { <button type="button" class="bt bt-link" disabled="@Busy" @onclick="DeleteGrade"><Icon Name="trash" Size="16" /> Elimina il voto</button> }
+    </div>
+</ActionSheet>
+
+<ActionSheet @bind-Open="noteOpen" Title="Nota privata">
+    <div class="stack">
+        <FieldBox Label="Nota"><textarea rows="4" maxlength="1000" placeholder="La leggono solo l'insegnante della classe e la direzione" @bind="noteText" @bind:event="oninput"></textarea></FieldBox>
+        <p class="note">Non scrivere informazioni sulla salute.</p>
+        <button type="button" class="bt bt-primary bt-block" disabled="@(Busy || string.IsNullOrWhiteSpace(noteText))" @onclick="SaveNote">Salva</button>
+        @if (noteId is not null) { <button type="button" class="bt bt-link" disabled="@Busy" @onclick="DeleteNote"><Icon Name="trash" Size="16" /> Elimina la nota</button> }
+    </div>
+</ActionSheet>
+
+<ActionSheet @bind-Open="settingsOpen" Title="Situazioni critiche">
+    <div class="stack">
+        <FieldBox Label="Media sotto"><input type="number" min="1" max="10" step="0.5" @bind="limits.MinAverage" /></FieldBox>
+        <FieldBox Label="Calo degli ultimi 3 voti di almeno"><input type="number" min="0.5" max="9" step="0.5" @bind="limits.DropPoints" /></FieldBox>
+        <FieldBox Label="Assenze oltre il (%)"><input type="number" min="1" max="100" @bind="limits.MaxAbsence" /></FieldBox>
+        <button type="button" class="bt bt-primary bt-block" disabled="@Busy" @onclick="SaveSettings">Salva</button>
+        <p class="note">Valgono per tutta la scuola.</p>
+    </div>
+</ActionSheet>
+
+@code {
+    [SupplyParameterFromQuery(Name = "allievo")] public Guid? StudentId { get; set; }
+    [SupplyParameterFromQuery(Name = "classe")] public Guid? QueryClass { get; set; }
+
+    private List<SchoolTrend> rows = new();
+    private Guid? classId, oneClass, noteId;
+    private SchoolGrade grade = new();
+    private SchoolSettings limits = new();
+    private bool gradeOpen, noteOpen, settingsOpen, isNew;
+    private string noteText = "";
+
+    private string ListUrl => $"{Root}/andamento";
+    private SchoolSettings Limits => Data.Settings!;
+    private IEnumerable<SchoolTrend> Shown => rows.Where(r => classId is null || r.ClassId == classId);
+    private IEnumerable<SchoolTrend> Flagged => Shown.Where(r => r.Alerts(Limits).Count > 0).OrderByDescending(r => r.Alerts(Limits).Count).ThenBy(r => r.Average);
+    /// <summary>La classe aperta nella scheda dell'allievo.</summary>
+    private SchoolTrend? One => rows.FirstOrDefault(r => r.ClassId == oneClass) ?? rows.FirstOrDefault();
+
+    protected override async Task LoadAsync()
+    {
+        if (!School!.Works) return;
+        Data = await Schools.GetDataAsync(BandId);
+        if (!Data.HasPart2) return;
+        rows = await Schools.GetTrendAsync(BandId, null, StudentId);
+        oneClass = QueryClass ?? oneClass;
+    }
+
+    private RenderFragment Row(SchoolTrend r) =>
+        @<ListRow @key="(r.StudentId, r.ClassId)" Title="@r.Student" Sub="@(classId is null ? r.ClassLabel : r.Grades.Count == 1 ? "1 voto" : $"{r.Grades.Count} voti")" Tags="@string.Join(" · ", r.Alerts(Limits).Select(a => a.Title))" Href="@($"{ListUrl}?allievo={r.StudentId}&classe={r.ClassId}")">
+            <Left><span class="sq" style="font-family: var(--serif); font-weight: 700; @(r.Average < Limits.MinAverage ? "background: var(--red-bg); color: var(--red-fg)" : "color: var(--text)")">@(r.Average is { } a ? Judgements.Number(a) : "—")</span></Left>
+        </ListRow>;
+
+    private void OpenGrade(SchoolTrend o, SchoolGrade? g)
+    {
+        isNew = g is null;
+        grade = g is null ? new() { ClassId = o.ClassId, StudentId = o.StudentId, Date = Today, Kind = "brano" }
+            : new() { Id = g.Id, ClassId = g.ClassId, StudentId = g.StudentId, Date = g.Date, Value = g.Value, Kind = g.Kind, Comment = g.Comment, Visible = g.Visible };
+        gradeOpen = true;
+    }
+
+    private async Task SaveGrade()
+    {
+        if (!await Run(() => Schools.SaveGradeAsync(grade, isNew))) return;
+        gradeOpen = false;
+        await Run(LoadAsync, "Voto salvato.");
+    }
+
+    private async Task DeleteGrade()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Eliminare questo voto?")) return;
+        if (!await Run(() => Schools.DeleteGradeAsync(grade.Id))) return;
+        gradeOpen = false;
+        await Run(LoadAsync, "Voto eliminato.");
+    }
+
+    private void OpenNote(SchoolNote? n)
+    {
+        (noteId, noteText) = (n?.Id, n?.Body ?? "");
+        noteOpen = true;
+    }
+
+    private async Task SaveNote()
+    {
+        if (!await Run(() => Schools.SaveNoteAsync(noteId, One!.ClassId, One.StudentId, noteText))) return;
+        noteOpen = false;
+        await Run(LoadAsync, "Nota salvata.");
+    }
+
+    private async Task DeleteNote()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Eliminare questa nota?")) return;
+        if (!await Run(() => Schools.DeleteNoteAsync(noteId!.Value))) return;
+        noteOpen = false;
+        await Run(LoadAsync, "Nota eliminata.");
+    }
+
+    private void OpenSettings()
+    {
+        limits = new() { MinAverage = Limits.MinAverage, DropPoints = Limits.DropPoints, MaxAbsence = Limits.MaxAbsence };
+        settingsOpen = true;
+    }
+
+    private async Task SaveSettings()
+    {
+        if (!await Run(() => Schools.SaveSettingsAsync(BandId, limits))) return;
+        settingsOpen = false;
+        await Run(LoadAsync, "Soglie salvate.");
+    }
+
+    private Task Download() => Run(async () =>
+    {
+        var what = classId is null ? "tutte le classi" : Shown.First().ClassLabel;
+        await SchoolExcel.TrendAsync(JS, Shown.ToList(), Limits, what, Today);
+    });
+}

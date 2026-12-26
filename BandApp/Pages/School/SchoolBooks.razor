@@ -1,0 +1,117 @@
+@page "/bande/{BandId:guid}/scuola/testi"
+@attribute [Authorize]
+@inherits SchoolPageBase
+@inject IJSRuntime JS
+
+<PageTitle>Testi - diAPPason</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || School is null || !School.Works)
+{
+    <PageState Loaded="Loaded" Title="Testi" Back="@Root" Message="Non hai il permesso di vedere questa pagina." />
+}
+else
+{
+    <AppTopBar Title="Testi" Detail="true" Back="@Root" />
+    <div class="page">
+        <SchoolNav School="School" Data="Data" Active="testi" />
+        @if (MyCourses.Any()) { <button type="button" class="bt bt-primary bt-block" @onclick="() => Open(null)"><Icon Name="plus" Size="18" /> Nuovo testo</button> }
+        @if (Data.Books.Count == 0) { <p class="empty">Nessun testo. Aggiungi i metodi usati e assegnali a una classe o a un allievo.</p> }
+        @foreach (var g in Data.Books.GroupBy(b => Data.Courses.FirstOrDefault(c => c.Id == b.CourseId)?.Name ?? "Senza corso").OrderBy(g => g.Key))
+        {
+            <span class="eyebrow">@g.Key</span>
+            @foreach (var b in g)
+            {
+                var can = CanEdit(b);
+                <ListRow @key="b.Id" Wrap="true" Title="@b.Title" Sub="@Sub(b)" Chevron="can" OnClick="() => { if (can) Open(b); }"><Left><span class="sq"><Icon Name="book" /></span></Left></ListRow>
+            }
+        }
+    </div>
+    <BottomTabBar Active="banda" />
+
+    <ActionSheet @bind-Open="open" Title="@(id is null ? "Nuovo testo" : "Modifica testo")">
+        <div class="stack">
+        <FieldBox Label="Titolo" Required="true"><input maxlength="160" @bind="title" @bind:event="oninput" /></FieldBox>
+        <FieldBox Label="Autore"><input maxlength="120" placeholder="Facoltativo" @bind="author" @bind:event="oninput" /></FieldBox>
+        <FieldBox Label="Corso" Required="@(!School.CanOrganize)">
+            <select value="@courseId" @onchange="e => courseId = Guid.TryParse((string?)e.Value, out var g) ? g : null">
+                @if (School.CanOrganize) { <option value="">Tutti i corsi</option> }
+                @foreach (var c in MyCourses) { <option value="@c.Id">@c.Name</option> }
+            </select>
+        </FieldBox>
+        <span class="eyebrow">Lo usa tutta la classe</span>
+        @foreach (var c in MyClasses.Where(c => courseId is null || c.CourseId == courseId))
+        {
+            var cid = c.Id;
+            <Toggle @key="cid" Value="@classes.Contains(cid)" ValueChanged="on => { if (on) classes.Add(cid); else classes.Remove(cid); }" Title="@Data.ClassLabel(cid)" />
+        }
+        <span class="eyebrow">Oppure singoli allievi</span>
+        @foreach (var s in Candidates)
+        {
+            var sid = s.Id;
+            <Toggle @key="sid" Value="@students.Contains(sid)" ValueChanged="on => { if (on) students.Add(sid); else students.Remove(sid); }" Title="@s.FullName" />
+        }
+        <button type="button" class="bt bt-primary bt-block" disabled="@(Busy || string.IsNullOrWhiteSpace(title))" @onclick="Save">Salva</button>
+        @if (id is not null) { <button type="button" class="bt bt-link" disabled="@Busy" @onclick="Delete"><Icon Name="trash" Size="16" /> Elimina il testo</button> }
+        </div>
+    </ActionSheet>
+}
+
+@code {
+    private bool open;
+    private Guid? id, courseId;
+    private string title = "", author = "";
+    private HashSet<Guid> classes = new(), students = new();
+
+    private IEnumerable<SchoolCourse> MyCourses => School!.CanOrganize ? Data.Courses : Data.Courses.Where(c => MyClasses.Any(k => k.CourseId == c.Id));
+    private bool CanEdit(SchoolBook b) => School!.CanOrganize || MyCourses.Any(c => c.Id == b.CourseId);
+
+    /// <summary>Allievi del corso scelto (o tutti), più quelli che hanno già il testo.</summary>
+    private IEnumerable<SchoolPerson> Candidates
+    {
+        get
+        {
+            var ids = MyClasses.Where(c => courseId is null || c.CourseId == courseId).SelectMany(c => Data.StudentsOf(c.Id)).Select(s => s.Id).ToHashSet();
+            return Data.Students.Where(s => ids.Contains(s.Id) || students.Contains(s.Id));
+        }
+    }
+
+    private string Sub(SchoolBook b)
+    {
+        var a = Data.Assignments.Where(x => x.BookId == b.Id).ToList();
+        var who = a.Where(x => x.ClassId is not null).Select(x => Data.ClassLabel(x.ClassId!.Value)).Concat(a.Where(x => x.StudentId is not null).Select(x => Data.StudentName(x.StudentId!.Value))).ToList();
+        return string.Join(" · ", new[] { b.Author, who.Count == 0 ? "non assegnato" : string.Join(", ", who) }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    }
+
+    protected override async Task LoadAsync()
+    {
+        if (School!.Works) Data = await Schools.GetDataAsync(BandId);
+    }
+
+    private void Open(SchoolBook? b)
+    {
+        (id, title, author) = (b?.Id, b?.Title ?? "", b?.Author ?? "");
+        courseId = b is not null ? b.CourseId : MyCourses.First().Id;
+        var a = Data.Assignments.Where(x => x.BookId == b?.Id).ToList();
+        classes = a.Where(x => x.ClassId is not null).Select(x => x.ClassId!.Value).ToHashSet();
+        students = a.Where(x => x.StudentId is not null).Select(x => x.StudentId!.Value).ToHashSet();
+        open = true;
+    }
+
+    private async Task Save()
+    {
+        // cambiando corso, le classi degli altri corsi non sono più a schermo: non vanno assegnate di nascosto
+        var visible = MyClasses.Where(c => courseId is null || c.CourseId == courseId).Select(c => c.Id).Where(classes.Contains);
+        if (!await Run(() => Schools.SaveBookAsync(BandId, id, title, author, courseId, visible, students))) return;
+        open = false;
+        await Run(LoadAsync, "Testo salvato.");
+    }
+
+    private async Task Delete()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Eliminare questo testo dall'elenco?")) return;
+        if (!await Run(() => Schools.DeleteBookAsync(id!.Value))) return;
+        open = false;
+        await Run(LoadAsync, "Testo eliminato.");
+    }
+}

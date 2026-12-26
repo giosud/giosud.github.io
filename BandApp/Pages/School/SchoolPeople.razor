@@ -1,0 +1,244 @@
+@page "/bande/{BandId:guid}/scuola/allievi"
+@page "/bande/{BandId:guid}/scuola/insegnanti"
+@* Schede degli allievi e degli insegnanti: elenco, scheda, modifica e invito *@
+@attribute [Authorize]
+@inherits SchoolPageBase
+@inject IJSRuntime JS
+
+<PageTitle>@(Students ? "Allievi" : "Insegnanti") - diAPPason</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || School is null || !School.Works || (!Students && !School.IsStaff))
+{
+    <PageState Loaded="Loaded" Title="@(Students ? "Allievi" : "Insegnanti")" Back="@Root" Message="Non hai il permesso di vedere questa pagina." />
+}
+else if (edit is not null)
+{
+    <AppTopBar Title="@(isNew ? (Students ? "Nuovo allievo" : "Nuovo insegnante") : "Modifica scheda")" Detail="true" Back="@(isNew ? ListUrl : ViewUrl(edit.Id))" Close="true">
+        <Actions>@if (!isNew && School.CanOrganize) { <button type="button" class="tb-btn" aria-label="Elimina la scheda" title="Elimina" @onclick="Delete"><Icon Name="trash" /></button> }</Actions>
+    </AppTopBar>
+    <div class="page">
+        @if (School.CanOrganize && edit.UserId is null)
+        {
+            @if (member is not null)
+            {
+                <ListRow Title="@member.FullName" Sub="@($"{Roles.Label(member.Role)} della banda: usa l'account che ha già")" Chevron="false" Wrap="true">
+                    <Left><Avatar Url="@member.AvatarUrl" Name="@member.FullName" /></Left>
+                    <Right><button type="button" class="ibtn" aria-label="Togli il collegamento" @onclick="() => member = null"><Icon Name="x" /></button></Right>
+                </ListRow>
+            }
+            else
+            {
+                <ListRow Title="Fa già parte della banda?" Sub="sceglilo dall'elenco: non serve un secondo account" OnClick="() => { search = string.Empty; pickOpen = true; }"><Left><span class="sq"><Icon Name="users" /></span></Left></ListRow>
+            }
+        }
+        <FieldBox Label="Nome e cognome" Required="true"><input maxlength="120" @bind="edit.FullName" @bind:event="oninput" /></FieldBox>
+        @if (Twin is { } tw)
+        {
+            <section class="panel tint-gold">
+                <b>@tw.FullName è già nella banda.</b> Se è la stessa persona, collegala: userà lo stesso account.
+                <button type="button" class="bt bt-outline bt-sm mt-2" @onclick="() => Pick(tw)">È la stessa persona</button>
+            </section>
+        }
+        <FieldBox Label="Telefono"><input type="tel" maxlength="40" placeholder="Facoltativo" @bind="edit.Phone" @bind:event="oninput" /></FieldBox>
+        @if (Students)
+        {
+            <FieldBox Label="Anno di corso"><input type="number" min="1" max="20" inputmode="numeric" placeholder="Facoltativo" @bind="edit.CourseYear" /></FieldBox>
+            <span class="eyebrow">Classi@(School.CanOrganize ? "" : " · le tue")</span>
+            @if (!MyClasses.Any()) { <p class="note">Non ci sono ancora classi.</p> }
+            @foreach (var c in MyClasses)
+            {
+                var id = c.Id;
+                <Toggle @key="id" Value="@classIds.Contains(id)" ValueChanged="on => { if (on) classIds.Add(id); else classIds.Remove(id); }" Title="@Data.ClassLabel(id)" Sub="@Data.TeacherOf(id)" />
+            }
+            <FieldBox Label="Note organizzative"><textarea rows="3" maxlength="1000" placeholder="Facoltative. Non le vede l'allievo" @bind="edit.Notes" @bind:event="oninput"></textarea></FieldBox>
+            <p class="note">Scrivi solo quello che serve per organizzare le lezioni: niente data di nascita né informazioni sulla salute.</p>
+        }
+    </div>
+    <ActionBar>
+        <a class="bt bt-outline" href="@(isNew ? ListUrl : ViewUrl(edit.Id))">Annulla</a>
+        <button type="button" class="bt bt-primary" disabled="@(Busy || string.IsNullOrWhiteSpace(edit.FullName) || (Students && isNew && !School.CanOrganize && classIds.Count == 0))" @onclick="Save">Salva</button>
+    </ActionBar>
+
+    <ActionSheet @bind-Open="pickOpen" Title="Persone della banda">
+        <FieldBox Label="Cerca"><input placeholder="Cerca per nome" @bind="search" @bind:event="oninput" /></FieldBox>
+        @foreach (var m in linkable.Where(m => m.FullName.Contains(search, StringComparison.OrdinalIgnoreCase)))
+        {
+            var taken = Students ? m.IsStudent : m.IsTeacher;
+            <ListRow @key="m.MemberId" Flat="true" Title="@m.FullName" Sub="@(Roles.Label(m.Role) + (taken ? " · ha già una scheda" : ""))" Chevron="false" OnClick="() => { if (!taken) Pick(m); }"><Left><Avatar Url="@m.AvatarUrl" Name="@m.FullName" /></Left></ListRow>
+        }
+    </ActionSheet>
+}
+else if (view is { } p)
+{
+    var canEdit = School.CanOrganize || (Students && School.IsTeacher && Data.ClassesOf(p.Id).Any(c => c.TeacherId == School.TeacherId));
+    <AppTopBar Title="@p.FullName" Detail="true" Back="@ListUrl">
+        <Actions>@if (canEdit) { <a class="tb-btn" href="@($"{ListUrl}?modifica={p.Id}")" aria-label="Modifica" title="Modifica"><Icon Name="edit" /></a> }</Actions>
+    </AppTopBar>
+    <div class="page">
+        @if (p.UserId is null)
+        {
+            <section class="panel tint-gold">
+                <b>In attesa dell'account</b>
+                <div>Manda l'invito: chi lo apre si registra, oppure accede con l'account che ha già, e trova la sua scuola.@(Students ? " Per un bambino può registrarsi un genitore." : "")</div>
+            </section>
+            @if (canEdit && p.InviteCode is not null)
+            {
+                <div class="two">
+                    <a class="bt bt-outline" href="@($"mailto:?subject={Uri.EscapeDataString($"Scuola di musica: {School.BandName}")}&body={Uri.EscapeDataString(InviteText(p))}")"><Icon Name="mail" Size="18" /> Email</a>
+                    <a class="bt bt-ok" href="@("https://wa.me/?text=" + Uri.EscapeDataString(InviteText(p)))" target="_blank" rel="noopener"><Icon Name="send" Size="18" /> WhatsApp</a>
+                </div>
+                <button type="button" class="bt bt-soft" @onclick="() => Copy(p)"><Icon Name="@(copied ? "check" : "copy")" Size="18" /> @(copied ? "Link copiato" : "Copia il link")</button>
+                <FieldBox Label="Codice personale (vale una volta)" Static="true"><span class="code">@p.InviteCode</span></FieldBox>
+            }
+            @if (canEdit) { <button type="button" class="bt bt-link align-self-start" disabled="@Busy" @onclick="() => Reset(p)"><Icon Name="refresh" Size="17" /> Genera un nuovo codice</button> }
+        }
+        <section class="panel inv-kv">
+            <div><span>Account</span><b>@(p.UserId is null ? "in attesa" : "collegato")</b></div>
+            <div><span>Telefono</span><b>@if (string.IsNullOrWhiteSpace(p.Phone)) { <text>—</text> } else { <a href="@($"tel:{p.Phone}")">@p.Phone</a> }</b></div>
+            @if (Students) { <div><span>Anno di corso</span><b>@(p.CourseYear?.ToString() ?? "—")</b></div> }
+        </section>
+        <span class="eyebrow">Classi</span>
+        @{ var classes = Students ? Data.ClassesOf(p.Id) : Data.SortedClasses().Where(c => c.TeacherId == p.Id).ToList(); }
+        @if (classes.Count == 0) { <p class="note">Nessuna classe.</p> }
+        else { <section class="panel inv-kv">@foreach (var c in classes) { <div @key="c.Id"><span>@Data.ClassLabel(c.Id)</span><b>@(Students ? Data.TeacherOf(c.Id) : $"{Data.StudentsOf(c.Id).Count} allievi")</b></div> }</section> }
+        @if (Students)
+        {
+            @if (!string.IsNullOrWhiteSpace(p.Notes)) { <FieldBox Label="Note organizzative" Static="true"><span style="white-space: pre-line">@p.Notes</span></FieldBox> }
+            <a class="bt bt-outline bt-block" href="@($"{Root}/report?allievo={p.Id}")"><Icon Name="table" Size="18" /> Report presenze</a>
+            @if (Data.HasPart2 && (Data.ReadsGrades || School.IsTeacher) && Data.ClassesOf(p.Id).Any(c => Data.ReadsGrades || c.TeacherId == School.TeacherId)) { <a class="bt bt-outline bt-block" href="@($"{Root}/andamento?allievo={p.Id}")"><Icon Name="chart" Size="18" /> Voti e andamento</a> }
+            <SchoolStudentView @key="p.Id" BandId="BandId" StudentId="p.Id" Now="Now" OnError="e => Error = e" />
+        }
+        @if (p.UserId is not null && School.CanOrganize)
+        {
+            <button type="button" class="bt bt-link align-self-start" disabled="@Busy" @onclick="() => Reset(p)"><Icon Name="link" Size="17" /> Scollega l'account</button>
+        }
+    </div>
+    <BottomTabBar Active="banda" />
+}
+else
+{
+    <AppTopBar Title="@(Students ? "Allievi" : "Insegnanti")" Detail="true" Back="@Root" />
+    <div class="page">
+        <SchoolNav School="School" Data="Data" Active="@(Students ? "allievi" : "insegnanti")" />
+        @if (School.CanOrganize || (Students && MyClasses.Any())) { <a class="bt bt-primary bt-block" href="@($"{ListUrl}?nuovo=1")"><Icon Name="plus" Size="18" /> @(Students ? "Nuovo allievo" : "Nuovo insegnante")</a> }
+        @if (People.Count == 0) { <p class="empty">@(Students ? "Nessun allievo." : "Nessun insegnante.")</p> }
+        else
+        {
+            @if (People.Count > 8) { <div class="srch-box"><input type="search" placeholder="Cerca per nome" aria-label="Cerca" @bind="search" @bind:event="oninput" /></div> }
+            @if (Students && Data.Classes.Count > 1) { <FilterChips Items="ClassFilter" Value="@filter" ValueChanged="v => filter = v" Label="Classe" /> }
+            @foreach (var x in People.Where(Shown))
+            {
+                <ListRow @key="x.Id" Title="@x.FullName" Sub="@Classes(x)" Href="@ViewUrl(x.Id)">
+                    <Left><Avatar Name="@x.FullName" /></Left>
+                    <Right>@if (x.UserId is null) { <span class="poll-pill todo">In attesa</span> }</Right>
+                </ListRow>
+            }
+            @if (!People.Any(Shown)) { <p class="empty">Nessun risultato.</p> }
+        }
+    </div>
+    <BottomTabBar Active="banda" />
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "scheda")] public Guid? ViewId { get; set; }
+    [SupplyParameterFromQuery(Name = "modifica")] public Guid? EditId { get; set; }
+    [SupplyParameterFromQuery(Name = "nuovo")] public int? NewFlag { get; set; }
+
+    private SchoolPerson? view, edit;
+    private SchoolLinkable? member;
+    private List<SchoolLinkable> linkable = new();
+    private HashSet<Guid> classIds = new();
+    private bool isNew, pickOpen, copied, Students = true;
+    private string search = "", filter = "";
+
+    private List<SchoolPerson> People => Students ? Data.Students : Data.Teachers;
+    private string ListUrl => $"{Root}/{(Students ? "allievi" : "insegnanti")}";
+    private string ViewUrl(Guid id) => $"{ListUrl}?scheda={id}";
+
+    private IEnumerable<(string, string)> ClassFilter => new[] { ("", "Tutti"), ("wait", "In attesa") }.Concat(Data.SortedClasses().Select(c => (c.Id.ToString(), Data.ClassLabel(c.Id))));
+
+    private bool Shown(SchoolPerson x) => x.FullName.Contains(search, StringComparison.OrdinalIgnoreCase)
+        && (!Students || filter == "" || (filter == "wait" ? x.UserId is null : Data.Enrollments.Any(e => e.StudentId == x.Id && e.ClassId.ToString() == filter)));
+
+    private string Classes(SchoolPerson x)
+    {
+        var l = (Students ? Data.ClassesOf(x.Id) : Data.SortedClasses().Where(c => c.TeacherId == x.Id)).Select(c => Data.ClassLabel(c.Id)).ToList();
+        return l.Count == 0 ? "nessuna classe" : string.Join(", ", l);
+    }
+
+    /// <summary>Persona della banda con lo stesso nome o telefono, per non creare un doppione.</summary>
+    private SchoolLinkable? Twin => member is not null || edit is null || edit.UserId is not null || edit.FullName.Trim().Length < 4 ? null
+        : linkable.FirstOrDefault(m => !(Students ? m.IsStudent : m.IsTeacher)
+            && (Words(m.FullName).SetEquals(Words(edit.FullName)) || (Digits(edit.Phone) is { Length: >= 8 } d && Digits(m.Phone).EndsWith(d))));
+
+    private static HashSet<string> Words(string s) => s.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+    private static string Digits(string? s) => new((s ?? "").Where(char.IsDigit).ToArray());
+
+    protected override async Task LoadAsync()
+    {
+        Students = !Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].EndsWith("/insegnanti");
+        view = edit = null; member = null; copied = false; search = "";
+        if (!School!.Works) return;
+        Data = await Schools.GetDataAsync(BandId);
+        if (NewFlag == 1 || EditId is not null)
+        {
+            isNew = NewFlag == 1;
+            edit = isNew ? new SchoolPerson() : People.FirstOrDefault(p => p.Id == EditId);
+            if (edit is null) return;
+            classIds = Data.Enrollments.Where(e => e.StudentId == edit.Id).Select(e => e.ClassId).ToHashSet();
+            if (School.CanOrganize && edit.UserId is null) linkable = await Schools.GetLinkableMembersAsync(BandId);
+        }
+        else if (ViewId is { } id) view = People.FirstOrDefault(p => p.Id == id);
+    }
+
+    private void Pick(SchoolLinkable m)
+    {
+        member = m;
+        if (string.IsNullOrWhiteSpace(edit!.FullName) || isNew) edit.FullName = m.FullName;
+        if (string.IsNullOrWhiteSpace(edit.Phone)) edit.Phone = m.Phone;
+        pickOpen = false;
+    }
+
+    private async Task Save()
+    {
+        var id = Guid.Empty;
+        // l'insegnante manda solo le proprie classi: le altre iscrizioni non le tocca (lo controlla anche il database)
+        var mine = MyClasses.Select(c => c.Id).Where(classIds.Contains).ToList();
+        if (await Run(async () => id = Students ? await Schools.SaveStudentAsync(BandId, edit!, isNew, mine, member?.MemberId)
+                                                : await Schools.SaveTeacherAsync(BandId, edit!, isNew, member?.MemberId)))
+            Nav.NavigateTo(ViewUrl(id));
+    }
+
+    private async Task Delete()
+    {
+        var text = Students ? $"Eliminare la scheda di {edit!.FullName}? Si cancellano per sempre anche i suoi voti, le sue presenze e il registro delle sue lezioni individuali. Il suo account resta."
+                            : $"Eliminare la scheda di {edit!.FullName}? Le sue classi restano senza insegnante. Il suo account resta.";
+        if (!await JS.InvokeAsync<bool>("confirm", text)) return;
+        if (await Run(() => Students ? Schools.DeleteStudentAsync(edit.Id) : Schools.DeleteTeacherAsync(edit.Id))) Nav.NavigateTo(ListUrl);
+    }
+
+    private async Task Reset(SchoolPerson p)
+    {
+        var text = p.UserId is null ? "Il codice attuale smetterà di funzionare, anche nei link già inviati. Continuare?"
+            : $"L'account collegato non vedrà più la scuola come {p.FullName}. Presenze e registro restano sulla scheda, che si potrà collegare a un altro account. Continuare?";
+        if (!await JS.InvokeAsync<bool>("confirm", text)) return;
+        await Run(async () =>
+        {
+            p.InviteCode = await Schools.ResetInviteAsync(Students, p.Id);
+            p.UserId = null;
+            copied = false;
+        }, "Nuovo codice pronto.");
+    }
+
+    private string InviteText(SchoolPerson p) =>
+        $"Ciao! Questo è l'invito alla scuola di musica di {School!.BandName} su diAPPason, per {p.FullName}." +
+        $"\n\nApri questo link e registrati, oppure accedi se hai già un account (chi fa parte della banda usa lo stesso):\n{Nav.BaseUri}invito/{p.InviteCode}" +
+        "\n\nIl link vale una volta sola. Per installare l'app: con Chrome su Android menu ⋮ e \"Installa app\"; con Safari su iPhone Condividi e \"Aggiungi alla schermata Home\".";
+
+    private async Task Copy(SchoolPerson p)
+    {
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", $"{Nav.BaseUri}invito/{p.InviteCode}");
+        copied = true;
+    }
+}

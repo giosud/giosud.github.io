@@ -30,8 +30,8 @@ else
         <FieldBox Label="Telefono"><input type="tel" autocomplete="tel" @bind="profile.Phone" @bind:event="oninput" /></FieldBox>
         @if (Dirty) { <button type="button" class="bt bt-primary" disabled="@string.IsNullOrWhiteSpace(profile.FullName)" @onclick="Save">Salva</button> }
 
-        <span class="eyebrow">I miei strumenti</span>
-        @if (bandList is { Count: 0 }) { <p class="sub">Non fai ancora parte di nessuna banda.</p> }
+        @if (bandList is not { Count: 0 } || Ctx.ExternalSchool is null) { <span class="eyebrow">I miei strumenti</span> }
+        @if (bandList is { Count: 0 } && Ctx.ExternalSchool is null) { <p class="sub">Non fai ancora parte di nessuna banda.</p> }
         @foreach (var b in bandList ?? new()) { <MyBandInstruments Band="b" @key="b.Id" /> }
 
         <span class="eyebrow">Aspetto</span>
@@ -58,7 +58,7 @@ else
 
     <Dialog Open="confirmDelete" Title="Eliminare l'account?">
         <ChildContent>
-            <p>Verranno cancellati per sempre il tuo profilo, la foto, le iscrizioni alle bande con strumenti, presenze e voti, le notifiche e i dispositivi collegati. Gli avvisi e i contenuti che hai scritto restano nella banda senza il tuo nome.</p>
+            <p>Verranno cancellati per sempre il tuo profilo, la foto, le iscrizioni alle bande con strumenti, presenze e voti, l'accesso alla scuola di musica, le notifiche e i dispositivi collegati. Gli avvisi e i contenuti che hai scritto restano nella banda senza il tuo nome.</p>
             <p class="note">Non si può annullare. Per tornare dovrai registrarti di nuovo e farti invitare.</p>
         </ChildContent>
         <Buttons>
@@ -67,7 +67,7 @@ else
         </Buttons>
     </Dialog>
 }
-<BottomTabBar />
+<BottomTabBar Active="profilo" />
 
 @code {
     private Profile? profile;
@@ -153,7 +153,7 @@ else
             savedKey = Key;
             bandList = await Bands.GetMyBandsAsync();
             adminOf = bandList.FirstOrDefault(b => b.Role == "admin")?.Name;
-            if (Ctx.Current is null) await Ctx.LoadAsync();
+            if (Ctx.Current is null && Ctx.ExternalSchool is null) await Ctx.LoadAsync();
         }
         catch (Exception ex) { error = BandService.ErrorText(ex); }
     }

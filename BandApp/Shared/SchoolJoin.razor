@@ -1,0 +1,97 @@
+@* Invito della scuola: collega la scheda di un allievo o di un insegnante all'account di chi apre il link *@
+@inject SchoolService Schools
+@inject BandService Bands
+@inject BandContext Ctx
+@inject PendingInvite Pending
+@inject Supabase.Client Db
+@inject NavigationManager Nav
+
+<StatusMessages Error="@error" />
+@if (loading) { <p class="loading"><span class="spin"></span></p> }
+else if (invite is null)
+{
+    <img class="app-mark" src="icon-192.png" alt="" />
+    <h1>Invito non valido</h1>
+    <p>Il codice <b class="code">@Code</b> non è valido o è già stato usato. Chiedi un nuovo invito alla scuola.</p>
+    <a class="bt bt-outline bt-block" href="">Vai all'app</a>
+}
+else
+{
+    <img class="app-mark" src="icon-192.png" alt="" />
+    <h1>Scuola di musica</h1>
+    <p><b>@invite.BandName</b><br /><span class="sub">@(invite.Kind == "teacher" ? "insegnante" : "allievo"): @invite.FullName</span></p>
+    @if (Db.Auth.CurrentSession is not null)
+    {
+        <p>Entri con l'account <b>@(me?.FullName ?? "")</b> <span class="sub d-block">@Db.Auth.CurrentUser?.Email</span></p>
+        <label class="panel text-start d-flex gap-2"><Check @bind-Value="accepted" Label="Ho letto l'informativa sulla privacy" /><span>Ho letto l'<a href="privacy.html" target="_blank" rel="noopener">informativa sulla privacy</a></span></label>
+        <button type="button" class="bt bt-primary bt-block" disabled="@(!accepted || busy)" @onclick="Join">Entra nella scuola</button>
+        <button type="button" class="bt bt-outline bt-block" disabled="@busy" @onclick="OtherAccount">Usa un altro account</button>
+        <p class="sub">Se fai già parte della banda usa lo stesso account: non serve registrarsi di nuovo.</p>
+    }
+    else
+    {
+        <a class="bt bt-primary bt-block" href="accesso?registrati=1">Crea il mio account</a>
+        <a class="bt bt-outline bt-block" href="accesso">Ho già un account</a>
+        <p class="sub">Se fai già parte della banda, accedi con lo stesso account.</p>
+    }
+    <button type="button" class="bt bt-link" @onclick="Decline">No, grazie</button>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Code { get; set; } = "";
+
+    private SchoolInvite? invite;
+    private Profile? me;
+    private bool loading = true, busy, accepted;
+    private string? error, loadedCode;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedCode == Code) return;
+        loadedCode = Code;
+        loading = true;
+        try
+        {
+            invite = await Schools.GetInviteAsync(Code);
+            Pending.Code = invite is null ? null : Code;
+            if (invite is not null && Db.Auth.CurrentSession is not null) me = await Bands.GetMyProfileAsync();
+        }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+        loading = false;
+    }
+
+    private async Task Join()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            var bandId = await Schools.JoinAsync(Code, accepted);
+            Pending.Code = null;
+            await Ctx.LoadSchoolsAsync(refresh: true);
+            Nav.NavigateTo($"bande/{bandId}/scuola");
+        }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+        busy = false;
+    }
+
+    private async Task OtherAccount()
+    {
+        busy = true;
+        try
+        {
+            await Db.Auth.SignOut(Supabase.Gotrue.Constants.SignOutScope.Local);
+            Ctx.Clear();
+            Pending.Code = Code;   // dopo l'accesso si torna qui
+            Nav.NavigateTo("accesso");
+        }
+        catch (Exception ex) { error = BandService.ErrorText(ex); }
+        busy = false;
+    }
+
+    private void Decline()
+    {
+        Pending.Code = null;
+        Nav.NavigateTo("");
+    }
+}
