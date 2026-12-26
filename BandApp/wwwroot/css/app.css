@@ -218,6 +218,8 @@ svg.ic { flex: none; display: block; }
 .st { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; color: #fff; background: var(--off); }
 .st.ok { background: var(--ok); }
 .st.no { background: var(--primary); }
+.st.school { background: var(--gold-bg); color: var(--gold-fg); }
+.lrow.cancelled .t { text-decoration: line-through; color: var(--sub); }
 .stack { display: flex; flex-direction: column; gap: .5rem; }
 .rows-in { display: flex; flex-direction: column; }
 .rows-in > * + * { border-top: 1px solid var(--line); }

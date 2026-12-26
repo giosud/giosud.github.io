@@ -8,11 +8,11 @@
 
 @if (!Loaded || School is null || l is null)
 {
-    <PageState Loaded="Loaded" Title="Lezione" Back="@Root" Message="Lezione non trovata: forse è stata tolta dall'orario." />
+    <PageState Loaded="Loaded" Title="Lezione" Back="@From" Message="Lezione non trovata: forse è stata tolta dall'orario." />
 }
 else
 {
-    <AppTopBar Title="@(l.Student ?? l.Course)" Detail="true" Back="@Root">
+    <AppTopBar Title="@(l.Student ?? l.Course)" Detail="true" Back="@From">
         <Chips><span class="chip">@Dates.Short(l.Starts) · @l.Start-@l.End</span></Chips>
         <Actions>@if (l.CanEdit && !AnyMarked) { <button type="button" class="tb-btn" aria-label="Sposta o annulla" title="Sposta o annulla" @onclick="OpenEdit"><Icon Name="edit" /></button> }</Actions>
     </AppTopBar>
@@ -86,6 +86,10 @@ else
 }
 
 @code {
+    /// <summary>Da dove si è aperta la lezione: con ?da=agenda o ?da=home la freccia torna lì.</summary>
+    [SupplyParameterFromQuery(Name = "da")] public string? FromQuery { get; set; }
+    private string From => FromQuery is "agenda" or "home" ? $"bande/{BandId}/{FromQuery}" : Root;
+
     [Parameter] public Guid LessonId { get; set; }
 
     private SchoolLessonDetail? l;

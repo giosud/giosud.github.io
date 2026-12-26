@@ -200,6 +200,17 @@ public class SchoolLesson
     [JsonIgnore] public string Who => Student ?? $"{Class} · {(ClassSize == 1 ? "1 allievo" : $"{ClassSize} allievi")}";
 }
 
+/// <summary>Una propria lezione nell'agenda o nella Home: da allievo o, se Teaching, da insegnante.</summary>
+public record OwnLesson(SchoolLesson Lesson, bool Teaching)
+{
+    public string Title => Teaching && Lesson.Student is { } s ? $"Lezione · {s}" : $"Lezione di {Lesson.Course}";
+    public string Detail => string.Join(" · ", new[]
+    {
+        Teaching ? (Lesson.Student is null ? Lesson.Who : $"{Lesson.Course} {Lesson.Class}") : Lesson.StudentId is null ? "di gruppo" : null,
+        Teaching ? null : Lesson.Teacher,
+    }.Where(x => !string.IsNullOrEmpty(x)));
+}
+
 /// <summary>Una lezione aperta, con l'appello.</summary>
 public class SchoolLessonDetail : SchoolLesson
 {

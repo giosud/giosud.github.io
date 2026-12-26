@@ -120,6 +120,25 @@ public class SchoolService
     public async Task<List<SchoolLesson>> GetLessonsAsync(Guid bandId, DateOnly from, DateOnly to, Guid? studentId = null) =>
         await Read<List<SchoolLesson>>("school_lesson_list", new() { ["p_band_id"] = bandId, ["p_from"] = Iso(from), ["p_to"] = Iso(to), ["p_student_id"] = studentId }) ?? new();
 
+    /// <summary>Solo le proprie lezioni, da allievo e da insegnante. Direzione e segreteria, che possono leggerle tutte, qui non vedono quelle degli altri.</summary>
+    public async Task<List<OwnLesson>> GetOwnLessonsAsync(MySchool me, DateOnly from, DateOnly to)
+    {
+        if (me.NeedsPrivacy) return new();   // prima va accettata l'informativa, dalla pagina della scuola
+        var studying = me.StudentId is { } student ? GetLessonsAsync(me.BandId, from, to, student) : Task.FromResult(new List<SchoolLesson>());
+        var teaching = new List<SchoolLesson>();
+        if (me.TeacherId is { } teacher)
+        {
+            teaching = await GetLessonsAsync(me.BandId, from, to);
+            if (me.IsStaff)
+            {
+                var mine = (await GetDataAsync(me.BandId)).Classes.Where(c => c.TeacherId == teacher).Select(c => c.Id).ToHashSet();
+                teaching = teaching.Where(l => mine.Contains(l.ClassId)).ToList();
+            }
+        }
+        return teaching.Select(l => new OwnLesson(l, true)).Concat((await studying).Select(l => new OwnLesson(l, false)))
+            .DistinctBy(x => x.Lesson.Id).OrderBy(x => x.Lesson.Starts).ToList();
+    }
+
     public Task<SchoolLessonDetail?> GetLessonAsync(Guid id) => Read<SchoolLessonDetail>("school_lesson", new() { ["p_lesson_id"] = id });
 
     public Task SaveRegisterAsync(Guid lessonId, string? topic, string? homework, IEnumerable<SchoolRosterRow> roster) =>

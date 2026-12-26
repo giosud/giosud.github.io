@@ -28,7 +28,8 @@ else if (Ctx.ExternalSchool is { } s)
 {
     <nav class="tabbar no-print" aria-label="Sezioni">
         @Tab("banda", "Scuola", "school", $"bande/{s.BandId}/scuola")
-        @if (s.Works) { @Tab("scuola-orario", "Orario", "calendar", $"bande/{s.BandId}/scuola/orario") }
+        @if (s.IsStudent || s.IsTeacher) { @Tab("agenda", "Agenda", "calendar", $"bande/{s.BandId}/agenda") }
+        @if (s.Works) { @Tab("scuola-orario", "Orario", "clock", $"bande/{s.BandId}/scuola/orario") }
         @Tab("notifiche", "Notifiche", "bell", "notifiche")
         @Tab("profilo", "Profilo", "users", "profilo")
     </nav>
