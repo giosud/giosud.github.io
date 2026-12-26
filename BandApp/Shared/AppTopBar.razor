@@ -14,7 +14,7 @@
         else
         {
             <button type="button" class="tb-logo" aria-label="Le mie bande" title="Le mie bande" @onclick="() => bandsOpen = true">
-                <BandLogo Url="@Ctx.Current?.LogoUrl" Name="@(Ctx.Current?.Name ?? "diAPPason")" Size="36" />
+                <BandLogo Url="@(Ctx.Current is { } c ? c.LogoUrl : Ctx.ExternalSchool?.LogoUrl)" Name="@(Ctx.Current?.Name ?? Ctx.ExternalSchool?.BandName ?? "diAPPason")" Size="36" />
             </button>
         }
         <h1 tabindex="-1">@(Title ?? Ctx.Current?.Name ?? "diAPPason")</h1>
@@ -40,20 +40,29 @@
             @if (b.Id == Ctx.Current?.Id) { <span class="st ok"><Icon Name="check" Size="15" /></span> } else { <Icon Name="right" Size="18" /> }
         </button>
     }
+    @* scuole di musica di bande di cui non si fa parte: per le altre la scuola è una sezione della banda *@
+    @foreach (var s in Ctx.Schools.Where(s => !s.IsMember))
+    {
+        <button type="button" class="lrow flat" @onclick="() => OpenSchool(s.BandId)">
+            <BandLogo Url="@s.LogoUrl" Name="@s.BandName" Size="40" />
+            <span class="body"><span class="t">@s.BandName</span><span class="s">Scuola di musica</span></span>
+            @if (Ctx.Current is null && s.BandId == Ctx.ExternalSchool?.BandId) { <span class="st ok"><Icon Name="check" Size="15" /></span> } else { <Icon Name="right" Size="18" /> }
+        </button>
+    }
     @if (joinOpen)
     {
         <form class="stack mt-3" @onsubmit="Join" @onsubmit:preventDefault="true">
-            <FieldBox Label="Codice ricevuto dalla banda" Bad="@(joinError is not null)">
-                <input class="text-uppercase" maxlength="8" placeholder="Es. AB12CD34" autocomplete="off" @bind="code" @bind:event="oninput" />
+            <FieldBox Label="Codice ricevuto dalla banda o dalla scuola" Bad="@(joinError is not null)">
+                <input class="text-uppercase" maxlength="10" placeholder="Es. AB12CD34" autocomplete="off" @bind="code" @bind:event="oninput" />
             </FieldBox>
             @if (joinError is not null) { <p class="err">@joinError</p> }
-            <button class="bt bt-primary bt-block" type="submit" disabled="@(busy || string.IsNullOrWhiteSpace(code))">Entra nella banda</button>
+            <button class="bt bt-primary bt-block" type="submit" disabled="@(busy || string.IsNullOrWhiteSpace(code))">Entra con il codice</button>
         </form>
     }
     else
     {
         <button type="button" class="lrow flat" @onclick="() => joinOpen = true">
-            <span class="sq"><Icon Name="key" /></span><span class="body"><span class="t">Entra con un codice</span><span class="s">quello ricevuto dalla banda</span></span>
+            <span class="sq"><Icon Name="key" /></span><span class="body"><span class="t">Entra con un codice</span><span class="s">quello ricevuto dalla banda o dalla scuola</span></span>
         </button>
     }
     <a class="lrow flat" href="bande/nuova">
@@ -62,6 +71,12 @@
 </ActionSheet>
 
 @code {
+    private void OpenSchool(Guid bandId)
+    {
+        bandsOpen = false;
+        Nav.NavigateTo($"bande/{bandId}/scuola");
+    }
+
     /// <summary>Titolo della pagina (se manca, il nome della banda).</summary>
     [Parameter] public string? Title { get; set; }
     /// <summary>Pagina a cui torna la freccia; se manca, a sinistra c'è il logo della banda.</summary>
@@ -95,6 +110,14 @@
     private async Task Join()
     {
         joinError = null;
+        if (SchoolService.IsSchoolCode(code))
+        {
+            var school = code.Trim().ToUpperInvariant();
+            code = "";
+            bandsOpen = joinOpen = false;
+            Nav.NavigateTo($"invito/{school}");
+            return;
+        }
         busy = true;
         try
         {

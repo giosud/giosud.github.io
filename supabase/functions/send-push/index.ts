@@ -18,7 +18,9 @@ Deno.serve(async (req) => {
 
   const { data: subs, error } = await admin.from("push_subscriptions").select("*").eq("user_id", n.user_id);
   if (error) console.error("lettura iscrizioni fallita", error.message);
-  const url = n.inventory_item_id ? `bande/${n.band_id}/inventario?oggetto=${n.inventory_item_id}`
+  const url = n.school_lesson_id ? `bande/${n.band_id}/scuola/lezioni/${n.school_lesson_id}`
+    : n.is_school ? `bande/${n.band_id}/scuola`
+    : n.inventory_item_id ? `bande/${n.band_id}/inventario?oggetto=${n.inventory_item_id}`
     : n.poll_id ? `bande/${n.band_id}/sondaggi?sondaggio=${n.poll_id}`
     : n.post_id ? `bande/${n.band_id}/bacheca/${n.post_id}`
     : n.event_id ? `bande/${n.band_id}/eventi/${n.event_id}`

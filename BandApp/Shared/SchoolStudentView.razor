@@ -1,0 +1,108 @@
+@* "La mia scuola": lezioni, compiti, testi e presenze di un allievo. La usa l'allievo per sé e chi lo segue dalla sua scheda. *@
+@inject SchoolService Schools
+
+@if (lessons is null) { <p class="loading"><span class="spin"></span></p> }
+else
+{
+    var next = lessons.Where(l => !l.Cancelled && l.Ends > Now).OrderBy(l => l.Starts).FirstOrDefault();
+    var homework = lessons.Where(l => l.Starts <= Now && !string.IsNullOrWhiteSpace(l.Homework)).GroupBy(l => l.ClassId).Select(g => g.OrderBy(l => l.Starts).Last()).OrderBy(l => l.Starts).ToList();
+    var c = Attendances.Count(lessons.Where(l => l.MyStatus is not null).Select(l => (l.MyStatus!, l.MyJustified)));
+
+    @if (next is not null)
+    {
+        <a class="panel tint-gold d-block" href="@($"bande/{BandId}/scuola/lezioni/{next.Id}")">
+            <span class="eyebrow">Prossima lezione · @Dates.Until(next.Starts, next.Ends, Now)</span>
+            <div class="serif fs-5">@Dates.Long(next.Starts), @next.Start-@next.End</div>
+            <div>@next.Course@(next.StudentId is null ? " · lezione di gruppo" : "")@(next.Teacher is { } t ? $" · {t}" : "")</div>
+        </a>
+    }
+    else { <p class="empty">Nessuna lezione in programma.</p> }
+
+    @if (homework.Count > 0)
+    {
+        <span class="eyebrow">Compiti</span>
+        @foreach (var h in homework)
+        {
+            <section class="panel" @key="h.Id"><b>@h.Course</b> <span class="sub">dalla lezione di @Dates.Short(h.Starts)</span><div style="white-space: pre-line">@h.Homework</div></section>
+        }
+    }
+
+    @foreach (var k in closures.Where(k => k.EndsOn >= DateOnly.FromDateTime(Now) && k.StartsOn <= DateOnly.FromDateTime(Now).AddDays(30)))
+    {
+        <section class="panel tint-gold" @key="k.Id"><b>@k.Name</b> · scuola chiusa @k.Period</section>
+    }
+
+    @if (grades.Count > 0)
+    {
+        <span class="eyebrow">I miei voti</span>
+        <section class="panel">
+            @foreach (var g in (allGrades ? grades : grades.TakeLast(5)))
+            {
+                <SchoolGradeRow @key="g.Id" Grade="g" ShowCourse="true" />
+            }
+            @if (grades.Count > 5 && !allGrades) { <button type="button" class="bt bt-link bt-sm p-0 mt-2" @onclick="() => allGrades = true">Mostra tutti i voti</button> }
+        </section>
+    }
+
+    @if (books.Count > 0)
+    {
+        <span class="eyebrow">Testi</span>
+        <section class="panel inv-kv">@foreach (var b in books) { <div @key="b.Id"><b class="text-start">@b.Title</b><span class="text-end">@string.Join(" · ", new[] { b.Author, b.Course }.Where(x => !string.IsNullOrWhiteSpace(x)))</span></div> }</section>
+    }
+
+    <span class="eyebrow">Presenze</span>
+    @if (c.Held == 0) { <p class="note">Non ci sono ancora lezioni con l'appello.</p> }
+    else
+    {
+        <div class="inv-stats">
+            <div><b>@c.Percent%</b><small>frequenza</small></div>
+            <div><b>@c.Justified</b><small>assenze giustificate</small></div>
+            <div><b class="@(c.Unjustified > 0 ? "red" : "")">@c.Unjustified</b><small>da giustificare</small></div>
+        </div>
+    }
+
+    <Segmented Items="Tabs" Value="@tab" ValueChanged="v => tab = v" />
+    var shown = (tab == "next" ? lessons.Where(l => l.Ends > Now).OrderBy(l => l.Starts).Take(12) : lessons.Where(l => l.Ends <= Now)).ToList();
+    @if (shown.Count == 0) { <p class="empty">Nessuna lezione.</p> }
+    <SchoolLessonList Lessons="shown" BandId="BandId" Now="Now" ForStudent="true" />
+}
+
+@code {
+    private static readonly (string, string)[] Tabs = { ("next", "Prossime"), ("past", "Svolte") };
+
+    [Parameter, EditorRequired] public Guid BandId { get; set; }
+    [Parameter, EditorRequired] public Guid StudentId { get; set; }
+    /// <summary>L'allievo guarda la propria pagina: si aggiungono i voti che l'insegnante ha reso visibili.</summary>
+    [Parameter] public bool Own { get; set; }
+    [Parameter] public DateTime Now { get; set; }
+    [Parameter] public EventCallback<string> OnError { get; set; }
+
+    private List<SchoolLesson>? lessons;
+    private List<SchoolBook> books = new();
+    private List<SchoolGrade> grades = new();
+    private List<SchoolClosure> closures = new();
+    private bool allGrades;
+    private string tab = "next";
+    private Guid loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedFor == StudentId) return;
+        loadedFor = StudentId;
+        try
+        {
+            var today = DateOnly.FromDateTime(Now);
+            var l = Schools.GetLessonsAsync(BandId, today.AddMonths(-13), today.AddMonths(13), StudentId);
+            books = await Schools.GetStudentBooksAsync(StudentId);
+            // voti e chiusure arrivano con lo script 02: finché manca, la pagina funziona senza
+            try
+            {
+                closures = (await Schools.GetDataAsync(BandId)).Closures;
+                if (Own) grades = await Schools.GetMyGradesAsync(BandId);
+            }
+            catch { }
+            lessons = await l;
+        }
+        catch (Exception ex) { lessons = new(); await OnError.InvokeAsync(BandService.ErrorText(ex)); }
+    }
+}

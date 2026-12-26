@@ -1,0 +1,159 @@
+@page "/bande/{BandId:guid}/scuola/corsi"
+@attribute [Authorize]
+@inherits SchoolPageBase
+@inject IJSRuntime JS
+
+<PageTitle>Corsi e classi - diAPPason</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || School is null || !School.Works)
+{
+    <PageState Loaded="Loaded" Title="Corsi e classi" Back="@Root" Message="Non hai il permesso di vedere questa pagina." />
+}
+else
+{
+    <AppTopBar Title="Corsi e classi" Detail="true" Back="@BackUrl" />
+    <div class="page">
+        @if (IsNext) { <section class="panel tint-gold">Stai modificando l'anno <b>@Data.Year?.Name</b>, in preparazione. L'anno in corso non cambia.</section> }
+        else { <SchoolNav School="School" Data="Data" Active="corsi" /> }
+        @if (Data.Year is null) { <p class="empty">Prima va impostato l'anno scolastico, dalla pagina iniziale della scuola.</p> }
+        else
+        {
+            @if (School.CanOrganize) { <button type="button" class="bt bt-primary bt-block" @onclick="() => OpenCourse(null)"><Icon Name="plus" Size="18" /> Nuovo corso</button> }
+            @if (Data.Courses.Count == 0) { <p class="empty">Nessun corso. Un corso è uno strumento oppure teoria e solfeggio.</p> }
+            @foreach (var c in Data.Courses.OrderBy(c => c.Kind).ThenBy(c => c.Name, Comparer<string>.Create(InstrumentSort.Compare)))
+            {
+                var classes = Data.Classes.Where(k => k.CourseId == c.Id).OrderBy(k => k.Name, Comparer<string>.Create(InstrumentSort.Compare)).ToList();
+                @if (!School.IsStaff && classes.Count == 0) { continue; }
+                <section class="panel" @key="c.Id">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <b class="serif fs-5">@c.Name</b>
+                        @if (School.CanOrganize) { <button type="button" class="ibtn" aria-label="@($"Modifica il corso {c.Name}")" @onclick="() => OpenCourse(c)"><Icon Name="edit" /></button> }
+                    </div>
+                    @foreach (var k in classes)
+                    {
+                        var n = Data.StudentsOf(k.Id).Count;
+                        <ListRow @key="k.Id" Flat="true" Title="@k.Name" Sub="@($"{Data.TeacherOf(k.Id)} · {(n == 1 ? "1 allievo" : $"{n} allievi")}")" Chevron="School.CanOrganize" OnClick="() => { if (School.CanOrganize) OpenClass(c, k); }" />
+                    }
+                    @if (School.CanOrganize) { <button type="button" class="bt bt-link bt-sm p-0 mt-2" @onclick="() => OpenClass(c, null)"><Icon Name="plus" Size="16" /> Aggiungi una classe</button> }
+                </section>
+            }
+        }
+    </div>
+    <BottomTabBar Active="banda" />
+
+    <ActionSheet @bind-Open="courseOpen" Title="@(courseId is null ? "Nuovo corso" : "Modifica corso")">
+        <div class="stack">
+        <Segmented Items="Kinds" Value="@kind" ValueChanged="v => { kind = v; AutoName(); }" />
+        @if (kind == SchoolCourse.Instrument)
+        {
+            <FieldBox Label="Strumento" Required="true">
+                <select value="@instrumentId" @onchange="e => { instrumentId = Guid.TryParse((string?)e.Value, out var g) ? g : null; AutoName(); }">
+                    <option value="">Scegli…</option>
+                    @foreach (var i in Choices) { <option value="@i.Id">@CourseName(i)</option> }
+                </select>
+            </FieldBox>
+        }
+        <FieldBox Label="Nome del corso" Required="true"><input maxlength="80" @bind="name" @bind:event="oninput" /></FieldBox>
+        <button type="button" class="bt bt-primary bt-block" disabled="@(Busy || string.IsNullOrWhiteSpace(name) || (kind == SchoolCourse.Instrument && instrumentId is null))" @onclick="SaveCourse">Salva</button>
+        @if (courseId is not null) { <button type="button" class="bt bt-link" disabled="@Busy" @onclick="DeleteCourse"><Icon Name="trash" Size="16" /> Elimina il corso</button> }
+        </div>
+    </ActionSheet>
+
+    <ActionSheet @bind-Open="classOpen" Title="@($"{course?.Name}: {(classId is null ? "nuova classe" : "modifica classe")}")">
+        <div class="stack">
+        <FieldBox Label="Nome della classe" Required="true"><input maxlength="60" placeholder="Es. Classe 1" @bind="name" @bind:event="oninput" /></FieldBox>
+        <FieldBox Label="Insegnante">
+            <select value="@teacherId" @onchange="e => teacherId = Guid.TryParse((string?)e.Value, out var g) ? g : null">
+                <option value="">Da assegnare</option>
+                @foreach (var t in Data.Teachers.Where(t => !Data.Dropped.Contains(t.Id))) { <option value="@t.Id">@t.FullName</option> }
+            </select>
+        </FieldBox>
+        @if (Data.Teachers.Count == 0) { <a class="bt bt-link bt-sm" href="@($"{Root}/insegnanti?nuovo=1")">Aggiungi prima un insegnante</a> }
+        <span class="eyebrow">Allievi · @members.Count</span>
+        @if (Data.Students.Count == 0) { <p class="note">Non ci sono ancora allievi: li aggiungi da «Allievi».</p> }
+        @foreach (var s in Data.Students.Where(s => !Data.Dropped.Contains(s.Id)))
+        {
+            var id = s.Id;
+            <Toggle @key="id" Value="@members.Contains(id)" ValueChanged="on => { if (on) members.Add(id); else members.Remove(id); }" Title="@s.FullName" />
+        }
+        <button type="button" class="bt bt-primary bt-block" disabled="@(Busy || string.IsNullOrWhiteSpace(name))" @onclick="SaveClass">Salva</button>
+        @if (classId is not null) { <button type="button" class="bt bt-link" disabled="@Busy" @onclick="DeleteClass"><Icon Name="trash" Size="16" /> Elimina la classe</button> }
+        <p class="note">Se togli un allievo, il suo orario individuale in questa classe si cancella. Le presenze già registrate restano.</p>
+        </div>
+    </ActionSheet>
+}
+
+@code {
+    private static readonly (string, string)[] Kinds = { (SchoolCourse.Instrument, "Strumento"), (SchoolCourse.Theory, "Teoria e solfeggio") };
+
+    private List<Instrument> instruments = new();
+    private bool courseOpen, classOpen;
+    private SchoolCourse? course;
+    private Guid? courseId, classId, instrumentId, teacherId;
+    private string kind = SchoolCourse.Instrument, name = "", autoName = "";
+    private HashSet<Guid> members = new();
+
+    /// <summary>In banda ci sono "Clarinetto 1" e "Clarinetto 2": a scuola si studia il clarinetto, quindi se ne mostra uno solo.</summary>
+    private IEnumerable<Instrument> Choices => instruments.OrderByDescending(i => i.Id == instrumentId).DistinctBy(CourseName).OrderBy(i => i.SortOrder);
+    private static string CourseName(Instrument i) => InstrumentSort.Key(i.Name).Base;
+
+    protected override async Task LoadAsync()
+    {
+        if (!School!.Works) return;
+        Data = await LoadDataAsync();
+        if (School.CanOrganize) instruments = (await Bands.GetInstrumentsAsync(BandId)).Where(i => !i.IsGroup && i.Name != "Direttore").ToList();
+    }
+
+    private void OpenCourse(SchoolCourse? c)
+    {
+        (courseId, kind, instrumentId, name) = (c?.Id, c?.Kind ?? SchoolCourse.Instrument, c?.InstrumentId, c?.Name ?? "");
+        autoName = "";
+        courseOpen = true;
+    }
+
+    /// <summary>Propone il nome dello strumento, finché non se ne scrive uno diverso.</summary>
+    private void AutoName()
+    {
+        if (name != "" && name != autoName) return;
+        name = autoName = kind == SchoolCourse.Theory ? "Teoria e solfeggio" : instruments.FirstOrDefault(i => i.Id == instrumentId) is { } i ? CourseName(i) : "";
+    }
+
+    private void OpenClass(SchoolCourse c, SchoolClass? k)
+    {
+        (course, classId, teacherId) = (c, k?.Id, k?.TeacherId);
+        name = k?.Name ?? $"Classe {Data.Classes.Count(x => x.CourseId == c.Id) + 1}";
+        members = k is null ? new() : Data.StudentsOf(k.Id).Select(s => s.Id).ToHashSet();
+        classOpen = true;
+    }
+
+    private async Task SaveCourse()
+    {
+        if (!await Run(() => Schools.SaveCourseAsync(BandId, courseId, kind, instrumentId, name))) return;
+        courseOpen = false;
+        await Run(LoadAsync, "Corso salvato.");
+    }
+
+    private async Task SaveClass()
+    {
+        if (!await Run(() => IsNext && classId is null ? Schools.AddNextClassAsync(BandId, course!.Id, teacherId, name, members) : Schools.SaveClassAsync(BandId, classId, course!.Id, teacherId, name, members))) return;
+        classOpen = false;
+        await Run(LoadAsync, "Classe salvata.");
+    }
+
+    private async Task DeleteCourse()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", IsNext ? "Il corso vale anche per l'anno in corso: eliminandolo si cancellano per sempre le classi, le lezioni, le presenze e i voti di tutti e due gli anni. Eliminarlo?" : "Eliminare il corso? Si cancellano per sempre anche le sue classi, l'orario, le lezioni, le presenze e i voti. Le schede degli allievi restano.")) return;
+        if (!await Run(() => Schools.DeleteCourseAsync(courseId!.Value))) return;
+        courseOpen = false;
+        await Run(LoadAsync, "Corso eliminato.");
+    }
+
+    private async Task DeleteClass()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Eliminare la classe? Si cancellano per sempre anche l'orario, le lezioni, le presenze e i voti della classe. Le schede degli allievi restano.")) return;
+        if (!await Run(() => Schools.DeleteClassAsync(classId!.Value))) return;
+        classOpen = false;
+        await Run(LoadAsync, "Classe eliminata.");
+    }
+}

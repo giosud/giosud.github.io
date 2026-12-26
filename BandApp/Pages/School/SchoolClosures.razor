@@ -1,0 +1,116 @@
+@page "/bande/{BandId:guid}/scuola/chiusure"
+@attribute [Authorize]
+@inherits SchoolPageBase
+@inject IJSRuntime JS
+
+<PageTitle>Chiusure - diAPPason</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || School is null || !School.CanOrganize || !Data.HasPart2)
+{
+    <PageState Loaded="Loaded" Title="Chiusure" Back="@Root" Message="Non hai il permesso di gestire le chiusure." />
+}
+else
+{
+    <AppTopBar Title="Chiusure" Detail="true" Back="@Root" />
+    <div class="page">
+        <SchoolNav School="School" Data="Data" Active="chiusure" />
+        <button type="button" class="bt bt-primary bt-block" @onclick="() => Open(null, string.Empty, Today, Today)"><Icon Name="plus" Size="18" /> Nuova chiusura</button>
+        @if (Data.Closures.Count == 0) { <p class="empty">Nessuna chiusura: le lezioni si svolgono anche nei giorni di festa.</p> }
+        @foreach (var k in Data.Closures.OrderBy(k => k.StartsOn))
+        {
+            <ListRow @key="k.Id" Title="@k.Name" Sub="@($"{k.Period} {k.EndsOn.Year}")" OnClick="() => Open(k.Id, k.Name, k.StartsOn, k.EndsOn)">
+                <Left><span class="sq"><Icon Name="calendar" /></span></Left>
+                <Right>@if (k.EndsOn < Today) { <span class="poll-pill done">Passata</span> }</Right>
+            </ListRow>
+        }
+        @if (Suggestions.Any())
+        {
+            <span class="eyebrow">Aggiungi in fretta</span>
+            <div class="fchips wrap">
+                @foreach (var x in Suggestions) { <button type="button" class="fchip dash" @onclick="() => Open(null, x.Name, x.From, x.To)"><Icon Name="plus" Size="14" /> @x.Name</button> }
+            </div>
+            <p class="note">Le date sono una proposta: controllale prima di salvare, soprattutto quelle delle vacanze.</p>
+        }
+    </div>
+    <BottomTabBar Active="banda" />
+
+    <ActionSheet @bind-Open="open" Title="@(id is null ? "Nuova chiusura" : "Modifica chiusura")">
+        <div class="stack">
+            <FieldBox Label="Nome" Required="true"><input maxlength="60" placeholder="Es. Vacanze di Natale" @bind="name" @bind:event="oninput" /></FieldBox>
+            <div class="two">
+                <FieldBox Label="Dal"><input type="date" @bind="from" @bind:after="() => { if (to < from) to = from; }" /></FieldBox>
+                <FieldBox Label="Al (compreso)"><input type="date" @bind="to" /></FieldBox>
+            </div>
+            <button type="button" class="bt bt-primary bt-block" disabled="@(Busy || string.IsNullOrWhiteSpace(name) || to < from)" @onclick="Save">Salva</button>
+            @if (id is not null) { <button type="button" class="bt bt-link" disabled="@Busy" @onclick="Delete"><Icon Name="trash" Size="16" /> Togli la chiusura</button> }
+            <p class="note">Le lezioni in questi giorni si annullano e gli allievi con l'account ricevono un solo avviso. Quelle con appello o registro restano. Se togli la chiusura, le lezioni tornano in programma.</p>
+        </div>
+    </ActionSheet>
+}
+
+@code {
+    private bool open;
+    private Guid? id;
+    private string name = "";
+    private DateOnly from, to;
+
+    protected override async Task LoadAsync()
+    {
+        if (School!.CanOrganize) Data = await Schools.GetDataAsync(BandId);
+    }
+
+    /// <summary>Feste nazionali e vacanze ancora da venire, nell'anno in corso o in quello in preparazione, non già coperte da una chiusura.</summary>
+    private IEnumerable<(string Name, DateOnly From, DateOnly To)> Suggestions
+    {
+        get
+        {
+            var years = new[] { Data.Year, Data.NextYear }.OfType<SchoolYear>().ToList();
+            return years.SelectMany(y => Enumerable.Range(y.StartsOn.Year, y.EndsOn.Year - y.StartsOn.Year + 1)).Distinct().SelectMany(Holidays)
+                .Where(h => h.From >= Today && years.Any(y => h.From >= y.StartsOn && h.From <= y.EndsOn) && !Data.Closures.Any(k => k.StartsOn <= h.To && k.EndsOn >= h.From))
+                .OrderBy(h => h.From);
+        }
+    }
+
+    private static IEnumerable<(string Name, DateOnly From, DateOnly To)> Holidays(int y)
+    {
+        (string, DateOnly, DateOnly) Day(string n, int m, int d) => ($"{n} {y}", new(y, m, d), new(y, m, d));
+        var easter = Easter(y);
+        yield return ($"Vacanze di Pasqua {y}", easter.AddDays(-3), easter.AddDays(2));
+        yield return Day("25 aprile", 4, 25);
+        yield return Day("1° maggio", 5, 1);
+        yield return Day("2 giugno", 6, 2);
+        yield return Day("Ognissanti", 11, 1);
+        yield return Day("Immacolata", 12, 8);
+        yield return ($"Vacanze di Natale {y}", new(y, 12, 23), new(y + 1, 1, 6));
+    }
+
+    /// <summary>Domenica di Pasqua (calendario gregoriano, algoritmo di Meeus).</summary>
+    private static DateOnly Easter(int y)
+    {
+        int a = y % 19, b = y / 100, c = y % 100, h = (19 * a + b - b / 4 - (b - (b + 8) / 25 + 1) / 3 + 15) % 30;
+        int l = (32 + 2 * (b % 4) + 2 * (c / 4) - h - c % 4) % 7, m = (a + 11 * h + 22 * l) / 451, n = h + l - 7 * m + 114;
+        return new(y, n / 31, n % 31 + 1);
+    }
+
+    private void Open(Guid? i, string n, DateOnly f, DateOnly t)
+    {
+        (id, name, from, to) = (i, n, f, t);
+        open = true;
+    }
+
+    private async Task Save()
+    {
+        if (!await Run(() => Schools.SaveClosureAsync(BandId, id, name, from, to))) return;
+        open = false;
+        await Run(LoadAsync, "Chiusura salvata.");
+    }
+
+    private async Task Delete()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Togliere la chiusura? Le sue lezioni tornano in programma e gli allievi ricevono un avviso.")) return;
+        if (!await Run(() => Schools.DeleteClosureAsync(id!.Value))) return;
+        open = false;
+        await Run(LoadAsync, "Chiusura tolta.");
+    }
+}

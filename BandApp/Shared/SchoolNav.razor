@@ -1,0 +1,40 @@
+@* Sezioni della scuola per chi la segue; l'allievo ha una pagina sola e non le vede *@
+@inject IJSRuntime JS
+
+@if (School.Works)
+{
+    <nav class="fchips" aria-label="Sezioni della scuola" @ref="nav">
+        @Link("", "Oggi")
+        @Link("orario", "Orario")
+        @Link("allievi", "Allievi")
+        @Link("corsi", "Corsi e classi")
+        @if (School.IsStaff) { @Link("insegnanti", "Insegnanti") }
+        @Link("testi", "Testi")
+        @Link("report", "Presenze")
+        @if (Data.HasPart2 && (Data.ReadsGrades || School.IsTeacher)) { @Link("andamento", "Andamento") }
+        @if (Data.HasPart2 && School.CanOrganize) { @Link("chiusure", "Chiusure") }
+    </nav>
+}
+
+@code {
+    [Parameter, EditorRequired] public MySchool School { get; set; } = default!;
+    [Parameter, EditorRequired] public SchoolData Data { get; set; } = default!;
+    [Parameter] public string Active { get; set; } = "";
+
+    private ElementReference nav;
+
+    /// <summary>Se la sezione aperta è fuori vista, fa scorrere i chip fino a mostrarla.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !School.Works) return;
+        try
+        {
+            await using var m = await JS.InvokeAsync<IJSObjectReference>("import", "./js/scorri.js");
+            await m.InvokeVoidAsync("showActive", nav);
+        }
+        catch { /* resta lo scorrimento a mano */ }
+    }
+
+    private RenderFragment Link(string key, string label) =>
+        @<a class="fchip @(Active == key ? "on" : "")" href="@($"bande/{School.BandId}/scuola{(key == "" ? "" : "/" + key)}")" aria-current="@(Active == key ? "page" : null)">@label</a>;
+}

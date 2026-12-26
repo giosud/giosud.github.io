@@ -20,13 +20,29 @@
                 @if (Ctx.CanRead(Features.Uniforms)) { @Sub("Divise", $"bande/{b.Id}/divise") }
                 @if (Ctx.CanRead(Features.Inventory)) { @Sub("Inventario", $"bande/{b.Id}/inventario") }
                 @if (Ctx.CanRead(Features.Polls)) { @Sub("Sondaggi", $"bande/{b.Id}/sondaggi") }
+                @if (Ctx.HasSchool) { @Sub("Scuola", $"bande/{b.Id}/scuola") }
                 @if (b.Role == Roles.Admin) { @Sub("Permessi", $"bande/{b.Id}/permessi") }
             </div>
+        }
+        else if (Ctx.HasSchool)
+        {
+            @Item("banda", "Scuola", "school", $"bande/{b.Id}/scuola", g)
         }
         @if (Ctx.CanAddSomething)
         {
             <div class="fab-slot"><button type="button" class="fab" aria-label="Aggiungi" title="Aggiungi" @onclick="Ctx.RequestAdd"><Icon Name="plus" Size="28" /><span class="fab-label">Aggiungi</span></button></div>
         }
+    </nav>
+}
+else if (Ctx.Current is null && Ctx.ExternalSchool is { } s)
+{
+    var here = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].Trim('/');
+    <nav class="tabbar sidenav no-print" aria-label="Sezioni">
+        <div class="rail-brand"><BandLogo Url="@s.LogoUrl" Name="@s.BandName" Size="34" /><span>@s.BandName</span></div>
+        @Item("scuola", "Scuola", "school", $"bande/{s.BandId}/scuola", here.Contains("/scuola") && !here.EndsWith("/orario") ? "scuola" : "")
+        @if (s.Works) { @Item("orario", "Orario", "calendar", $"bande/{s.BandId}/scuola/orario", here.EndsWith("/orario") ? "orario" : "") }
+        @Item("notifiche", "Notifiche", "bell", "notifiche", here)
+        @Item("profilo", "Profilo", "users", "profilo", here)
     </nav>
 }
 
@@ -46,7 +62,7 @@
             "home" or "bacheca" or "notifiche" => "home",
             "agenda" or "eventi" or "ricorrenze" or "appello-qr" or "statistiche" => "agenda",
             "repertorio" => "brani",
-            "" or "membri" or "strumenti" or "divise" or "inventario" or "sondaggi" or "permessi" => "banda",
+            "" or "membri" or "strumenti" or "divise" or "inventario" or "sondaggi" or "permessi" or "scuola" => "banda",
             _ => "",
         };
     }

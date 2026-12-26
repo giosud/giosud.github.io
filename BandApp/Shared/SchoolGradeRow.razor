@@ -1,0 +1,17 @@
+@* Un voto con giudizio, prova e commento *@
+<div class="lrow flat">
+    <span class="sq" style="font-family: var(--serif); font-size: 1.15rem; font-weight: 700; @(Grade.Value < 6 ? "background: var(--red-bg); color: var(--red-fg)" : "color: var(--text)")">@Grade.Value</span>
+    <span class="body">
+        <span class="t wrap">@Judgements.Of(Grade.Value)</span>
+        <span class="s wrap">@string.Join(" · ", new[] { Dates.Short(Grade.Date.ToDateTime(TimeOnly.MinValue)), ShowCourse ? Grade.Course : null, Judgements.Kind(Grade.Kind) }.Where(x => !string.IsNullOrEmpty(x)))</span>
+        @if (!string.IsNullOrWhiteSpace(Grade.Comment)) { <span class="s wrap">«@Grade.Comment»</span> }
+        @if (!Grade.Visible) { <span class="s wrap">Non visibile all'allievo</span> }
+    </span>
+    @if (OnEdit.HasDelegate) { <button type="button" class="ibtn" aria-label="Modifica il voto" title="Modifica" @onclick="OnEdit"><Icon Name="edit" /></button> }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SchoolGrade Grade { get; set; } = default!;
+    [Parameter] public bool ShowCourse { get; set; }
+    [Parameter] public EventCallback OnEdit { get; set; }
+}

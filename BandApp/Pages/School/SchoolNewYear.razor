@@ -1,0 +1,158 @@
+@page "/bande/{BandId:guid}/scuola/nuovo-anno"
+@* Il nuovo anno si prepara mentre quello in corso continua; aprendolo si cancellano i dati del vecchio *@
+@attribute [Authorize]
+@inherits SchoolPageBase
+@inject IJSRuntime JS
+
+<PageTitle>Nuovo anno - diAPPason</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || School is null || !Data.HasPart2 || Data.Year is null || !(School.IsDirector || (School.CanOrganize && next is not null)))
+{
+    <PageState Loaded="Loaded" Title="Nuovo anno" Back="@Root" Message="Il nuovo anno lo prepara la direzione." />
+}
+else if (next is null)
+{
+    <AppTopBar Title="Nuovo anno" Detail="true" Back="@Root" />
+    <div class="page">
+        <p class="note">L'anno @Data.Year.Name continua normalmente finché non apri quello nuovo.</p>
+        <FieldBox Label="Nome" Required="true"><input maxlength="40" @bind="name" @bind:event="oninput" /></FieldBox>
+        <div class="two">
+            <FieldBox Label="Dal"><input type="date" @bind="from" /></FieldBox>
+            <FieldBox Label="Al"><input type="date" @bind="to" /></FieldBox>
+        </div>
+        <span class="eyebrow">Importa dal @Data.Year.Name</span>
+        <Toggle Value="@students" ValueChanged="v => students = v" Title="Allievi" Sub="@($"{Data.Students.Count}, con il loro account; anno di corso aumentato di uno")" />
+        <Toggle Value="@teachers" ValueChanged="v => teachers = v" Title="Insegnanti" Sub="@($"{Data.Teachers.Count}, con il loro account")" />
+        <Toggle Value="@courses" ValueChanged="v => { courses = v; if (!v) classes = schedule = false; }" Title="Corsi" Sub="@Data.Courses.Count.ToString()" />
+        <Toggle Value="@classes" ValueChanged="v => { classes = v; if (!v) schedule = false; }" Disabled="@(!courses)" Title="Classi" Sub="@($"{Data.Classes.Count}, con i loro allievi e insegnanti")" />
+        <Toggle Value="@books" ValueChanged="v => books = v" Title="Testi" Sub="@Data.Books.Count.ToString()" />
+        <Toggle Value="@schedule" ValueChanged="v => schedule = v" Disabled="@(!classes)" Title="Orario settimanale" Sub="@($"{Data.Slots.Count} orari, con le nuove date")" />
+        <p class="note">Voti, note, presenze, argomenti e compiti non si importano. Quello che non importi si cancella solo quando apri il nuovo anno; chi non continua perde l'accesso alla scuola, ma resta nella banda se ne fa parte.</p>
+    </div>
+    <ActionBar><button type="button" class="bt bt-primary" disabled="@(Busy || string.IsNullOrWhiteSpace(name) || to <= from)" @onclick="Prepare">Prepara il nuovo anno</button></ActionBar>
+}
+else
+{
+    <AppTopBar Title="@($"Anno {next.Year!.Name}")" Detail="true" Back="@Root">
+        <Chips><span class="chip">in preparazione</span></Chips>
+        <Actions>@if (School.IsDirector) { <button type="button" class="tb-btn" aria-label="Nome e date" title="Nome e date" @onclick="() => datesOpen = true"><Icon Name="edit" /></button> }</Actions>
+    </AppTopBar>
+    <div class="page">
+        <p class="note">Dal @next.Year.StartsOn.ToString("d MMMM yyyy", Dates.It) al @next.Year.EndsOn.ToString("d MMMM yyyy", Dates.It). L'anno in corso non cambia e nessuno riceve avvisi.</p>
+        <span class="eyebrow">1. Controlla</span>
+        <ListRow Title="Allievi" Sub="@($"{next.Students.Count(s => !next.Dropped.Contains(s.Id))} continuano, {next.Students.Count(s => next.Dropped.Contains(s.Id))} no")" OnClick="() => { people = true; peopleOpen = true; }"><Left><span class="sq"><Icon Name="users" /></span></Left></ListRow>
+        <ListRow Title="Insegnanti" Sub="@($"{next.Teachers.Count(s => !next.Dropped.Contains(s.Id))} continuano, {next.Teachers.Count(s => next.Dropped.Contains(s.Id))} no")" OnClick="() => { people = false; peopleOpen = true; }"><Left><span class="sq"><Icon Name="user-plus" /></span></Left></ListRow>
+        <ListRow Title="Corsi e classi" Sub="@($"{next.Classes.Count} classi, {next.Classes.Count(c => c.TeacherId is null)} senza insegnante")" Href="@($"{Root}/corsi?anno=nuovo")"><Left><span class="sq"><Icon Name="school" /></span></Left></ListRow>
+        <ListRow Title="Orario settimanale" Sub="@($"{next.Slots.Count} orari")" Href="@($"{Root}/orario?anno=nuovo")"><Left><span class="sq"><Icon Name="clock" /></span></Left></ListRow>
+        <ListRow Title="Chiusure" Sub="vacanze e feste del nuovo anno" Href="@($"{Root}/chiusure")"><Left><span class="sq"><Icon Name="calendar" /></span></Left></ListRow>
+        <p class="note">I nuovi allievi e insegnanti si aggiungono da «Allievi» e «Insegnanti», come sempre: poi li metti nelle classi del nuovo anno.</p>
+
+        @if (School.IsDirector)
+        {
+            <span class="eyebrow">2. Scarica i report del @Data.Year.Name</span>
+            <div class="two">
+                <button type="button" class="bt bt-outline" disabled="@Busy" @onclick="DownloadTrend"><Icon Name="@(gotTrend ? "check" : "table")" Size="18" /> Andamento</button>
+                <button type="button" class="bt bt-outline" disabled="@Busy" @onclick="DownloadAttendance"><Icon Name="@(gotAttendance ? "check" : "table")" Size="18" /> Presenze</button>
+            </div>
+            <p class="note">Dopo l'apertura restano solo questi file.</p>
+
+            <span class="eyebrow">3. Apri il nuovo anno</span>
+            <section class="panel tint-red">
+                <b>Si cancellano per sempre, per il @Data.Year.Name:</b>
+                <div>voti, giudizi e note private; presenze, assenze e giustificazioni; lezioni, argomenti e compiti; le schede di chi non continua@(DroppedNames.Count == 0 ? "" : $" ({string.Join(", ", DroppedNames)})").</div>
+                @if (Data.Year.EndsOn >= Today) { <div class="mt-2"><b>Attenzione:</b> l'anno in corso finisce il @Data.Year.EndsOn.ToString("d MMMM yyyy", Dates.It). Aprendo ora il nuovo anno si chiude subito.</div> }
+            </section>
+            <Toggle Value="@sure" ValueChanged="v => sure = v" Title="Ho capito che la cancellazione è definitiva" Sub="@(gotTrend && gotAttendance ? "report scaricati" : "non hai ancora scaricato tutti i report")" />
+            <button type="button" class="bt bt-primary bt-block" disabled="@(!sure || Busy)" @onclick="OpenYear">Apri l'anno @next.Year.Name</button>
+            <button type="button" class="bt bt-link" disabled="@Busy" @onclick="Discard">Annulla la preparazione</button>
+        }
+    </div>
+    <BottomTabBar Active="banda" />
+
+    <ActionSheet @bind-Open="peopleOpen" Title="@(people ? "Allievi: chi continua?" : "Insegnanti: chi continua?")">
+        @foreach (var p in people ? next.Students : next.Teachers)
+        {
+            var keep = !next.Dropped.Contains(p.Id);
+            <div class="lrow flat" @key="p.Id">
+                <span class="body"><span class="t wrap">@p.FullName</span><span class="s">@(keep ? "continua" : "non continua")</span></span>
+                @if (people && keep) { <label class="sub d-flex align-items-center gap-1">Anno <input type="number" min="1" max="20" class="sc-year" aria-label="@($"Anno di corso di {p.FullName}")" value="@p.CourseYear" @onchange="e => SetPerson(p, true, int.TryParse((string?)e.Value, out var y) ? y : null)" /></label> }
+                <Toggle Value="@keep" ValueChanged="v => SetPerson(p, v, p.CourseYear)" Label="@($"{p.FullName} continua")" Disabled="@Busy" />
+            </div>
+        }
+        <p class="note">Chi non continua esce subito dalle classi del nuovo anno. Se poi lo rimetti, aggiungilo di nuovo alla sua classe.</p>
+    </ActionSheet>
+
+    <ActionSheet @bind-Open="datesOpen" Title="Nome e date">
+        <div class="stack">
+            <FieldBox Label="Nome"><input maxlength="40" @bind="name" @bind:event="oninput" /></FieldBox>
+            <div class="two">
+                <FieldBox Label="Dal"><input type="date" @bind="from" /></FieldBox>
+                <FieldBox Label="Al"><input type="date" @bind="to" /></FieldBox>
+            </div>
+            <button type="button" class="bt bt-primary bt-block" disabled="@(Busy || string.IsNullOrWhiteSpace(name) || to <= from)" @onclick="SaveDates">Salva</button>
+        </div>
+    </ActionSheet>
+}
+
+@code {
+    private SchoolData? next;
+    private string name = "";
+    private DateOnly from, to;
+    private bool students = true, teachers = true, courses = true, classes = true, books = true, schedule = true;
+    private bool people, peopleOpen, datesOpen, gotTrend, gotAttendance, sure;
+
+    private List<string> DroppedNames => next!.Students.Concat(next.Teachers).Where(p => next.Dropped.Contains(p.Id)).Select(p => p.FullName).Distinct().ToList();
+
+    protected override async Task LoadAsync()
+    {
+        if (!School!.CanOrganize) return;
+        Data = await Schools.GetDataAsync(BandId);
+        if (!Data.HasPart2 || Data.Year is null) return;
+        next = await Schools.GetNextAsync(BandId);
+        var y = Data.Year.StartsOn.Year + 1;
+        (name, from, to) = next?.Year is { } n ? (n.Name, n.StartsOn, n.EndsOn) : ($"{y}/{(y + 1) % 100:00}", Data.Year.StartsOn.AddYears(1), Data.Year.EndsOn.AddYears(1));
+    }
+
+    private async Task Prepare()
+    {
+        if (await Run(() => Schools.PrepareYearAsync(BandId, name, from, to, students, teachers, courses, classes, books, schedule))) await Run(LoadAsync, "Nuovo anno pronto da controllare.");
+    }
+
+    private async Task SaveDates()
+    {
+        if (!await Run(() => Schools.UpdateNextAsync(BandId, name, from, to))) return;
+        datesOpen = false;
+        await Run(LoadAsync, "Date salvate.");
+    }
+
+    private async Task SetPerson(SchoolPerson p, bool keep, int? year)
+    {
+        if (await Run(() => Schools.SetNextPersonAsync(BandId, people, p.Id, keep, year))) await Run(LoadAsync);
+    }
+
+    private Task DownloadTrend() => Run(async () =>
+    {
+        await SchoolExcel.TrendAsync(JS, await Schools.GetTrendAsync(BandId), Data.Settings!, $"{Data.Year!.Name.Replace('/', '-')} tutte le classi", Today);
+        gotTrend = true;
+    });
+
+    private Task DownloadAttendance() => Run(async () =>
+    {
+        var y = Data.Year!;
+        await SchoolExcel.AttendanceAsync(JS, await Schools.GetReportAsync(BandId, y.StartsOn, y.EndsOn), "tutte le classi", y.StartsOn, y.EndsOn, perClass: true);
+        gotAttendance = true;
+    });
+
+    private async Task OpenYear()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Aprire l'anno {next!.Year!.Name}? Voti, presenze e registro del {Data.Year!.Name} si cancellano per sempre.")) return;
+        if (await Run(() => Schools.OpenYearAsync(BandId))) Nav.NavigateTo(Root);
+    }
+
+    private async Task Discard()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Annullare la preparazione? Si perdono solo le classi e l'orario preparati per il nuovo anno: l'anno in corso non cambia.")) return;
+        if (await Run(() => Schools.DiscardNextAsync(BandId))) { sure = false; await Run(LoadAsync, "Preparazione annullata."); }
+    }
+}

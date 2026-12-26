@@ -1,0 +1,175 @@
+@page "/bande/{BandId:guid}/scuola/lezioni/{LessonId:guid}"
+@attribute [Authorize]
+@inherits SchoolPageBase
+@inject IJSRuntime JS
+
+<PageTitle>Lezione - diAPPason</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || School is null || l is null)
+{
+    <PageState Loaded="Loaded" Title="Lezione" Back="@Root" Message="Lezione non trovata: forse è stata tolta dall'orario." />
+}
+else
+{
+    <AppTopBar Title="@(l.Student ?? l.Course)" Detail="true" Back="@Root">
+        <Chips><span class="chip">@Dates.Short(l.Starts) · @l.Start-@l.End</span></Chips>
+        <Actions>@if (l.CanEdit && !AnyMarked) { <button type="button" class="tb-btn" aria-label="Sposta o annulla" title="Sposta o annulla" @onclick="OpenEdit"><Icon Name="edit" /></button> }</Actions>
+    </AppTopBar>
+    <div class="page">
+        @if (l.Cancelled) { <section class="panel tint-red">Questa lezione è annullata.</section> }
+        <section class="panel inv-kv">
+            <div><span>Corso</span><b>@l.Course · @l.Class</b></div>
+            <div><span>Tipo</span><b>@(l.StudentId is null ? "Lezione di gruppo" : "Individuale")@(l.Extra ? ", fuori orario" : "")@(l.Moved ? ", spostata" : "")</b></div>
+            <div><span>Insegnante</span><b>@(l.Teacher ?? "—")</b></div>
+        </section>
+
+        @if (l.StaffView)
+        {
+            <span class="eyebrow">Appello</span>
+            @if (l.Roster.Count == 0) { <p class="empty">Nessun allievo iscritto alla classe.</p> }
+            else if (!Started && !l.Cancelled) { <p class="note">L'appello si fa dal giorno della lezione.</p> }
+            @if (Marking && l.Roster.Count > 1) { <button type="button" class="bt bt-soft" @onclick="AllPresent"><Icon Name="check" Size="18" /> Tutti presenti</button> }
+            @foreach (var r in l.Roster)
+            {
+                <section class="panel" @key="r.StudentId">
+                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                        <b>@r.FullName</b>
+                        @if (saved.TryGetValue(r.StudentId, out var s) && s == Attendances.Absent && r.Status == Attendances.Absent)
+                        {
+                            if (l.CanEdit) { <button type="button" class="bt bt-link bt-sm p-0" disabled="@Busy" @onclick="() => ToggleJustify(r)">@(r.Justified ? "Togli giustificazione" : "Giustifica")</button> }
+                            else if (r.Justified) { <span class="poll-pill done">Giustificata</span> }
+                        }
+                    </div>
+                    @if (Marking) { <Segmented Items="Attendances.All" Value="@(r.Status ?? "")" ValueChanged="v => r.Status = r.Status == v ? null : v" /> }
+                    else { <span class="sub">@(r.Status is null ? "Appello non fatto" : Attendances.Label(r.Status, r.Justified))</span> }
+                    @if (r.Justified && !string.IsNullOrWhiteSpace(r.Reason)) { <div class="note">Motivo: @r.Reason</div> }
+                </section>
+            }
+            <span class="eyebrow">Registro</span>
+            @if (Marking)
+            {
+                <FieldBox Label="Argomento"><textarea rows="3" maxlength="1000" placeholder="Cosa si è fatto a lezione" @bind="l.Topic" @bind:event="oninput"></textarea></FieldBox>
+                <FieldBox Label="Compiti"><textarea rows="3" maxlength="1000" placeholder="Cosa preparare per la prossima volta" @bind="l.Homework" @bind:event="oninput"></textarea></FieldBox>
+                <p class="note">Argomento e compiti li leggono anche gli allievi della lezione; chi ha l'account riceve un avviso per i compiti.</p>
+            }
+            else { @Register }
+        }
+        else
+        {
+            var me = l.Roster.FirstOrDefault();
+            @if (me?.Status is not null) { <section class="panel inv-kv"><div><span>Presenza</span><b>@Attendances.Label(me.Status, me.Justified)</b></div></section> }
+            @Register
+        }
+    </div>
+    @if (Marking)
+    {
+        <ActionBar><button type="button" class="bt bt-primary" disabled="@Busy" @onclick="Save">Salva appello e registro</button></ActionBar>
+    }
+    else { <BottomTabBar Active="banda" /> }
+
+    <ActionSheet @bind-Open="editOpen" Title="Sposta o annulla">
+        <div class="stack">
+        <FieldBox Label="Giorno"><input type="date" @bind="date" @bind:after="CheckConflicts" /></FieldBox>
+        <div class="two">
+            <FieldBox Label="Dalle"><input type="time" @bind="start" @bind:after="CheckConflicts" /></FieldBox>
+            <FieldBox Label="Alle"><input type="time" @bind="end" @bind:after="CheckConflicts" /></FieldBox>
+        </div>
+        @if (conflicts.Count > 0) { <section class="panel tint-gold"><b>Attenzione, c'è una sovrapposizione</b>@foreach (var c in conflicts) { <div>@c</div> }<div>Puoi spostarla lo stesso.</div></section> }
+        <button type="button" class="bt bt-primary bt-block" disabled="@(Busy || end <= start)" @onclick="Move">Sposta la lezione</button>
+        @if (l.Cancelled) { <button type="button" class="bt bt-outline bt-block" disabled="@Busy" @onclick="@(() => Change("restore", "Lezione ripristinata."))">Ripristina la lezione</button> }
+        else { <button type="button" class="bt bt-outline bt-block" disabled="@Busy" @onclick="@(() => Change("cancel", "Lezione annullata."))">Annulla la lezione</button> }
+        @if (l.Extra) { <button type="button" class="bt bt-link" disabled="@Busy" @onclick="Delete"><Icon Name="trash" Size="16" /> Elimina la lezione</button> }
+        <p class="note">Gli allievi con l'account ricevono un avviso. Cambia solo questa lezione: l'orario fisso resta uguale.</p>
+        </div>
+    </ActionSheet>
+}
+
+@code {
+    [Parameter] public Guid LessonId { get; set; }
+
+    private SchoolLessonDetail? l;
+    /// <summary>Presenze già registrate: solo un'assenza salvata si può giustificare.</summary>
+    private Dictionary<Guid, string?> saved = new();
+    private bool editOpen;
+    private DateOnly date;
+    private TimeOnly start, end;
+    private List<string> conflicts = new();
+
+    private bool Started => l!.Date <= Today;
+    private bool Marking => l is { CanMark: true, Cancelled: false } && Started;
+    private bool AnyMarked => saved.Values.Any(v => v is not null);
+
+    protected override async Task LoadAsync()
+    {
+        l = await Schools.GetLessonAsync(LessonId);
+        if (l is null) return;
+        if (l.StudentId is { } id) l.Student = l.Roster.FirstOrDefault(r => r.StudentId == id)?.FullName;
+        if (!l.StaffView) l.Student = null;
+        saved = l.Roster.ToDictionary(r => r.StudentId, r => r.Status);
+    }
+
+    private RenderFragment Register =>
+        @<section class="panel inv-kv">
+            <div><span>Argomento</span><b style="white-space: pre-line">@(string.IsNullOrWhiteSpace(l!.Topic) ? "—" : l.Topic)</b></div>
+            <div><span>Compiti</span><b style="white-space: pre-line">@(string.IsNullOrWhiteSpace(l.Homework) ? "—" : l.Homework)</b></div>
+        </section>;
+
+    private void AllPresent()
+    {
+        foreach (var r in l!.Roster) r.Status ??= Attendances.Present;
+    }
+
+    private Task Save() => Run(async () =>
+    {
+        await Schools.SaveRegisterAsync(LessonId, l!.Topic, l.Homework, l.Roster);
+        await LoadAsync();
+    }, "Appello e registro salvati.");
+
+    private async Task ToggleJustify(SchoolRosterRow r)
+    {
+        string? why = null;
+        if (!r.Justified)
+        {
+            why = await JS.InvokeAsync<string?>("prompt", "Motivo (facoltativo, senza informazioni sulla salute)", "");
+            if (why is null) return;
+        }
+        // si aggiorna solo la riga: l'appello non ancora salvato non va perso
+        if (await Run(() => Schools.JustifyAsync(LessonId, r.StudentId, !r.Justified, why)))
+            (r.Justified, r.Reason) = (!r.Justified, why);
+    }
+
+    private async Task OpenEdit()
+    {
+        (date, start, end) = (l!.Date, TimeOnly.Parse(l.Start), TimeOnly.Parse(l.End));
+        editOpen = true;
+        await CheckConflicts();
+    }
+
+    private async Task CheckConflicts()
+    {
+        conflicts = new();
+        if (end <= start) return;
+        try { conflicts = await Schools.GetConflictsAsync(l!.ClassId, l.StudentId, start, end, null, date, LessonId); } catch { /* è solo un avviso */ }
+    }
+
+    private async Task Move()
+    {
+        if (!await Run(() => Schools.MoveLessonAsync(LessonId, date, start, end))) return;
+        editOpen = false;
+        await Run(LoadAsync, "Lezione spostata.");
+    }
+
+    private async Task Change(string action, string ok)
+    {
+        if (!await Run(() => Schools.ChangeLessonAsync(LessonId, action))) return;
+        editOpen = false;
+        await Run(LoadAsync, ok);
+    }
+
+    private async Task Delete()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Eliminare questa lezione?")) return;
+        if (await Run(() => Schools.ChangeLessonAsync(LessonId, "delete"))) Nav.NavigateTo(Root);
+    }
+}

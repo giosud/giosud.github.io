@@ -356,6 +356,8 @@ public static class Features
     public const string Uniforms = "uniforms";
     public const string Polls = "polls";
     public const string Inventory = "inventory";
+    public const string School = "school";
+    public const string Grades = "grades";
 
     /// <summary>Funzionalità dell'app, nell'ordine in cui compaiono nei permessi.</summary>
     public static readonly (string Key, string Label)[] All =
@@ -370,6 +372,8 @@ public static class Features
         (Uniforms, "Divise"),
         (Polls, "Sondaggi"),
         (Inventory, "Inventario"),
+        (School, "Scuola"),
+        (Grades, "Valutazioni"),
     };
 
     public static string LevelLabel(int level) => level switch
@@ -497,6 +501,9 @@ public class AppNotification : BaseModel
     [Column("poll_id")] public Guid? PollId { get; set; }
     /// <summary>Oggetto dell'inventario a cui si riferisce la notifica.</summary>
     [Column("inventory_item_id")] public Guid? InventoryItemId { get; set; }
+    /// <summary>Notifica della scuola di musica, con la lezione se ce n'è una.</summary>
+    [Column("is_school")] public bool IsSchool { get; set; }
+    [Column("school_lesson_id")] public Guid? SchoolLessonId { get; set; }
     [Column("title")] public string Title { get; set; } = "";
     [Column("body")] public string? Body { get; set; }
     [Column("created_at")] public DateTimeOffset CreatedAt { get; set; }

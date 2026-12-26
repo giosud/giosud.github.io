@@ -29,7 +29,7 @@ else
                     </div>
                     <p class="sub">@(p.DefaultForRole is { } r ? (r == Roles.Reinforcement ? "vale per tutti i rinforzi" : "vale per tutti i membri") : p.Description)</p>
                     <div class="perm-grid">
-                        @foreach (var (key, label) in Features.All.Where(f => f.Key != Features.Polls || p.DefaultForRole != Roles.Reinforcement))
+                        @foreach (var (key, label) in Features.All.Where(f => Perms.ContainsKey(f.Key) && (f.Key != Features.Polls || p.DefaultForRole != Roles.Reinforcement)))
                         {
                             <div>
                                 <span>@label</span>
