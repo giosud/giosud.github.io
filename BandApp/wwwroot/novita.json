@@ -1,5 +1,16 @@
 [
   {
+    "versione": "1.1.0",
+    "data": "2026-12-26",
+    "titolo": "diAPPason 1.1.0: la scuola di musica",
+    "punti": [
+      "La banda può gestire la sua scuola di musica: allievi, insegnanti, classi, orario, testi e chiusure.",
+      "Gli insegnanti fanno l'appello, scrivono argomenti e compiti e mettono i voti; gli allievi trovano tutto in «Scuola».",
+      "Report Excel di presenze e andamento, e nuovo anno preparato partendo da quello in corso.",
+      "All'inizio la vede solo l'amministratore, che dà i permessi «Scuola» e «Valutazioni». L'informativa sulla privacy è aggiornata."
+    ]
+  },
+  {
     "versione": "2026.12.25.2",
     "data": "2026-12-25",
     "titolo": "Cerca tra gli strumenti della banda",
