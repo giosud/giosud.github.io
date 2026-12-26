@@ -9,6 +9,7 @@ Pubblicata su https://giosud.github.io con la versione 1.1.0. Per tornare indiet
 - **Voti e andamento**: voti interi da 1 a 10 con giudizio automatico, prova, commento e visibilità; note private; grafico, media aggiornata e situazioni critiche.
 - **Chiusure**: periodi dal-al (al massimo 121 giorni) che annullano le lezioni senza appello né registro; tolta la chiusura, le lezioni tornano in programma.
 - **Nuovo anno**: si prepara mentre quello in corso continua, importando ciò che si sceglie. All'apertura i dati del vecchio anno si cancellano per sempre.
+- **Agenda e Home** (dalla 1.1.1): le proprie lezioni, da allievo o da insegnante, compaiono nell'agenda con gli eventi; nella Home c'è la prossima. Nessuno script: si usa `school_lesson_list`. Ritorno: tag `prima-dell-agenda-lezioni`.
 - **Report Excel**: presenze (tutte le classi, una classe, un allievo) e andamento (tutte le classi o una).
 - **Avvisi**: promemoria la sera prima, compiti, lezioni spostate o annullate, chiusure, nuovo voto (senza il voto scritto dentro), nuovo anno.
 

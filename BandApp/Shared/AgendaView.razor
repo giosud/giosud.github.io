@@ -1,5 +1,6 @@
-@* Agenda: prossimi e passati, scorciatoie, filtri per tipo e righe degli eventi *@
+@* Agenda: prossimi e passati, scorciatoie, filtri per tipo, righe degli eventi e delle proprie lezioni di musica *@
 
+@{ Refresh(); }
 <Segmented Items="Periods" Value="@(past ? "passati" : "prossimi")" ValueChanged='v => past = v == "passati"' />
 
 @if (CanCreate || CanStats || CanCheckIn)
@@ -11,19 +12,31 @@
     </div>
 }
 
-<FilterChips Items="Filters" @bind-Value="filter" Label="Tipo di evento" />
+@if (!OnlyLessons) { <FilterChips Items="@(Lessons.Count > 0 ? WithLessons : Filters)" @bind-Value="filter" Label="Tipo di evento" /> }
 
-@if (Shown.Count == 0)
+@if (shown.Count == 0)
 {
-    <p class="empty">@(past ? "Nessun evento passato." : "Nessun evento in programma.")</p>
+    <p class="empty">@(Only ? (past ? "Nessuna lezione passata." : "Nessuna lezione in programma.") : past ? "Nessun evento passato." : "Nessun evento in programma.")</p>
 }
 else
 {
-    @foreach (var g in Shown.GroupBy(e => Section(e.Start)))
+    @foreach (var g in shown.GroupBy(e => Section(e.Start)))
     {
         <span class="eyebrow">@g.Key</span>
-        @foreach (var e in g)
+        @foreach (var (_, ev, own) in g)
         {
+            if (own is not null)
+            {
+                var l = own.Lesson;
+                <ListRow @key="l.Id" Href="@($"bande/{BandId}/scuola/lezioni/{l.Id}?da=agenda")" Title="@own.Title" Sub="@LessonSub(own)" Class="@(l.Cancelled ? "cancelled" : null)">
+                    <Left><DateBadge Date="l.Starts" /></Left>
+                    <Right>
+                        <span class="st school" title="Scuola di musica" role="img" aria-label="Scuola di musica"><Icon Name="school" Size="15" /></span>
+                    </Right>
+                </ListRow>
+                continue;
+            }
+            var e = ev!;
             <ListRow Href="@($"bande/{e.BandId}/eventi/{e.Id}")" Title="@e.Title" Sub="@Sub(e)">
                 <Left><DateBadge Date="e.Start" /></Left>
                 <Right>
@@ -33,10 +46,18 @@ else
             </ListRow>
         }
     }
+    @if (hidden > 0)
+    {
+        <button type="button" class="bt bt-link" @onclick='() => filter = "lesson"'>@(hidden == 1 ? "Un'altra lezione" : $"Altre {hidden} lezioni") @(past ? "più indietro" : "più avanti")</button>
+    }
 }
 
 @code {
     [Parameter, EditorRequired] public List<AgendaEvent> Events { get; set; } = new();
+    /// <summary>Le proprie lezioni della scuola di musica.</summary>
+    [Parameter] public List<OwnLesson> Lessons { get; set; } = new();
+    /// <summary>Per chi fa parte solo della scuola: niente filtri né eventi della banda.</summary>
+    [Parameter] public bool OnlyLessons { get; set; }
     [Parameter] public bool CanStats { get; set; }
     [Parameter] public bool CanCreate { get; set; }
     /// <summary>Può fare l'appello: scorciatoia al QR code.</summary>
@@ -48,11 +69,25 @@ else
     private static readonly (string, string)[] Periods = { ("prossimi", "Prossimi"), ("passati", "Passati") };
     private static readonly (string, string)[] Filters =
         { ("", "Tutti"), (EventKinds.Concert, "Concerti"), (EventKinds.Rehearsal, "Prove"), (EventKinds.Service, "Servizi") };
+    private static readonly (string, string)[] WithLessons = Filters.Append(("lesson", "Lezioni")).ToArray();
+    /// <summary>In «Tutti» le lezioni si fermano a 4 settimane da oggi, per non coprire gli eventi; con il filtro si vedono tutte.</summary>
+    private const int LessonDays = 28;
     private string filter = "";
     private bool past;
+    private int hidden;
+    private List<(DateTime Start, AgendaEvent? Event, OwnLesson? Own)> shown = new();
 
-    private List<AgendaEvent> Shown => Events.Where(e => past ? e.End < Now : e.End >= Now)
-        .Where(e => filter == "" || e.Kind == filter).OrderBy(e => e.Start).ToList();
+    private bool Only => OnlyLessons || filter == "lesson";
+
+    private void Refresh()
+    {
+        var events = Events.Where(e => past ? e.End < Now : e.End >= Now).Where(e => filter == "" || e.Kind == filter);
+        var lessons = Lessons.Where(_ => Only || filter == "").Where(x => past ? x.Lesson.Ends < Now : x.Lesson.Ends >= Now).ToList();
+        var near = Only ? lessons : lessons.Where(x => Math.Abs((x.Lesson.Starts.Date - Now.Date).TotalDays) < LessonDays).ToList();
+        hidden = lessons.Count - near.Count;
+        shown = events.Select(e => (e.Start, (AgendaEvent?)e, (OwnLesson?)null))
+            .Concat(near.Select(x => (x.Lesson.Starts, (AgendaEvent?)null, (OwnLesson?)x))).OrderBy(x => x.Item1).ToList();
+    }
 
     private string Section(DateTime d)
     {
@@ -60,6 +95,9 @@ else
         var days = (d.Date - Now.Date).TotalDays;
         return days < 7 ? "Nei prossimi 7 giorni" : days < 14 ? "La settimana dopo" : "Più avanti";
     }
+
+    private static string LessonSub(OwnLesson x) =>
+        (x.Lesson.Cancelled ? "Annullata · " : x.Lesson.Moved ? "Spostata · " : "") + $"{Dates.Short(x.Lesson.Starts)[..3]} {x.Lesson.Start}-{x.Lesson.End}" + (x.Detail == "" ? "" : " · " + x.Detail);
 
     private static string Sub(AgendaEvent e) =>
         $"{Dates.Short(e.Start)[..3]} {e.Start:HH:mm} · {e.Going} su {e.Total} ci sono" + (string.IsNullOrWhiteSpace(e.Place) ? "" : " · " + e.Place);

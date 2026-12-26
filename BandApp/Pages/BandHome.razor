@@ -4,6 +4,7 @@
 @implements IAsyncDisposable
 @inject BandFeed Feed
 @inject BrowserTime Time
+@inject SchoolService Schools
 @inject IJSRuntime JS
 
 <PageTitle>@(Band?.Name ?? "Home") - diAPPason</PageTitle>
@@ -39,6 +40,14 @@ else
         else if (CanRead(Features.Events))
         {
             <section class="panel"><p class="sub">Nessun evento in programma.</p></section>
+        }
+
+        @if (lesson is { } own)
+        {
+            <ListRow Href="@($"bande/{BandId}/scuola/lezioni/{own.Lesson.Id}?da=home")" Title="@own.Title" Sub="@($"Prossima lezione {Dates.Until(own.Lesson.Starts, own.Lesson.Ends, now)} · {own.Lesson.Start}-{own.Lesson.End}")" Wrap="true">
+                <Left><DateBadge Date="own.Lesson.Starts" /></Left>
+                <Right><span class="st school" title="Scuola di musica" role="img" aria-label="Scuola di musica"><Icon Name="school" Size="15" /></span></Right>
+            </ListRow>
         }
 
         @if (Todo)
@@ -119,6 +128,7 @@ else
     private List<BoardItem> posts = new();
     private AgendaEvent? next;
     private Uniform? nextUniform;
+    private OwnLesson? lesson;
     private List<Poll> pendingPolls = new();
     private List<InventoryItem> myItems = new();
     private DateTime now = DateTime.Now;
@@ -144,6 +154,13 @@ else
             var coming = (await Feed.AgendaAsync(Band!, MyMemberId)).Where(e => e.End > now).OrderBy(e => e.Start).ToList();
             upcoming = coming.Count(e => e.MyResponse is not null);
             next = manageEvents ? coming.FirstOrDefault() : coming.FirstOrDefault(e => e.MyResponse is not null);
+        }
+        lesson = null;
+        if (Ctx.Schools.FirstOrDefault(s => s.BandId == BandId) is { } school)
+        {
+            var today = DateOnly.FromDateTime(now);
+            try { lesson = (await Schools.GetOwnLessonsAsync(school, today, today.AddDays(60))).FirstOrDefault(x => !x.Lesson.Cancelled && x.Lesson.Ends > now); }
+            catch { /* facoltativa: la Home funziona senza */ }
         }
         myItems = new();
         try { if (MyMemberId != Guid.Empty) myItems = await Bands.GetMyInventoryAsync(BandId, MyMemberId); }

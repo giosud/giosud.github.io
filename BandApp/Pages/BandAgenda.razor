@@ -3,11 +3,12 @@
 @inherits BandPageBase
 @inject BandFeed Feed
 @inject BrowserTime Time
+@inject SchoolService Schools
 
 <PageTitle>Agenda - diAPPason</PageTitle>
 <StatusMessages Error="@Error" />
 
-@if (!Loaded || Band is null)
+@if (!Loaded || (Band is null && external is null))
 {
     <PageState Loaded="Loaded" Title="Agenda" Message="Banda non trovata o non ne fai parte." />
 }
@@ -15,14 +16,42 @@ else
 {
     <AppTopBar Title="Agenda" />
     <div class="page">
-        <AgendaView Events="events" BandId="BandId" Now="now" CanCreate="@CanManage(Features.Events)" CanCheckIn="@CanManage(Features.Attendance)" CanStats="@(CanRead(Features.Attendance) && CanRead(Features.Members))" />
+        <AgendaView Events="events" Lessons="lessons" OnlyLessons="@(external is not null)" BandId="BandId" Now="now" CanCreate="@CanManage(Features.Events)" CanCheckIn="@CanManage(Features.Attendance)" CanStats="@(CanRead(Features.Attendance) && CanRead(Features.Members))" />
     </div>
 }
 <BottomTabBar Active="agenda" />
 
 @code {
     private List<AgendaEvent> events = new();
+    private List<OwnLesson> lessons = new();
+    /// <summary>Chi fa parte solo della scuola: l'agenda mostra le sue lezioni e nient'altro.</summary>
+    private MySchool? external;
     private DateTime now = DateTime.Now;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        external = null;
+        await base.OnParametersSetAsync();
+        if (Band is not null || Error is not null) return;
+        try
+        {
+            await Ctx.LoadSchoolsAsync();
+            if (Ctx.Schools.FirstOrDefault(s => s.BandId == BandId && !s.IsMember && (s.IsStudent || s.IsTeacher)) is not { } school) return;
+            if (school.NeedsPrivacy) { Nav.NavigateTo($"bande/{BandId}/scuola", replace: true); return; }
+            Ctx.SetExternalSchool(school);
+            now = await Time.NowAsync();
+            events = new();
+            await LoadLessonsAsync(school);
+            external = school;
+        }
+        catch (Exception ex) { Error = BandService.ErrorText(ex); }
+    }
+
+    private async Task LoadLessonsAsync(MySchool school)
+    {
+        var today = DateOnly.FromDateTime(now);
+        lessons = await Schools.GetOwnLessonsAsync(school, today.AddMonths(-13), today.AddMonths(13));
+    }
 
 
     /// <summary>Rete di sicurezza: se la creazione programmata del database non è attiva, la fa chi gestisce gli eventi aprendo l'agenda.</summary>
@@ -39,6 +68,13 @@ else
     protected override async Task LoadAsync()
     {
         now = await Time.NowAsync();
+        lessons = new();
+        if (Ctx.Schools.FirstOrDefault(s => s.BandId == BandId) is { } school)
+        {
+            // un errore della scuola si segnala, ma gli eventi della banda si vedono lo stesso
+            try { await LoadLessonsAsync(school); }
+            catch (Exception ex) { Error = BandService.ErrorText(ex); }
+        }
         if (!CanRead(Features.Events) && !CanRead(Features.Attendance)) { events = new(); return; }
         if (CanManage(Features.Events)) await GenerateRecurringAsync();
         events = await Feed.AgendaAsync(Band!, MyMemberId);
