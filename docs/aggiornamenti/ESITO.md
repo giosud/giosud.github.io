@@ -15,7 +15,7 @@
 - Al primo utilizzo su un dispositivo il riquadro non compare: la versione viene solo segnata come vista. Vale anche per chi usa già l'app, quindi il primo riquadro si vedrà con la prossima voce aggiunta a `novita.json`.
 
 ## A ogni pubblicazione importante
-Aggiungere una voce **in cima** a `BandApp/wwwroot/novita.json`, con una `versione` diversa dalle precedenti (di solito la data; se se ne pubblicano due nello stesso giorno, ad esempio `2026.12.21.2`). Massimo 3-4 punti, frasi semplici. Senza una voce nuova l'avviso di aggiornamento compare lo stesso, il riquadro no.
+Aggiungere una voce **in cima** a `BandApp/wwwroot/novita.json`, con una `versione` diversa dalle precedenti (di solito la data; se se ne pubblicano due nello stesso giorno, ad esempio `2026.12.21.2`; per le versioni con un numero, come la `1.1.0` del 26/12, si usa quel numero, uguale al tag Git `v1.1.0`). Massimo 3-4 punti, frasi semplici. Senza una voce nuova l'avviso di aggiornamento compare lo stesso, il riquadro no.
 
 ## Il primo passaggio
 Chi ha ancora la vecchia app non ha l'avviso: per passare a questa versione serve **ancora la doppia ricarica**, come finora. Dall'aggiornamento successivo compare la barra.
