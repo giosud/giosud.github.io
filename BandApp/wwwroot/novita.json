@@ -1,5 +1,15 @@
 [
   {
+    "versione": "1.1.2",
+    "data": "2026-12-27",
+    "titolo": "Scarica le parti di un evento",
+    "punti": [
+      "Chi gestisce il repertorio trova «Scarica le parti» nella scaletta dell'evento: uno zip con le parti che sceglie, una cartella per brano. Comodo per i rinforzi senza account.",
+      "Si sceglie per famiglia o per strumento su tutti i brani, oppure parte per parte, brano per brano.",
+      "Alla fine l'app elenca il contenuto dello zip e le parti che mancano."
+    ]
+  },
+  {
     "versione": "1.1.1",
     "data": "2026-12-26",
     "titolo": "Le tue lezioni nell'agenda",
