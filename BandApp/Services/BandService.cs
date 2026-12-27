@@ -803,7 +803,28 @@ public class BandService
     public async Task<List<PiecePart>> GetPiecePartsAsync(Guid pieceId) =>
         (await _db.From<PiecePart>().Filter("piece_id", Operator.Equals, pieceId.ToString()).Get()).Models;
 
-    /// <summary>Carica un PDF nello Storage (cartella banda/brano) e lo collega al brano.</summary>
+    /// <summary>Brani, file e parti di una scaletta, con una lettura per tabella invece di una per brano.</summary>
+    public async Task<(List<Piece> Pieces, List<PieceFile> Files, List<PiecePart> Parts)> GetSetlistContentAsync(IEnumerable<EventPiece> setlist)
+    {
+        var ids = setlist.Select(s => s.PieceId.ToString()).ToList();
+        if (ids.Count == 0) return (new(), new(), new());
+        return (await PagesAsync<Piece>("id", ids), await PagesAsync<PieceFile>("piece_id", ids), await PagesAsync<PiecePart>("piece_id", ids));
+    }
+
+    /// <summary>Tutte le righe con la colonna tra i valori dati (a blocchi: il server ne dà al massimo 1000 per volta).</summary>
+    private async Task<List<T>> PagesAsync<T>(string column, List<string> values) where T : Supabase.Postgrest.Models.BaseModel, new()
+    {
+        const int size = 1000;
+        var all = new List<T>();
+        while (true)
+        {
+            var page = (await _db.From<T>().Filter(column, Operator.In, values)
+                .Order("id", Ordering.Ascending).Range(all.Count, all.Count + size - 1).Get()).Models;
+            all.AddRange(page);
+            if (page.Count < size) return all;
+        }
+    }
+
     /// <summary>Strumento e pagine delle parti di tutti i brani della banda visibili all'utente (a blocchi: il server ne dà al massimo 1000 per volta).</summary>
     public async Task<List<PiecePart>> GetBandPartsAsync(Guid bandId)
     {
@@ -818,6 +839,7 @@ public class BandService
         }
     }
 
+    /// <summary>Carica un PDF nello Storage (cartella banda/brano) e lo collega al brano.</summary>
     public async Task<PieceFile> UploadPieceFileAsync(Piece piece, string fileName, byte[] bytes)
     {
         var path = $"{piece.BandId}/{piece.Id}/{Guid.NewGuid():N}.pdf";

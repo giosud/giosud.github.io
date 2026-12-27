@@ -502,8 +502,6 @@ else
         });
     }
 
-    private static string FileBase(PieceFile f) => Path.GetFileNameWithoutExtension(f.Name);
-
     private async Task DownloadGroup(PartGroup g)
     {
         openMenu = null;
@@ -561,22 +559,15 @@ else
         downloading = true;
         await Run(async () =>
         {
-            await Pdf.ZipStartAsync();
-            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            await using var zip = await Pdf.ZipStartAsync();
+            var used = SetlistParts.NewNames();
             foreach (var byFile in todo.GroupBy(g => g.File!.Id))
             {
                 await using var src = await Pdf.OpenAsync(await Bands.GetPieceFileBytesAsync(byFile.First().File!));
                 foreach (var g in byFile)
-                {
-                    var bytes = await src.ExtractAsync(g.Pages, g.File!);
-                    var name = PdfTools.SafeName($"{piece!.Title} - {g.FileLabel}");
-                    if (used.Contains(name + ".pdf")) name = PdfTools.SafeName($"{name} ({FileBase(g.File!)})");
-                    var unique = name; var n = 2;
-                    while (!used.Add(unique + ".pdf")) unique = $"{name} {n++}";
-                    await Pdf.ZipAddAsync(unique + ".pdf", bytes);
-                }
+                    await zip.AddAsync(SetlistParts.UniqueName(used, piece!.Title, g), await src.ExtractAsync(g.Pages, g.File!));
             }
-            await Pdf.ZipDownloadAsync(PdfTools.SafeName($"{piece!.Title} - parti") + ".zip");
+            await zip.DownloadAsync(PdfTools.SafeName($"{piece!.Title} - parti") + ".zip");
         });
         downloading = false;
     }

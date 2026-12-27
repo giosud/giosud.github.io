@@ -8,8 +8,8 @@ const JSZIP = "https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm";
 let pdfLib = null;
 let jsZip = null;
 const sources = new Map();
+const zips = new Map();
 let nextId = 1;
-let zip = null;
 
 async function lib() { return pdfLib ??= await import(PDFLIB); }
 
@@ -74,17 +74,23 @@ export function downloadBytes(name, bytes) {
     save(name, new Blob([new Uint8Array(bytes)], { type: "application/pdf" }));
 }
 
+/** Un archivio nuovo, con un suo identificativo: due preparazioni insieme non si mescolano. */
 export async function zipStart() {
     jsZip ??= (await import(JSZIP)).default;
-    zip = new jsZip();
+    const id = nextId++;
+    zips.set(id, new jsZip());
+    return id;
 }
 
-export function zipAdd(name, bytes) {
-    zip.file(name, new Uint8Array(bytes));
+export function zipAdd(id, name, bytes) {
+    zips.get(id).file(name, new Uint8Array(bytes));
 }
 
-export async function zipDownload(name) {
-    const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
-    zip = null;
+/** Scarica l'archivio e ne restituisce la dimensione in byte. */
+export async function zipDownload(id, name) {
+    const blob = await zips.get(id).generateAsync({ type: "blob", compression: "DEFLATE" });
     save(name, blob);
+    return blob.size;
 }
+
+export function zipClose(id) { zips.delete(id); }
