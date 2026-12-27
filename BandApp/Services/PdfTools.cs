@@ -35,16 +35,31 @@ public class PdfTools : IAsyncDisposable
 
     public async Task DownloadPdfAsync(string name, byte[] bytes) => await (await ModuleAsync()).InvokeVoidAsync("downloadBytes", name, bytes);
 
-    public async Task ZipStartAsync() => await (await ModuleAsync()).InvokeVoidAsync("zipStart");
-    public async Task ZipAddAsync(string name, byte[] bytes) => await (await ModuleAsync()).InvokeVoidAsync("zipAdd", name, bytes);
-    public async Task ZipDownloadAsync(string name) => await (await ModuleAsync()).InvokeVoidAsync("zipDownload", name);
+    /// <summary>Un archivio .zip in preparazione; chiudendolo si libera la memoria, scaricato o no.</summary>
+    public sealed class Zip : IAsyncDisposable
+    {
+        internal IJSObjectReference Module = default!;
+        internal int Id;
+        public async Task AddAsync(string name, byte[] bytes) => await Module.InvokeVoidAsync("zipAdd", Id, name, bytes);
+        /// <summary>Scarica l'archivio; restituisce la dimensione in byte.</summary>
+        public async Task<long> DownloadAsync(string name) => await Module.InvokeAsync<long>("zipDownload", Id, name);
+        public async ValueTask DisposeAsync() { try { await Module.InvokeVoidAsync("zipClose", Id); } catch { /* pagina chiusa */ } }
+    }
 
-    /// <summary>Toglie i caratteri non ammessi nei nomi di file.</summary>
+    public async Task<Zip> ZipStartAsync()
+    {
+        var m = await ModuleAsync();
+        return new Zip { Module = m, Id = await m.InvokeAsync<int>("zipStart") };
+    }
+
+    // nel browser GetInvalidFileNameChars segue le regole di Unix: quelli vietati da Windows vanno aggiunti a mano
+    private static readonly HashSet<char> BadChars = Path.GetInvalidFileNameChars().Concat("/\\:*?\"<>|").ToHashSet();
+
+    /// <summary>Toglie i caratteri non ammessi nei nomi di file e di cartella (anche il punto finale, che Windows non accetta).</summary>
     public static string SafeName(string s)
     {
-        var bad = Path.GetInvalidFileNameChars().Concat(new[] { '/', '\\', ':' }).ToHashSet();
-        var t = new string(s.Select(c => bad.Contains(c) ? ' ' : c).ToArray());
-        return string.Join(" ", t.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Trim();
+        var t = new string(s.Select(c => BadChars.Contains(c) || char.IsControl(c) ? ' ' : c).ToArray());
+        return string.Join(" ", t.Split(' ', StringSplitOptions.RemoveEmptyEntries)).TrimEnd('.', ' ');
     }
 
     public async ValueTask DisposeAsync()

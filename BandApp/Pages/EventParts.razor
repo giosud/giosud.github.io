@@ -1,0 +1,299 @@
+@page "/bande/{BandId:guid}/eventi/{EventId:guid}/parti"
+@attribute [Authorize]
+@inherits BandPageBase
+@implements IDisposable
+@inject PdfTools Pdf
+
+<PageTitle>Scarica le parti - diAPPason</PageTitle>
+<StatusMessages Error="@Error" Info="@Info" />
+
+@if (!Loaded || Band is null || ev is null || list is null)
+{
+    <PageState Loaded="Loaded" Title="Scarica le parti" Back="@EventUrl" Message="@(Band is not null && !CanManage(Features.Repertoire) ? "Non hai il permesso di scaricare le parti di tutti gli strumenti." : "Evento non trovato.")" />
+}
+else
+{
+    <AppTopBar Title="Scarica le parti" Back="@EventUrl" Close="true" Detail="true">
+        <Chips>
+            <span class="chip"><Icon Name="calendar" Size="14" /> @ev.Title</span>
+            <span class="chip"><Icon Name="music" Size="14" /> @Count(list.Pieces.Count, "brano", "brani")</span>
+        </Chips>
+    </AppTopBar>
+
+    <div class="page picks">
+        @if (list.Pieces.Count == 0) { <p class="empty">Nessun brano in scaletta.</p> }
+        else if (list.Instruments.Count == 0) { <p class="empty">I brani della scaletta non hanno ancora parti con le pagine: assegnale dalla scheda «Parti» di ogni brano.</p> }
+        else
+        {
+            <Segmented Items="Tabs" Value="@tab" ValueChanged="SetTab" />
+            <div class="search"><Icon Name="search" Size="18" /><input placeholder="@SearchLabel" aria-label="@SearchLabel" value="@search" @oninput="e => SetSearch(e.Value?.ToString())" />@if (search.Length > 0) { <button type="button" class="chip-x" aria-label="Cancella la ricerca" title="Cancella la ricerca" @onclick='() => SetSearch("")'><Icon Name="x" Size="18" /></button> }</div>
+
+            @if (tab == "tutti")
+            {
+                var found = list.FindInstruments(search);
+                var all = found.SelectMany(i => i.Parts).ToList();
+                @if (found.Count == 0) { <p class="empty">Nessuno strumento corrisponde alla ricerca.</p> }
+                else
+                {
+                    <div class="section-h">
+                        <span class="sub">Scegli una famiglia o i singoli strumenti</span>
+                        <button type="button" class="more" disabled="@busy" @onclick="() => list.Toggle(all)">@(list.State(all) == true ? "Nessuno" : "Tutti")</button>
+                    </div>
+                    <section class="panel py-1">
+                        @foreach (var family in found.GroupBy(i => i.Family))
+                        {
+                            var items = family.ToList();
+                            var parts = items.SelectMany(i => i.Parts).ToList();
+                            <div class="pick-group" @key="family.Key">
+                                @Head("f|" + family.Key, Families.Label(family.Key), FamilySub(items), parts)
+                                @if (IsOpen("f|" + family.Key))
+                                {
+                                    @foreach (var i in items)
+                                    {
+                                        <button type="button" class="lrow flat pick" role="checkbox" aria-checked="@Aria(i.Parts)" disabled="@busy" @key="i.Id" @onclick="() => list.Toggle(i.Parts)">
+                                            @Box(i.Parts)
+                                            <InstrumentIcon Icon="@i.Icon" Size="32" />
+                                            <span class="body"><span class="t">@i.Name</span><span class="@(i.Missing.Count > 0 ? "s wrap missing" : "s")">@InstrumentSub(i)</span></span>
+                                        </button>
+                                    }
+                                }
+                            </div>
+                        }
+                    </section>
+                }
+            }
+            else
+            {
+                var found = list.FindPieces(search);
+                @if (found.Count == 0) { <p class="empty">Nessun brano o strumento corrisponde alla ricerca.</p> }
+                else
+                {
+                    <section class="panel py-1">
+                        @foreach (var p in found)
+                        {
+                            <div class="pick-group" @key="p.Piece.Id">
+                                @Head("b|" + p.Piece.Id, p.Piece.Title, PieceSub(p), p.Parts, p.Number)
+                                @if (p.Parts.Count > 0 && IsOpen("b|" + p.Piece.Id))
+                                {
+                                    var manyFiles = p.Parts.Select(x => x.Group.File!.Id).Distinct().Count() > 1;
+                                    @foreach (var x in p.Parts)
+                                    {
+                                        var one = new[] { x };
+                                        <button type="button" class="lrow flat pick" role="checkbox" aria-checked="@Aria(one)" disabled="@busy" @key="x.Key" @onclick="() => list.Toggle(one)">
+                                            @Box(one)
+                                            <InstrumentIcon Icon="@x.Group.Instrument?.Icon" Size="32" />
+                                            <span class="body"><span class="t">@x.Group.Label</span><span class="s">pag. @x.Group.Ranges@(manyFiles ? $" · {x.Group.File!.Name}" : "")</span></span>
+                                        </button>
+                                    }
+                                }
+                            </div>
+                        }
+                    </section>
+                }
+            }
+        }
+    </div>
+
+    <ActionBar>
+        <div class="pick-sum" role="status">
+            @if (busy) { <b>@progress</b><span class="sub">non chiudere la pagina</span> }
+            else if (list.SelectedCount == 0) { <b>Nessuna parte scelta</b> }
+            else { <b>@Count(list.SelectedCount, "parte scelta", "parti scelte")</b><span class="sub">in @Count(list.SelectedPieceCount, "brano", "brani")</span> }
+        </div>
+        <button type="button" class="bt bt-primary" disabled="@(busy || list.SelectedCount == 0)" @onclick="Download">@if (busy) { <span class="spin"></span> <text>Preparo...</text> } else { <Icon Name="download" Size="18" /> <text>Scarica .zip</text> }</button>
+    </ActionBar>
+
+    <ActionSheet Open="@(done is not null)" OpenChanged="_ => done = null" Title="Zip scaricato">
+        @if (done is { } d)
+        {
+            <div class="lrow flat">
+                <span class="st ok pick-ok"><Icon Name="check" Size="22" /></span>
+                <span class="body"><span class="t wrap">@d.Name</span><span class="s wrap">@Count(d.Entries.Count, "parte", "parti") in @Count(d.Folders.Count, "brano", "brani") · @Megabytes(d.Size)</span></span>
+            </div>
+            <div class="zip-tree">
+                @foreach (var folder in d.Folders.Take(ShownFolders))
+                {
+                    <div><Icon Name="archive" Size="17" /><span>@folder.Key</span></div>
+                    @foreach (var e in folder.Take(ShownFiles)) { <div class="in"><Icon Name="file" Size="17" /><span>@e.FileName</span></div> }
+                    @if (folder.Count() > ShownFiles) { <div class="in sub">… @(folder.Count() - ShownFiles == 1 ? "un'altra parte" : $"altre {folder.Count() - ShownFiles} parti")</div> }
+                }
+                @if (d.Folders.Count > ShownFolders) { <div class="sub">… @(d.Folders.Count - ShownFolders == 1 ? "un altro brano" : $"altri {d.Folders.Count - ShownFolders} brani")</div> }
+            </div>
+            <p class="note">Lo trovi tra i download del dispositivo.</p>
+            @if (d.Missing.Count > 0)
+            {
+                <div class="note">
+                    Parti che non ci sono ancora nei brani:
+                    <ul class="zip-missing">
+                        @foreach (var m in d.Missing) { <li><b>@m.Name</b> in @string.Join(", ", m.Missing.Select(p => $"«{p.Piece.Title}»"))</li> }
+                    </ul>
+                </div>
+            }
+            <div class="two mt-3">
+                <button type="button" class="bt bt-outline" @onclick="More">Altre parti</button>
+                <a class="bt bt-primary" href="@EventUrl">Fatto</a>
+            </div>
+        }
+    </ActionSheet>
+}
+
+@code {
+    [Parameter] public Guid EventId { get; set; }
+
+    private const int ShownFolders = 3, ShownFiles = 4;
+    private static readonly System.Globalization.CultureInfo It = System.Globalization.CultureInfo.GetCultureInfo("it-IT");
+    private static readonly (string, string)[] Tabs = { ("tutti", "Tutti i brani"), ("brano", "Brano per brano") };
+
+    private string EventUrl => $"bande/{BandId}/eventi/{EventId}?scheda=repertorio";
+
+    private BandEvent? ev;
+    private SetlistParts? list;
+    private string tab = "tutti", search = "";
+
+    private sealed record Done(string Name, long Size, List<ZipEntry> Entries, List<SetlistInstrument> Missing)
+    {
+        public List<IGrouping<string, ZipEntry>> Folders { get; } = Entries.GroupBy(e => e.Folder).ToList();
+    }
+    private Done? done;
+
+    protected override async Task LoadAsync()
+    {
+        cancel?.Cancel();
+        ev = null; list = null; done = null; search = "";
+        open.Clear();
+        if (!CanManage(Features.Repertoire)) return;
+        var e = await Bands.GetEventAsync(EventId);
+        if (e is null || e.BandId != BandId) return;
+        var setlist = await Bands.GetEventPiecesAsync(EventId);
+        var set = await Bands.GetInstrumentSetAsync(Band!);
+        var (pieces, files, parts) = await Bands.GetSetlistContentAsync(setlist);
+        list = new SetlistParts(set, setlist, pieces, parts, files);
+        // la prima famiglia è già aperta: si vede subito che cosa c'è dentro
+        if (list.Instruments.FirstOrDefault() is { } first) open.Add("f|" + first.Family);
+        ev = e;
+    }
+
+    // ---------- Elenchi ----------
+
+    // durante la ricerca i gruppi trovati sono aperti, salvo quelli chiusi a mano
+    private readonly HashSet<string> open = new(), closedInSearch = new();
+    private bool Searching => search.Trim().Length > 0;
+    private bool IsOpen(string key) => Searching ? !closedInSearch.Contains(key) : open.Contains(key);
+
+    private void ToggleOpen(string key)
+    {
+        var set = Searching ? closedInSearch : open;
+        if (!set.Remove(key)) set.Add(key);
+    }
+
+    private string SearchLabel => tab == "tutti" ? "Cerca strumento" : "Cerca brano o strumento";
+    private void SetSearch(string? s) { search = s ?? ""; closedInSearch.Clear(); }
+    private void SetTab(string t) { tab = t; SetSearch(""); }
+
+    private static string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
+
+    private string Aria(IReadOnlyCollection<SetlistPart> parts) => list!.State(parts) switch { true => "true", false => "false", null => "mixed" };
+
+    /// <summary>La casella disegnata dentro una riga che è già tutta un pulsante.</summary>
+    private RenderFragment Box(IReadOnlyCollection<SetlistPart> parts) =>
+        @<span class="check"><Icon Name="@(list!.State(parts) is null ? "minus" : "check")" Size="17" /></span>;
+
+    /// <summary>Riga di una famiglia o di un brano: la casella sceglie tutto, il resto apre e chiude.</summary>
+    private RenderFragment Head(string key, string title, string sub, List<SetlistPart> parts, int? number = null) =>
+        @<div class="lrow flat split">
+            <Check Value="@(list!.State(parts) == true)" Mixed="@(list.State(parts) is null)" ValueChanged="() => list.Toggle(parts)" Disabled="@(busy || parts.Count == 0)" Label="@("Scegli tutto: " + title)" />
+            <button type="button" class="lrow-main" disabled="@(parts.Count == 0)" aria-expanded="@(parts.Count > 0 && IsOpen(key) ? "true" : "false")" @onclick="() => ToggleOpen(key)">
+                @if (number is { } n) { <span class="n-badge">@n</span> }
+                <span class="body"><span class="t">@title</span><span class="s">@sub</span></span>
+                @if (parts.Count > 0) { <Icon Name="@(IsOpen(key) ? "up" : "down")" Size="18" /> }
+            </button>
+        </div>;
+
+    private string FamilySub(List<SetlistInstrument> items)
+    {
+        var full = items.Count(i => list!.State(i.Parts) == true);
+        var chosen = list!.CountSelected(items.SelectMany(i => i.Parts));
+        if (chosen == 0) return Count(items.Count, "strumento", "strumenti");
+        // strumenti scelti solo in qualche brano: contano le parti
+        return items.Any(i => list.State(i.Parts) is null) ? Count(chosen, "parte scelta", "parti scelte")
+            : $"{Count(full, "strumento scelto", "strumenti scelti")} su {items.Count}";
+    }
+
+    private string InstrumentSub(SetlistInstrument i)
+    {
+        var s = $"{Count(i.PieceCount, "brano", "brani")} su {list!.Pieces.Count}";
+        if (i.Missing.Count == 0) return s;
+        var titles = i.Missing.Select(p => p.Piece.Title).ToList();
+        return s + " · manca in " + (titles.Count <= 3 ? string.Join(", ", titles) : $"{titles[0]}, {titles[1]} e altri {titles.Count - 2}");
+    }
+
+    private string PieceSub(SetlistPiece p)
+    {
+        if (p.Parts.Count == 0) return "nessuna parte con le pagine";
+        var n = list!.CountSelected(p.Parts);
+        return n == 0 ? Count(p.Parts.Count, "parte", "parti") : $"{Count(n, "parte scelta", "parti scelte")} su {p.Parts.Count}";
+    }
+
+    private static string Megabytes(long bytes) => Math.Max(0.1, bytes / 1024.0 / 1024.0).ToString("0.#", It) + " MB";
+
+    // ---------- Zip ----------
+
+    private bool busy;
+    private string progress = "";
+    private CancellationTokenSource? cancel;
+
+    /// <summary>
+    /// Prepara lo zip nel browser. Un PDF di origine alla volta, letto una volta sola e chiuso subito dopo: gli spartiti
+    /// possono essere grandi. Se qualcosa va storto non si scarica nulla e la selezione resta com'è.
+    /// </summary>
+    private async Task Download()
+    {
+        if (busy) return;
+        var plan = list!.Plan();
+        if (plan.Count == 0) return;
+        var missing = list.MissingOfSelected();
+        var name = PdfTools.SafeName($"{ev!.Title} - parti") + ".zip";
+        using var cts = cancel = new CancellationTokenSource();
+        busy = true;
+        progress = "Preparo...";
+        await Run(async () =>
+        {
+            var pieces = plan.GroupBy(e => e.Piece.Piece.Id).ToList();
+            await using var zip = await Pdf.ZipStartAsync();
+            for (var i = 0; i < pieces.Count; i++)
+            {
+                progress = $"Preparo brano {i + 1} di {pieces.Count}";
+                StateHasChanged();
+                try
+                {
+                    foreach (var byFile in pieces[i].GroupBy(e => e.Part.Group.File!.Id))
+                    {
+                        var file = byFile.First().Part.Group.File!;
+                        await using var src = await Pdf.OpenAsync(await Bands.GetPieceFileBytesAsync(file));
+                        foreach (var e in byFile)
+                        {
+                            if (cts.IsCancellationRequested) return;
+                            await zip.AddAsync($"{e.Folder}/{e.FileName}", await src.ExtractAsync(e.Part.Group.Pages, file));
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException($"Lo zip non è stato creato: non riesco a preparare «{pieces[i].First().Piece.Piece.Title}» ({BandService.ErrorText(ex)}). Le parti scelte sono rimaste: controlla la connessione e riprova.");
+                }
+            }
+            progress = "Creo lo zip...";
+            StateHasChanged();
+            if (cts.IsCancellationRequested) return;
+            var size = await zip.DownloadAsync(name);
+            if (!cts.IsCancellationRequested) done = new Done(name, size, plan, missing);
+        });
+        if (cancel == cts) cancel = null;
+        busy = false;
+    }
+
+    private void More() { done = null; list!.Clear(); }
+
+    /// <summary>Uscendo dalla pagina la preparazione si ferma: niente download a sorpresa mentre si fa altro.</summary>
+    public void Dispose() => cancel?.Cancel();
+}

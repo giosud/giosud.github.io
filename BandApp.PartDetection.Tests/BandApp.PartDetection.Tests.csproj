@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\BandApp.PartDetection\BandApp.PartDetection.csproj" />
+    <ProjectReference Include="..\BandApp\BandApp.csproj" />
   </ItemGroup>
 
   <ItemGroup>

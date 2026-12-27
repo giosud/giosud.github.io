@@ -90,6 +90,12 @@ else
         }
         else if (tab == "repertorio")
         {
+            @if (CanDownloadParts)
+            {
+                @* si parte dalla scaletta salvata: con una bozza aperta la riga aspetta il salvataggio *@
+                @if (canEdit && Dirty) { <div class="lrow off" aria-disabled="true"><span class="sq"><Icon Name="archive" /></span><span class="body"><span class="t">Scarica le parti</span><span class="s">salva prima le modifiche</span></span></div> }
+                else { <ListRow Href="@($"bande/{BandId}/eventi/{EventId}/parti")" Title="Scarica le parti" Sub="uno zip con le parti che scegli"><Left><span class="sq"><Icon Name="archive" /></span></Left></ListRow> }
+            }
             @if (setlist.Count == 0) { <p class="empty">Nessun brano in scaletta.</p> }
             @for (var i = 0; i < setlist.Count; i++)
             {
@@ -244,7 +250,7 @@ else
 
 @code {
     [Parameter] public Guid EventId { get; set; }
-    /// <summary>Scheda da aprire subito (dalla Home: "membri").</summary>
+    /// <summary>Scheda da aprire subito (dalla Home: "membri"; tornando da «Scarica le parti»: "repertorio").</summary>
     [SupplyParameterFromQuery(Name = "scheda")] public string? StartTab { get; set; }
 
     private string AgendaUrl => $"bande/{BandId}/agenda";
@@ -299,7 +305,7 @@ else
         canEdit = CanManage(Features.Events);
         confirmOpen = false;
         myParts = null;
-        if (canEdit && StartTab == "membri") tab = "membri";
+        if ((canEdit && StartTab == "membri") || StartTab == "repertorio") tab = StartTab!;
         StartTab = null;
         now = await Time.NowAsync();
         myMemberId = (await Bands.GetMyBandsAsync()).FirstOrDefault(b => b.Id == BandId)?.MemberId ?? Guid.Empty;
@@ -443,6 +449,9 @@ else
     }
 
     // ---------- Scaletta ----------
+
+    /// <summary>Chi gestisce il repertorio può scaricare le parti di tutti, anche se non può modificare l'evento.</summary>
+    private bool CanDownloadParts => CanManage(Features.Repertoire) && savedPieceIds.Count > 0;
 
     private IEnumerable<Piece> AvailablePieces
     {
