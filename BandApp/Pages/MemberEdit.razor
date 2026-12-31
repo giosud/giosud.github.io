@@ -84,6 +84,13 @@ else
             </section>
         }
 
+        @if (IsAdmin && !IsSelf && member.Role == Roles.Member)
+        {
+            <span class="eyebrow">Amministratore</span>
+            <p class="note">Puoi cedere il tuo ruolo a questo membro: avrà la gestione completa della banda e tu diventerai un membro.</p>
+            <button type="button" class="bt bt-outline bt-sm align-self-start" disabled="@transferring" @onclick="TransferAdmin"><Icon Name="shield" Size="16" /> Passa il ruolo di amministratore</button>
+        }
+
         @if (CanEditRole && !IsSelf)
         {
             <button type="button" class="bt bt-danger bt-sm align-self-start mt-3" @onclick="Remove"><Icon Name="trash" Size="16" /> Rimuovi dalla banda</button>
@@ -201,6 +208,20 @@ else
             section = member?.Section;
             await LoadPermissions();
         }, "Ruolo e sezione salvati.");
+    }
+
+    private bool transferring;
+
+    private async Task TransferAdmin()
+    {
+        var name = string.IsNullOrEmpty(member!.FullName) ? "questo membro" : member.FullName;
+        if (!await JS.InvokeAsync<bool>("confirm", $"Passare il ruolo di amministratore a {name}?\n\nTu diventerai un membro e non potrai riprenderlo da solo: dovrà ridartelo {name}.")) return;
+        transferring = true;
+        await Run(() => Bands.TransferAdminAsync(BandId, MemberId));
+        transferring = false;
+        if (Error is not null) return;
+        await OnParametersSetAsync();   // sono cambiati il mio ruolo e i miei permessi
+        if (Error is null) Info = $"Ora l'amministratore è {name}.";
     }
 
     private async Task Remove()

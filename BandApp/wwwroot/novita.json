@@ -1,5 +1,14 @@
 [
   {
+    "versione": "1.1.3",
+    "data": "2026-12-31",
+    "titolo": "Passa il ruolo di amministratore",
+    "punti": [
+      "L'amministratore può passare il suo ruolo a un altro membro: Banda → Membri, apri la persona e tocca «Passa il ruolo di amministratore».",
+      "Statistiche delle presenze e conteggi dell'agenda restano giusti anche con molti eventi."
+    ]
+  },
+  {
     "versione": "1.1.2",
     "data": "2026-12-27",
     "titolo": "Scarica le parti di un evento",
