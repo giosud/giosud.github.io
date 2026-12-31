@@ -223,9 +223,13 @@ public class BandService
             .Set(m => m.Section!, string.IsNullOrWhiteSpace(section) ? null! : section.Trim())
             .Update();
 
-    /// <summary>Passa il ruolo di amministratore a un altro membro (script 13): chi lo cede diventa membro.</summary>
-    public Task TransferAdminAsync(Guid bandId, Guid memberId) =>
-        _db.Rpc("transfer_band_admin", new Dictionary<string, object?> { ["p_band_id"] = bandId, ["p_member_id"] = memberId });
+    /// <summary>Nomina amministratore un altro membro (script 13): chi lo nomina resta amministratore.</summary>
+    public Task PromoteAdminAsync(Guid bandId, Guid memberId) =>
+        _db.Rpc("promote_band_admin", new Dictionary<string, object?> { ["p_band_id"] = bandId, ["p_member_id"] = memberId });
+
+    /// <summary>L'utente collegato lascia il ruolo di amministratore e diventa membro: serve un altro amministratore (script 13).</summary>
+    public Task LeaveAdminAsync(Guid bandId) =>
+        _db.Rpc("leave_band_admin", new Dictionary<string, object?> { ["p_band_id"] = bandId });
 
     public Task RemoveMemberAsync(Guid memberId) =>
         _db.From<BandMember>().Filter("id", Operator.Equals, memberId.ToString()).Delete();
