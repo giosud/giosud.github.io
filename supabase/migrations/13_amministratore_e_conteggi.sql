@@ -63,7 +63,7 @@ begin
 
     insert into public.notifications (user_id, band_id, title, body)
     values (v_new.user_id, p_band_id, 'Ora sei amministratore',
-            'Sei stato nominato amministratore di ' || v_band || '.');
+            'Ora puoi gestire tutta la banda ' || v_band || '.');
 end;
 $$;
 
@@ -152,3 +152,18 @@ $$;
 
 revoke all on function public.account_deletion_blocker() from public, anon;
 grant execute on function public.account_deletion_blocker() to authenticated;
+
+-- 4. Chi diventa amministratore, o lascia il ruolo, non rientra negli eventi futuri da cui era stato tolto:
+-- l'aggiunta automatica vale solo per chi entra nella banda e per il rinforzo che diventa membro
+create or replace function public.join_future_events()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+    if new.role in ('admin', 'member') and (tg_op = 'INSERT' or old.role = 'reinforcement') then
+        insert into public.event_members (event_id, member_id, band_id)
+        select e.id, new.id, new.band_id from public.events e
+        where e.band_id = new.band_id and e.starts_at > now()
+        on conflict do nothing;
+    end if;
+    return new;
+end;
+$$;

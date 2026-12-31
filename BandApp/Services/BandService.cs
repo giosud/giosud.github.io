@@ -838,8 +838,9 @@ public class BandService
         var all = new List<T>();
         while (true)
         {
+            // Exact: con il conteggio stimato (predefinito della libreria) il server può rifiutare le pagine successive
             var page = (await _db.From<T>().Filter(column, Operator.In, values)
-                .Order("id", Ordering.Ascending).Range(all.Count, all.Count + size - 1).Get()).Models;
+                .Order("id", Ordering.Ascending).Range(all.Count, all.Count + size - 1).Get(countType: CountType.Exact)).Models;
             all.AddRange(page);
             if (page.Count < size) return all;
         }
@@ -852,8 +853,9 @@ public class BandService
         var all = new List<PiecePart>();
         while (true)
         {
+            // Exact: con il conteggio stimato (predefinito della libreria) il server può rifiutare le pagine successive
             var page = (await _db.From<PiecePart>().Filter("band_id", Operator.Equals, bandId.ToString())
-                .Order("id", Ordering.Ascending).Range(all.Count, all.Count + size - 1).Get()).Models;
+                .Order("id", Ordering.Ascending).Range(all.Count, all.Count + size - 1).Get(countType: CountType.Exact)).Models;
             all.AddRange(page);
             if (page.Count < size) return all;
         }
