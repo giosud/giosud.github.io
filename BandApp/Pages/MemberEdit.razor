@@ -94,7 +94,7 @@ else
         {
             <span class="eyebrow">Amministratore</span>
             <p class="note">Puoi togliere il ruolo a questo amministratore: resterà nella banda come membro.</p>
-            <button type="button" class="bt bt-outline bt-sm align-self-start" disabled="@changingAdmin" @onclick="DemoteAdmin"><Icon Name="shield" Size="16" /> Togli il ruolo di amministratore</button>
+            <button type="button" class="bt bt-outline bt-sm align-self-start" disabled="@changingAdmin" @onclick="RevokeAdmin"><Icon Name="shield" Size="16" /> Togli il ruolo di amministratore</button>
         }
         else if (IsAdmin && IsSelf)
         {
@@ -232,15 +232,15 @@ else
     private async Task PromoteAdmin()
     {
         var name = string.IsNullOrEmpty(member!.FullName) ? "questo membro" : member.FullName;
-        if (!await JS.InvokeAsync<bool>("confirm", $"Rendere amministratore {name}?\n\nAvrà la gestione completa della banda, compresa la possibilità di eliminarla e di nominare o togliere altri amministratori, anche te. Tu resti amministratore e potrai togliergli il ruolo.")) return;
+        if (!await JS.InvokeAsync<bool>("confirm", $"Rendere amministratore {name}?\n\nAvrà la gestione completa della banda, compresa la possibilità di eliminarla e di nominare altri amministratori. Tu resti amministratore, ma ogni amministratore può togliere il ruolo agli altri, anche a chi lo ha nominato.")) return;
         await ChangeAdmin(() => Bands.PromoteAdminAsync(BandId, MemberId), $"Ora anche {name} è amministratore.");
     }
 
-    private async Task DemoteAdmin()
+    private async Task RevokeAdmin()
     {
         var name = string.IsNullOrEmpty(member!.FullName) ? "questa persona" : member.FullName;
         if (!await JS.InvokeAsync<bool>("confirm", $"Togliere il ruolo di amministratore a {name}?\n\nResterà nella banda come membro e riceverà una notifica.")) return;
-        await ChangeAdmin(() => Bands.DemoteAdminAsync(BandId, MemberId), $"{name} ora è un membro della banda.");
+        await ChangeAdmin(() => Bands.RevokeAdminAsync(BandId, MemberId), $"{name} ora è un membro della banda.");
     }
 
     private async Task LeaveAdmin()
