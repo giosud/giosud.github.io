@@ -1,0 +1,30 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Compila",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "${workspaceFolder}/BandApp.slnx"],
+      "problemMatcher": "$msCompile",
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "Test",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["test", "${workspaceFolder}/BandApp.slnx"],
+      "problemMatcher": "$msCompile",
+      "group": { "kind": "test", "isDefault": true }
+    },
+    {
+      // Senza debug: apre il browser e applica le modifiche mentre si lavora.
+      "label": "Avvia con aggiornamento automatico",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["watch", "--project", "${workspaceFolder}/BandApp/BandApp.csproj", "run", "--launch-profile", "https"],
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ]
+}

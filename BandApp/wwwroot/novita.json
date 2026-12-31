@@ -1,5 +1,16 @@
 [
   {
+    "versione": "1.1.3",
+    "data": "2026-12-31",
+    "titolo": "Più amministratori per banda",
+    "punti": [
+      "L'amministratore può nominarne altri senza perdere il ruolo: Banda → Membri, apri la persona e tocca «Rendi amministratore».",
+      "Dalla stessa scheda può togliere il ruolo a un altro amministratore, che resta nella banda come membro.",
+      "Chi è amministratore può lasciare il ruolo dalla propria scheda, se ce n'è almeno un altro.",
+      "Presenze, agenda e parti del repertorio si leggono per intero anche quando i dati sono molti."
+    ]
+  },
+  {
     "versione": "1.1.2",
     "data": "2026-12-27",
     "titolo": "Scarica le parti di un evento",

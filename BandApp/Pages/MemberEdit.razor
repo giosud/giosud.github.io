@@ -84,6 +84,29 @@ else
             </section>
         }
 
+        @if (IsAdmin && !IsSelf && member.Role == Roles.Member)
+        {
+            <span class="eyebrow">Amministratore</span>
+            <p class="note">Puoi nominare amministratore anche questo membro: avrà la gestione completa della banda, come te. Tu resti amministratore.</p>
+            <button type="button" class="bt bt-outline bt-sm align-self-start" disabled="@changingAdmin" @onclick="PromoteAdmin"><Icon Name="shield" Size="16" /> Rendi amministratore</button>
+        }
+        else if (IsAdmin && !IsSelf && member.Role == Roles.Admin)
+        {
+            <span class="eyebrow">Amministratore</span>
+            <p class="note">Puoi togliere il ruolo a questo amministratore: resterà nella banda come membro.</p>
+            <button type="button" class="bt bt-outline bt-sm align-self-start" disabled="@changingAdmin" @onclick="RevokeAdmin"><Icon Name="shield" Size="16" /> Togli il ruolo di amministratore</button>
+        }
+        else if (IsAdmin && IsSelf)
+        {
+            <span class="eyebrow">Amministratore</span>
+            @if (otherAdmins)
+            {
+                <p class="note">Puoi lasciare il ruolo e restare nella banda come membro: la gestiranno gli altri amministratori.</p>
+                <button type="button" class="bt bt-outline bt-sm align-self-start" disabled="@changingAdmin" @onclick="LeaveAdmin"><Icon Name="shield" Size="16" /> Lascia il ruolo di amministratore</button>
+            }
+            else { <p class="note">Sei l'unico amministratore: per lasciare il ruolo nominane prima un altro dalla sua scheda.</p> }
+        }
+
         @if (CanEditRole && !IsSelf)
         {
             <button type="button" class="bt bt-danger bt-sm align-self-start mt-3" @onclick="Remove"><Icon Name="trash" Size="16" /> Rimuovi dalla banda</button>
@@ -164,6 +187,7 @@ else
         if (member is null || member.BandId != BandId) { member = null; return; }
         role = member.Role;
         section = member.Section;
+        otherAdmins = IsAdmin && IsSelf && (await Bands.GetMembersAsync(BandId)).Any(m => m.Role == Roles.Admin && m.UserId != member.UserId);
 
         set = await Bands.GetInstrumentSetAsync(Band!);
         await LoadInstruments();
@@ -201,6 +225,38 @@ else
             section = member?.Section;
             await LoadPermissions();
         }, "Ruolo e sezione salvati.");
+    }
+
+    private bool changingAdmin, otherAdmins;
+
+    private async Task PromoteAdmin()
+    {
+        var name = string.IsNullOrEmpty(member!.FullName) ? "questo membro" : member.FullName;
+        if (!await JS.InvokeAsync<bool>("confirm", $"Rendere amministratore {name}?\n\nAvrà la gestione completa della banda, compresa la possibilità di eliminarla e di nominare altri amministratori. Tu resti amministratore, ma ogni amministratore può togliere il ruolo agli altri, anche a chi lo ha nominato.")) return;
+        await ChangeAdmin(() => Bands.PromoteAdminAsync(BandId, MemberId), $"Ora anche {name} è amministratore.");
+    }
+
+    private async Task RevokeAdmin()
+    {
+        var name = string.IsNullOrEmpty(member!.FullName) ? "questa persona" : member.FullName;
+        if (!await JS.InvokeAsync<bool>("confirm", $"Togliere il ruolo di amministratore a {name}?\n\nResterà nella banda come membro e riceverà una notifica.")) return;
+        await ChangeAdmin(() => Bands.RevokeAdminAsync(BandId, MemberId), $"{name} ora è un membro della banda.");
+    }
+
+    private async Task LeaveAdmin()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Lasciare il ruolo di amministratore?\n\nDiventerai un membro. Per riaverlo dovrà nominarti un altro amministratore.")) return;
+        await ChangeAdmin(() => Bands.LeaveAdminAsync(BandId), "Ora sei un membro della banda.");
+    }
+
+    private async Task ChangeAdmin(Func<Task> action, string okMessage)
+    {
+        changingAdmin = true;
+        await Run(action);
+        changingAdmin = false;
+        if (Error is not null) return;
+        await OnParametersSetAsync();   // possono essere cambiati il mio ruolo e i miei permessi
+        if (Error is null) Info = okMessage;
     }
 
     private async Task Remove()

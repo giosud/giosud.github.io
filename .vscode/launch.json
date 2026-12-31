@@ -1,0 +1,15 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // F5: compila, avvia l'app e apre Edge con il debug collegato.
+      // L'indirizzo è quello di BandApp/Properties/launchSettings.json.
+      "name": "BandApp: avvia con debug",
+      "type": "blazorwasm",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/BandApp",
+      "url": "https://localhost:7292",
+      "browser": "edge"
+    }
+  ]
+}

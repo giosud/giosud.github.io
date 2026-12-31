@@ -223,6 +223,18 @@ public class BandService
             .Set(m => m.Section!, string.IsNullOrWhiteSpace(section) ? null! : section.Trim())
             .Update();
 
+    /// <summary>Nomina amministratore un altro membro (script 13): chi lo nomina resta amministratore.</summary>
+    public Task PromoteAdminAsync(Guid bandId, Guid memberId) =>
+        _db.Rpc("promote_band_admin", new Dictionary<string, object?> { ["p_band_id"] = bandId, ["p_member_id"] = memberId });
+
+    /// <summary>Toglie il ruolo a un altro amministratore, che resta nella banda come membro (script 13).</summary>
+    public Task RevokeAdminAsync(Guid bandId, Guid memberId) =>
+        _db.Rpc("revoke_band_admin", new Dictionary<string, object?> { ["p_band_id"] = bandId, ["p_member_id"] = memberId });
+
+    /// <summary>L'utente collegato lascia il ruolo di amministratore e diventa membro: serve un altro amministratore (script 13).</summary>
+    public Task LeaveAdminAsync(Guid bandId) =>
+        _db.Rpc("leave_band_admin", new Dictionary<string, object?> { ["p_band_id"] = bandId });
+
     public Task RemoveMemberAsync(Guid memberId) =>
         _db.From<BandMember>().Filter("id", Operator.Equals, memberId.ToString()).Delete();
 
@@ -560,9 +572,21 @@ public class BandService
     public Task DeleteEventAsync(Guid id) =>
         _db.From<BandEvent>().Filter("id", Operator.Equals, id.ToString()).Delete();
 
-    /// <summary>Partecipanti di tutti gli eventi della banda che l'utente può vedere.</summary>
-    public async Task<List<EventMember>> GetBandEventMembersAsync(Guid bandId) =>
-        (await _db.From<EventMember>().Filter("band_id", Operator.Equals, bandId.ToString()).Get()).Models;
+    /// <summary>Partecipanti di tutti gli eventi della banda che l'utente può vedere (a blocchi: il server ne dà al massimo 1000 per volta).</summary>
+    public async Task<List<EventMember>> GetBandEventMembersAsync(Guid bandId)
+    {
+        // CountType.Exact: con il conteggio stimato (predefinito della libreria) il server può rifiutare le pagine successive
+        const int size = 1000;
+        var all = new List<EventMember>();
+        while (true)
+        {
+            var page = (await _db.From<EventMember>().Filter("band_id", Operator.Equals, bandId.ToString())
+                .Order("event_id", Ordering.Ascending).Order("member_id", Ordering.Ascending)
+                .Range(all.Count, all.Count + size - 1).Get(countType: CountType.Exact)).Models;
+            all.AddRange(page);
+            if (page.Count < size) return all;
+        }
+    }
 
     public async Task<List<EventMember>> GetEventMembersAsync(Guid eventId) =>
         (await _db.From<EventMember>().Filter("event_id", Operator.Equals, eventId.ToString()).Get()).Models;
@@ -818,8 +842,9 @@ public class BandService
         var all = new List<T>();
         while (true)
         {
+            // Exact: con il conteggio stimato (predefinito della libreria) il server può rifiutare le pagine successive
             var page = (await _db.From<T>().Filter(column, Operator.In, values)
-                .Order("id", Ordering.Ascending).Range(all.Count, all.Count + size - 1).Get()).Models;
+                .Order("id", Ordering.Ascending).Range(all.Count, all.Count + size - 1).Get(countType: CountType.Exact)).Models;
             all.AddRange(page);
             if (page.Count < size) return all;
         }
@@ -832,8 +857,9 @@ public class BandService
         var all = new List<PiecePart>();
         while (true)
         {
+            // Exact: con il conteggio stimato (predefinito della libreria) il server può rifiutare le pagine successive
             var page = (await _db.From<PiecePart>().Filter("band_id", Operator.Equals, bandId.ToString())
-                .Order("id", Ordering.Ascending).Range(all.Count, all.Count + size - 1).Get()).Models;
+                .Order("id", Ordering.Ascending).Range(all.Count, all.Count + size - 1).Get(countType: CountType.Exact)).Models;
             all.AddRange(page);
             if (page.Count < size) return all;
         }
