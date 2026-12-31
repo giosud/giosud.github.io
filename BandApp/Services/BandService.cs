@@ -227,6 +227,10 @@ public class BandService
     public Task PromoteAdminAsync(Guid bandId, Guid memberId) =>
         _db.Rpc("promote_band_admin", new Dictionary<string, object?> { ["p_band_id"] = bandId, ["p_member_id"] = memberId });
 
+    /// <summary>Toglie il ruolo a un altro amministratore, che resta nella banda come membro (script 13).</summary>
+    public Task DemoteAdminAsync(Guid bandId, Guid memberId) =>
+        _db.Rpc("demote_band_admin", new Dictionary<string, object?> { ["p_band_id"] = bandId, ["p_member_id"] = memberId });
+
     /// <summary>L'utente collegato lascia il ruolo di amministratore e diventa membro: serve un altro amministratore (script 13).</summary>
     public Task LeaveAdminAsync(Guid bandId) =>
         _db.Rpc("leave_band_admin", new Dictionary<string, object?> { ["p_band_id"] = bandId });

@@ -10,7 +10,7 @@ drop index if exists public.band_members_one_admin;
 -- prima stesura di questo script: il ruolo si cedeva invece di condividerlo
 drop function if exists public.transfer_band_admin(uuid, uuid);
 
--- Il ruolo di amministratore cambia solo con promote_band_admin e leave_band_admin.
+-- Il ruolo di amministratore cambia solo con promote_band_admin, demote_band_admin e leave_band_admin.
 -- Le funzioni girano come proprietario del database: dall'app (utente "authenticated") la modifica diretta resta vietata.
 create or replace function public.protect_admin_role()
 returns trigger
@@ -69,6 +69,54 @@ $$;
 
 revoke all on function public.promote_band_admin(uuid, uuid) from public, anon;
 grant execute on function public.promote_band_admin(uuid, uuid) to authenticated;
+
+-- Un amministratore toglie il ruolo a un altro, che resta nella banda come membro.
+-- Chi chiama resta amministratore, quindi la banda ne ha sempre almeno uno (per il proprio ruolo c'e' leave_band_admin)
+create or replace function public.demote_band_admin(p_band_id uuid, p_member_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+    v_uid uuid := auth.uid();
+    v_old public.band_members;
+    v_band text;
+begin
+    -- stesso blocco di promote_band_admin: due amministratori non possono togliersi il ruolo a vicenda nello stesso momento
+    select name into v_band from public.bands where id = p_band_id for update;
+    if not public.is_band_admin(p_band_id) then
+        raise exception 'Solo un amministratore puo'' togliere il ruolo a un altro';
+    end if;
+
+    select * into v_old from public.band_members
+    where id = p_member_id and band_id = p_band_id
+    for update;
+    if v_old.id is null then
+        raise exception 'Questa persona non fa parte della banda';
+    end if;
+    if v_old.role <> 'admin' then
+        raise exception 'Questa persona non e'' amministratore';
+    end if;
+    if v_old.user_id = v_uid then
+        raise exception 'Per il tuo ruolo usa «Lascia il ruolo di amministratore»';
+    end if;
+
+    -- la banda creata da chi perde il ruolo passa a chi glielo toglie: se poi esce non la vede piu'
+    update public.bands set created_by = v_uid where id = p_band_id and created_by = v_old.user_id;
+
+    perform set_config('bandapp.change_admin', 'si', true);
+    update public.band_members set role = 'member' where id = v_old.id;
+    perform set_config('bandapp.change_admin', '', true);
+
+    insert into public.notifications (user_id, band_id, title, body)
+    values (v_old.user_id, p_band_id, 'Non sei più amministratore',
+            'Ora sei un membro della banda ' || v_band || '.');
+end;
+$$;
+
+revoke all on function public.demote_band_admin(uuid, uuid) from public, anon;
+grant execute on function public.demote_band_admin(uuid, uuid) to authenticated;
 
 -- Un amministratore lascia il proprio ruolo e diventa membro, solo se ne resta almeno un altro
 create or replace function public.leave_band_admin(p_band_id uuid)
